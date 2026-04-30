@@ -32,6 +32,7 @@
  * Main application. Runs the Express web server, sets up the main Socket.io communications, event
  * handling, and connection to Mongo Database
  */
+require('dotenv').config();
 let express = require('express');
 const util = require('util');
 const uuidv4 = require('uuid/v4');
@@ -56,7 +57,7 @@ let activeGames = {};
 
 // Set up route to root path "/"
 app.get('/', function (req, res) {
-    res.sendFile(__dirname + '/public/default.html');
+    res.sendFile(__dirname + '/public/index.html');
 });
 
 // Set up route to dashboard path
