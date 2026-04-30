@@ -34,25 +34,24 @@
 const util = require('util');
 const MongoClient = require('mongodb').MongoClient;
 
-const dbHost = "localhost";
-const dbPort = 27017;
-const dbUser = "mongouser";
-const dbPass = "mongopass";
-const dbName = "dcchess";
-
+const dbHost = process.env.DB_HOST || 'localhost';
+const dbPort = process.env.DB_PORT || 27017;
+const dbUser = process.env.DB_USER;
+const dbPass = process.env.DB_PASS;
+const dbName = process.env.DB_NAME || 'dcchess';
 
 let _db;
-let mongoUri = util.format("mongodb://%s:%s@%s:%d/%s", dbUser, dbPass, dbHost, dbPort, dbName);
+let mongoUri = util.format('mongodb://%s:%s@%s:%d/%s', dbUser, dbPass, dbHost, dbPort, dbName);
 
 module.exports = {
 
   init: function( callback ) {
-    console.log("Initializing Mongo connection... please wait...");
+    console.log('Initializing Mongo connection... please wait...');
     const hrstart = process.hrtime();
     MongoClient.connect( mongoUri, {useNewUrlParser: true}, function( err, db ) {
       _db = db;
       const hrend = process.hrtime(hrstart);
-      console.log(util.format("\tInit took %ds %dms", hrend[0], hrend[1] / 1000000));
+      console.log(util.format('\tInit took %ds %dms', hrend[0], hrend[1] / 1000000));
       return callback( err );
     } );
   },
