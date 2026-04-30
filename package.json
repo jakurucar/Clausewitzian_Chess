@@ -1,18 +1,27 @@
 {
-  "name": "DC_Chess",
+  "name": "clausewitzian-chess",
   "version": "0.1.0",
-  "description": "DC chess game ",
+  "description": "Friction and fog-of-war chess variant — multiplayer via Socket.io",
   "main": "app.js",
   "engines": {
-    "node": ">=6.9.1"
+    "node": ">=20.0.0"
   },
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "start": "node app.js",
+    "dev": "node app.js",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "test": "echo \"No tests yet\" && exit 0"
   },
   "dependencies": {
     "express": "^4.10.2",
     "mongodb": "^3.2.3",
     "socket.io": "^1.3.5",
     "uuid": "3.3.2"
+  },
+  "devDependencies": {
+    "eslint": "^8.57.0",
+    "prettier": "^3.2.5"
   }
 }
