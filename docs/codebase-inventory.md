@@ -302,7 +302,7 @@ Drag-drop piece placement before game starts. Budget tracked per piece type. Pla
 
 | Library | Version | Notes |
 |---|---|---|
-| chess.js | — | Board logic, move validation |
+| chess.js | — | **Modified** — not the standard npm package. Custom edits enforce Clausewitzian Chess rules (fog-of-war, jamming, friction). Do not replace with the upstream library without auditing the delta. |
 | chessboard-0.3.0.js | 0.3.0 | Board rendering |
 | jQuery | 1.11.1 | EOL; removal is part of frontend replacement |
 | jQuery UI | 1.12.1 | Drag-drop in setup phase |
@@ -430,6 +430,7 @@ MongoDB user setup: see `database/README.md` (written 2019 — verify commands a
 | Frontend stack (React / Vue / vanilla) | Not decided — ask JK before starting frontend work |
 | Mongoose ODM vs raw MongoDB driver | Not decided |
 | Socket.io upgrade strategy | Must coordinate server + client upgrade together; plan before starting |
+| Full tech stack scope | **Entire stack is up for redesign** — Express, Socket.io, MongoDB driver, and frontend are all candidates for replacement. No component should be treated as locked. |
 
 ---
 
