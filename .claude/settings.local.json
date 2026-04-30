@@ -44,7 +44,8 @@
       "Write(~/.claude/projects/**)",
       "Edit(~/.claude/projects/**)",
       "Bash(python ~/.claude/scripts/ap_db.py *)",
-      "Bash(python ~/.claude/scripts/mem.py *)"
+      "Bash(python ~/.claude/scripts/mem.py *)",
+      "Bash(gh run *)"
     ]
   }
 }
