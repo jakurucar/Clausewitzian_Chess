@@ -1,27 +1,28 @@
 # Clausewitzian Chess — CLAUDE.md
 
 ## Project
-Fog-of-war and friction chess variant (multiplayer, real-time). Original MIT/DARPA research prototype (BSD-3-Clause). Personal fork being modernized: frontend replacement + backend hardening. Game design is solid — don't touch the rules logic.
+Fog-of-war and friction chess variant (multiplayer, real-time). Original MIT/DARPA research prototype (BSD-3-Clause). Used in MIT's LL EduCATE curriculum to teach systems-of-systems reasoning. Personal fork undergoing a full rewrite: new frontend, new game logic module, modernized backend. Game rules are solid — the implementation is what's changing.
 
 **GitHub:** jakurucar/Clausewitzian_Chess (private)
-**Stack:** Node 20 / Express / Socket.io / MongoDB / frontend TBD
+**Stack:** Node 24 / Express 5 / Socket.io 4.x / MongoDB 6.x (raw driver) / React 19 + Vite + react-chessboard
 
 ## Goals
-1. **Frontend replacement** — redo `public/` entirely. Stack decision deferred (React / Vue / vanilla — ask JK first session).
-2. **Backend hardening** — refactor DB credentials to `.env`, upgrade dependencies (Express 5, Socket.io 4, MongoDB driver 6 or Mongoose), fix broken root route.
-3. Game logic and Socket.io event contracts stay stable throughout.
+1. **Frontend replacement** — redo `public/` entirely with React 19 + Vite + react-chessboard + Zustand. Stack locked 2026-05-01.
+2. **Game logic rewrite (Option C)** — replace the chess.js fork with a clean, TypeScript-first `ClausewitzianRules` module layered on top of upstream chess.js 1.x. Fog, friction, and variant logic become first-class readable modules. Decided 2026-05-01.
+3. **Backend modernization** — Express 5, Socket.io 4.x, MongoDB driver 6.x. DB credentials moved to `.env` (done). Root route fixed (done).
+4. **Socket.io event contracts stay stable** — event names and payloads are the stable interface throughout. The Socket.io library version changes; the application-level API does not.
 
 ## Architecture
 
-### Server (`app.js`, 499 lines)
+### Server (`app.js`)
 - Express serves static files from `public/` and `dashboard/`
 - All gameplay communication is Socket.io — no REST API
 - In-memory state: `lobbyUsers`, `users`, `activeGames` (lost on server restart — known limitation; persistence is **out of scope** until explicitly added to goals)
 - MongoDB persists events/moves for replay/analytics but does not recover full game state
 
 ### Routes
-- `GET /` — serves `public/default.html` (**broken** — actual file is `public/index.html`; quick fix, do early)
-- `GET /dashboard/` — serves `dashboard/dashboard.html`, an admin/monitoring view showing active connections and game state; separate from the main game frontend and likely **not** in scope for the frontend replacement
+- `GET /` — serves `public/index.html` (root route fixed in onboarding session)
+- `GET /dashboard/` — serves `dashboard/dashboard.html`, an admin/monitoring view; separate from the main game frontend, not in scope for the frontend replacement
 
 ### Socket.io Event Map
 **Server-side handlers** (what `app.js` listens for via `socket.on(...)`):
@@ -36,20 +37,25 @@ Note: `configupdate` and `adminupdate` appear to be admin/config surface events 
 - `public/index.html` — single HTML file, multiple pages via CSS show/hide
 - `public/default.js` — 2,486 lines, all client logic, communicates with server exclusively via Socket.io
 - `public/default.css` — 237 lines
-- `public/lib/` — vendored jQuery 1.11.1, jQuery UI, WinJS 4.0, chessboard.js, chess.js, **socket.io client 1.2.0** (note: server runs 1.3.5 — already mismatched; upgrading Socket.io during the frontend replacement must upgrade both sides simultaneously or the protocol breaks)
+- `public/lib/` — vendored jQuery 1.11.1, jQuery UI, WinJS 4.0, chessboard.js, chess.js fork, socket.io client 1.2.0
+
+### chess.js Fork (to be replaced)
+- `public/lib/chess.js` — 1,811-line UMD blob, based on chess.js 0.x, with undocumented Clausewitzian modifications
+- Custom APIs: `game_over(trigger)`, `set_max_move_number()`, `get_move_number()`, `move("pass")`
+- Legal move filter disabled (pseudo-legal moves only — check/checkmate not enforced)
+- **This file is being replaced** by a `ClausewitzianRules` module on top of upstream chess.js 1.x. Do not extend or modify the fork — any new game logic goes in the new module.
+- See `docs/rebuild-analysis.md` for full rationale and `docs/stack-decision.md` for the proposed module structure.
 
 ### Database (`database/mongo.js`)
 - MongoDB raw driver, no ODM
 - Collections: `moves`, `login`, `disconnect`, `gameover`, `errors`, `initiatinggame`
-- **Known issue:** credentials hardcoded — refactor to `.env` vars is first-session work; see `.env.example` for required variable names
-- Setup instructions in `database/README.md` (written 2019, verify commands still apply to current MongoDB)
+- Credentials moved to `.env` (done — see `.env.example`)
+- Setup instructions in `database/README.md`
 
 ## Known Issues / Tech Debt
-- `GET /` serves `public/default.html` but actual file is `public/index.html` — **broken on fresh clone**
-- DB credentials hardcoded in `database/mongo.js`; `.env.example` documents the vars to extract
-- Express 4.10.2, Socket.io 1.3.5 (server) / 1.2.0 (client) — ancient, mismatched
-- No tests anywhere
-- In-memory game state lost on server restart (out of scope to fix unless added to goals)
+- Express 4.10.2, Socket.io 1.3.5 (server) / 1.2.0 (client) — upgrading as part of backend modernization
+- No tests anywhere — writing tests against the chess.js fork is a required prerequisite before the game logic rewrite begins
+- In-memory game state lost on server restart (out of scope unless explicitly added to goals)
 
 ## Local Dev Setup
 ```bash
@@ -60,16 +66,16 @@ node app.js
 ```
 MongoDB user setup: see `database/README.md`.
 
-## Open Decisions
-- [ ] Frontend stack: React / Vue / vanilla? Ask JK — do not pick without sign-off
-- [ ] Add Mongoose ODM or stay with raw MongoDB driver?
-- [ ] Fix root route (`GET /` → `public/default.html` should serve `public/index.html`) — quick win, do first
-- [ ] Socket.io upgrade: must upgrade server (1.3.5) and client together — coordinate with frontend work
+## Decisions (all closed 2026-05-01)
+- **TypeScript on backend:** No. `app.js` stays CommonJS JavaScript. Game logic modules are TypeScript; boundary is JSDoc imports or a lightweight `src/types/` package.
+- **Primary audience:** Top high school / freshman–junior college. Clear TypeScript types are fine; avoid generics and injection patterns that need advanced background to read.
+- **Scenario 3 extensibility:** Extend by forking. Clean seams, no plugin interface.
+- **Mongoose ODM:** Raw driver stays.
 
 ## Coding Conventions
-- Backend stays CommonJS (`require`, not `import`) unless a full server rewrite is in scope; if the new frontend uses ESM/Vite, that's intentional split-module, not a bug
+- Backend: CommonJS (`require`, not `import`); frontend: ESM/Vite. This split is intentional.
+- Game logic module (`src/lib/clausewitzian-rules.ts` and `src/game/`): TypeScript
 - ESLint + Prettier configured — run `npm run lint` and `npm run format`
-- No TypeScript yet — add if/when frontend stack is chosen
 - No explanatory comments; only comment non-obvious WHY (hidden constraints, subtle invariants)
 - Git: Conventional Commits, human-sounding (see global CLAUDE.md)
 

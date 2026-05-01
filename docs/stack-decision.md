@@ -4,7 +4,9 @@
 2026-05-01
 
 ## Summary
-The full-stack redesign replaces the jQuery/WinJS frontend with React 19 + Vite, upgrades Socket.io from 1.3.5 to 4.x on both server and client simultaneously, and modernizes the backend from Express 4.10.2 to Express 5. MongoDB stays on the raw driver but upgrades from 3.x to 6.x with a bounded audit of deprecated method calls. The chess.js fork is fully compatible with this stack and requires no changes — only a two-line ES module shim is needed for Vite integration. The application-level Socket.io event contract (all named events and payloads) is unchanged throughout.
+The full-stack redesign replaces the jQuery/WinJS frontend with React 19 + Vite, upgrades Socket.io from 1.3.5 to 4.x on both server and client simultaneously, and modernizes the backend from Express 4.10.2 to Express 5. MongoDB stays on the raw driver but upgrades from 3.x to 6.x. The chess.js fork (`public/lib/chess.js`) is **replaced** — not kept — with a clean `ClausewitzianRules` module layered on top of upstream chess.js 1.x (TypeScript, BSD-2-Clause). See `docs/rebuild-analysis.md` for the full rationale. The application-level Socket.io event contract (all named events and payloads) is unchanged throughout.
+
+**Architecture decision (2026-05-01):** Full rewrite, Option C. See `docs/rebuild-analysis.md`.
 
 ---
 
@@ -17,20 +19,7 @@ The full-stack redesign replaces the jQuery/WinJS frontend with React 19 + Vite,
 
 **Key constraint:** React 19 is a hard requirement — react-chessboard's `peerDependencies` specify `react ^19.0.0`. Do not downgrade.
 
-**chess.js integration:** The fork is UMD-style (`var Chess = function(...)`) and does not export via ESM. Add two lines to the bottom of `public/lib/chess.js` (or a copy at `src/lib/chess.js`):
-```js
-// Added for Vite/ESM compatibility — do not remove
-export { Chess };
-export default Chess;
-```
-Then import normally: `import Chess from './lib/chess.js'`. If the fork file must remain unmodified (e.g., to preserve diff clarity against the original), create a thin adapter instead:
-```js
-// src/lib/chess-adapter.js
-import chessUrl from './chess.js?url';
-// side-effect script load, then re-export the global
-export { Chess } from './chess.js';
-```
-In practice the two-line append is the least complex path.
+**chess.js integration:** The fork is being replaced by a `ClausewitzianRules` module built on upstream chess.js 1.x (TypeScript, ESM-native). No shim needed. See `docs/rebuild-analysis.md` §Option C and §Proposed module structure for the full plan.
 
 **State management:** Zustand. Game state for a real-time multiplayer app — board position, fog overlay, lobby player list, invite flow state, active timers — benefits from Zustand's flat store model and selector-based subscriptions. Context + useReducer works but produces boilerplate at this state surface area. Redux is overkill. Recommended store shape: `gameSlice`, `lobbySlice`, `connectionSlice`.
 
@@ -41,7 +30,17 @@ In practice the two-line append is the least complex path.
 ### Real-time Connection
 **Chosen:** Socket.io 4.x (server upgrade from 1.3.5; new client via socket.io-client 4.x)
 
-**Rationale:** Socket.io 4.x provides native named events, rooms, and broadcast — a direct match for the existing 20+ event contract with zero payload changes needed. Connection State Recovery (4.6+) buffers missed events during disconnections, which is directly useful for a mid-game reconnect scenario. The 1.x→4.x protocol break (EIO=3→EIO=4) means the old jQuery client stops working the moment the server upgrades — this is acceptable because the frontend is being fully replaced simultaneously.
+**Teaching context:** This project is used as a course tool in a systems engineering context — students are maintainers and feature-adders, not original builders. They need to read the codebase cold, understand the protocol layer quickly, and add new events without deep Socket.io or networking expertise. This context is a primary criterion in the protocol choice, not a secondary one.
+
+**Rationale:** Socket.io 4.x wins on both teachability and capability for this use case, and the capability gap between alternatives does not favor switching.
+
+On teachability: the named-event model maps directly to the application protocol. A student reading the codebase sees `socket.on('move', handler)` on the server and `socket.emit('move', payload)` on the client — the entire protocol is legible as a list of named events. Adding a new feature means adding a new named event pair: one `socket.on` on the server, one `socket.emit` on the client. No dispatch table, no message envelope, no schema registry required. The existing 20+ event names in `app.js` and `CLAUDE.md` serve as a readable map of the protocol surface. Raw WebSocket requires students to implement their own event routing (typically a `switch` on `message.type`), which buries the protocol inside infrastructure boilerplate. tRPC requires understanding RPC + subscription semantics and TypeScript integration before touching any application logic.
+
+On capability: Connection State Recovery (4.6+) buffers missed events during disconnections — directly useful for mid-game reconnect. Rooms and broadcast are built in and match the existing multi-player fan-out pattern. These are real capabilities this game needs, not hypothetical ones.
+
+The 1.x→4.x protocol break (EIO=3→EIO=4) means the old jQuery client stops working the moment the server upgrades — this is acceptable because the frontend is being fully replaced simultaneously.
+
+**What "add a new feature" looks like:** A student adding, say, a `chatMessage` event adds one `socket.on('chatMessage', (data) => { ... })` block in `app.js` and one `socket.emit('chatMessage', { text })` call on the client. No changes to routing, no schema registration, no type generation step. This is the maintainer story Socket.io is purpose-built for.
 
 **Migration summary — server-side changes to `app.js`:**
 - `socket.join(room, callback)` → `await socket.join(room)` (callback form removed; returns Promise)
@@ -75,12 +74,12 @@ export function useGameEvent(event, handler) {
   }, [event, handler]);
 }
 ```
-Register listeners in `useEffect` only, always clean up on unmount.
+Register listeners in `useEffect` only, always clean up on unmount. This pattern keeps socket event registration localized to the component that needs it — students can find where an event is handled by searching for its name, not by tracing through a centralized dispatcher.
 
-**Alternatives considered:**
-- **Raw WebSocket (ws/uWS):** No named events, rooms, or reconnection built in — would require rebuilding the entire dispatch layer. No benefit for this event load.
-- **tRPC + WebSockets:** RPC+subscription model mismatches the symmetric broadcast pattern; requires TypeScript on the backend to deliver its core value proposition.
-- **SSE + REST:** Server-to-client only — fundamentally incompatible with bidirectional game events.
+**Alternatives considered and why they lose on teachability:**
+- **Raw WebSocket (ws/uWS):** Students must implement their own event dispatch (a `switch` on `message.type`) before writing any application logic. This buries the protocol inside infrastructure and makes the codebase harder to read cold. No capability gain at this event load.
+- **tRPC + WebSockets:** Students must understand RPC semantics, TypeScript inference across the wire, and the difference between queries, mutations, and subscriptions before they can add a feature. Overkill and conceptually mismatched to a symmetric broadcast protocol.
+- **SSE + REST:** Server-to-client only — fundamentally incompatible with bidirectional game events. Not a teachability tradeoff; a hard incompatibility.
 
 ---
 
@@ -119,42 +118,77 @@ Register listeners in `useEffect` only, always clean up on unmount.
 
 ---
 
-## chess.js Fork Audit
-**File:** `public/lib/chess.js`
-**Status:** Compatible — no changes required to the fork itself
+## chess.js Fork → ClausewitzianRules Module
 
-**Custom APIs (relative to upstream chess.js 0.x):**
-- `game_over(trigger=false)` — rewritten as a move-limit checker; does not detect checkmate. Returns true when the move counter reaches the configured maximum (or when `trigger=true` is passed to force the condition). This is the core Clausewitzian rule enforcement.
-- `set_max_move_number(max_num)` — sets the move limit ceiling that `game_over()` checks against. Called during game configuration/setup.
-- `get_move_number()` — returns the current move count. Used by the frontend to display game progress and by `game_over()` internally.
-- `move("pass")` — routes to internal `make_move_pass()` to execute a pass turn. The upstream chess.js does not support passing; this is a Clausewitzian variant rule.
+**Decision (2026-05-01):** The chess.js fork (`public/lib/chess.js`) is being **replaced**, not kept. A new `ClausewitzianRules` module will layer Clausewitzian-specific mechanics on top of upstream chess.js 1.x. See `docs/rebuild-analysis.md` for the full rationale.
 
-**react-chessboard compatibility:** react-chessboard declares no chess.js peer dependency — it is a pure visual component. It accepts position as FEN string or piece square map and fires callbacks on move attempts; the calling code passes those attempts to the chess.js fork for validation. There is no version coupling.
+**What the fork added (to be reimplemented in `ClausewitzianRules`):**
+- `game_over(trigger=false)` — move-limit checker; returns true when move count hits max, or when `trigger=true` forces the condition (dual King Capture). Does not detect checkmate.
+- `set_max_move_number(max_num)` — sets the move-limit ceiling.
+- `get_move_number()` — exposes the internal move counter.
+- `move("pass")` — routes to `make_move_pass()` for pass turns. Not in upstream chess.js.
+- Legal move filter disabled — fork always returns pseudo-legal moves (check/checkmate not enforced).
+- `kingCaptured` flag on King capture, nulling out the kings registry. Also set on pawn promotion (possible bug — verify before replicating).
 
-**Integration note:** The fork is UMD-style and does not export via ESM. Append `export { Chess }; export default Chess;` to the fork file (or a copy at `src/lib/chess.js`) to enable standard Vite imports. Two lines; non-breaking; no logic changes.
+**Proposed replacement module structure:**
+```
+src/
+  lib/
+    clausewitzian-rules.ts   # Wraps chess.js 1.x; exposes game_over, pass, set_max_move_number
+  game/
+    fog.ts                   # getVisibleFEN, getVisibleGrid, runRangeTest
+    friction.ts              # friction state, getNextFP, enforcement
+    victory.ts               # VictoryCondition enum, checkScores, showVictories
+    rectify.ts               # rectifyIllegalMoves and helpers (highest rewrite risk)
+    piece-config.ts          # pieceCapabilities data model + defaults
+```
+
+**Execution prerequisites (before writing new logic):**
+1. Diff the fork against upstream chess.js 0.x — enumerate every modification
+2. Write a behavior spec for each custom API
+3. Write tests against the fork first — use them as acceptance criteria for the new implementation
+
+**react-chessboard compatibility:** Unchanged. react-chessboard is a pure render component with no chess.js peer dependency.
 
 ---
 
-## Migration Sequence
+## Build Sequence
 
-1. **Audit `database/mongo.js` for deprecated method calls** — identify all `insert`, `update`, `remove` usages before touching any packages. This is a read-only audit step.
-2. **Upgrade Express 4 → 5** — drop-in upgrade; patch the handful of breaking changes in `app.js` (root route fix lands here). Verify the server boots and dashboard route works.
-3. **Upgrade MongoDB driver 3.x → 6.x** — apply the method name fixes identified in step 1. The server must remain functional throughout.
-4. **Upgrade Socket.io server 1.3.5 → 4.x** — patch `app.js` for the breaking changes listed above (async join/leave, Set-based rooms, immutable io.to() return, allSockets). **Do not deploy this upgrade without the frontend replacement ready** — the 1.x client breaks the moment the server goes to 4.x (protocol incompatibility).
-5. **Build React 19 + Vite frontend** — scaffold the new `src/` directory, add the chess.js shim, implement socket.io-client 4.x with the singleton+hook pattern, implement Zustand stores, build all UI surfaces.
-6. **Deploy steps 4 + 5 together** — Socket.io server upgrade and new React client land in the same deployment. The old jQuery frontend is removed. Configure Express to serve Vite's `dist/` output as static files.
-7. **Remove `public/` legacy files** — after confirming the new frontend is stable. Dashboard at `/dashboard/` is untouched throughout.
+This is a **full rewrite**, not an incremental upgrade. The sequence below minimizes the window where old and new code are tangled.
 
-**Rationale for this order:** Backend hardening (steps 1–3) is safe to ship incrementally and gives a stable modern server to develop the frontend against. Steps 4 and 6 are coupled by the Socket.io protocol break and must land together. Frontend development (step 5) can proceed in parallel with step 3 once step 2 is complete.
+### Prerequisites (before any new code)
+1. **Diff the chess.js fork against upstream 0.x** — enumerate every modification. Written output required. This is the foundation of the new game logic module.
+2. **Write behavior specs** — document expected inputs/outputs for `getVisibleFEN`, `game_over(trigger)`, `move("pass")`, `rectifyIllegalMoves`, and the full friction pipeline.
+3. **Write tests against the fork** — use the behavior spec to produce a test suite that passes against the current fork. These become the acceptance criteria for the new implementation.
+
+### Backend
+4. **Upgrade Express 4 → 5** — drop-in upgrade; apply the breaking changes in `app.js` listed above. Root route fix (`GET /` → `public/index.html`) lands here.
+5. **Upgrade MongoDB driver 3.x → 6.x** — replace deprecated method names (`insert` → `insertOne`, etc.) in `database/mongo.js`.
+6. **Upgrade Socket.io server 1.3.5 → 4.x** — apply the 1.x→4.x breaking changes in `app.js`. **Do not deploy until the new React frontend is ready** — the old jQuery client stops working the moment the server reaches 4.x (EIO=3→EIO=4 protocol break).
+
+### Game Logic
+7. **Implement `ClausewitzianRules` module** — new TypeScript module on top of chess.js 1.x. Must pass the test suite from step 3 before being considered complete.
+8. **Implement game submodules** — `fog.ts`, `friction.ts`, `victory.ts`, `rectify.ts`, `piece-config.ts`. Each must have its own tests.
+
+### Frontend
+9. **Scaffold React 19 + Vite** — new `src/` directory, Zustand stores, socket.io-client 4.x singleton+hook pattern, routing.
+10. **Implement UI surfaces** — all pages per `docs/frontend-design.md` mockups: index, login, lobby, game setup, game play.
+
+### Deploy
+11. **Ship steps 6 + 9–10 together** — Socket.io 4.x server and new React client must go out in the same deployment. Old `public/` frontend removed at the same time.
+12. **Remove legacy files** — `public/default.js`, `public/default.css`, `public/lib/` (including the chess.js fork), `public/index.html` (replaced by Vite `dist/`). Dashboard at `/dashboard/` is untouched.
+
+**Critical gate:** Steps 1–3 are prerequisites for step 7 and may not be skipped. A new game logic module written without a test suite covering the fork's behavior has no correctness guarantee.
 
 ---
 
-## Open Decisions (not resolved by this document)
+## Closed Decisions (2026-05-01)
 
-- [ ] **Mongoose ODM:** Stay on raw MongoDB driver or add Mongoose? Current position: raw driver is sufficient and no ODM is added. Revisit only if schema validation or model-level business logic grows beyond what the raw driver handles cleanly.
-- [ ] **TypeScript on the backend:** If/when TypeScript is introduced to the backend, re-evaluate Fastify vs. Express 5 (see Backend section: Revisit condition).
-- [ ] **In-memory state persistence:** `lobbyUsers`, `users`, `activeGames` are lost on server restart. Out of scope for this redesign — must be explicitly added to goals before any work begins.
-- [ ] **Test coverage:** No tests exist anywhere in the codebase. Adding tests is not in the current goals but should be addressed before any future feature work.
+- [x] **TypeScript on the backend:** **No.** `app.js` stays CommonJS JavaScript. The backend is thin socket handlers with no complex data flows — TS overhead is not justified for this audience. Game logic modules (`src/lib/clausewitzian-rules.ts`, `src/game/`) are TypeScript. The type boundary is managed via JSDoc imports or a lightweight `src/types/` package.
+- [x] **Primary reader audience:** **Top high school students and freshman–junior college engineers.** Abstraction in `ClausewitzianRules` should be clear and explicit — TypeScript types are fine, but avoid generics and abstract/injected patterns that require advanced background to read.
+- [x] **Scenario 3 extensibility:** **Extend by forking.** No `RulesPlugin` interface. Design clean module seams so a targeted change (e.g., modifying fog range) stays local to one file, but don't add injection machinery. Forking is the intended path for student variants.
+- [x] **Mongoose ODM:** **Raw driver stays.** Revisit only if schema validation or model-level logic grows beyond what the raw driver handles.
+- [x] **In-memory state persistence:** **Out of scope** unless explicitly added to goals.
 
 ---
 
@@ -167,10 +201,15 @@ Register listeners in `useEffect` only, always clean up on unmount.
 | cm-chessboard | Vanilla JS — no React integration |
 | Redux (state management) | Overkill for this state surface area; Zustand is sufficient |
 | Context + useReducer (state management) | Produces excessive boilerplate at this scale |
-| Raw WebSocket (ws/uWS) | No named events, rooms, or reconnection built in; full dispatch layer rebuild for no gain |
-| tRPC + WebSockets | RPC+subscription model mismatches symmetric broadcast; requires TypeScript backend for core value |
-| SSE + REST | Server-to-client only; incompatible with bidirectional game events |
+| Raw WebSocket (ws/uWS) | Students must implement their own event dispatch before writing any application logic; no named events, rooms, or reconnection built in; teachability penalty with no capability gain at this event load |
+| tRPC + WebSockets | RPC+subscription model mismatches symmetric broadcast; requires TypeScript backend for core value; students must understand three call types before adding a feature |
+| SSE + REST | Server-to-client only; hard incompatibility with bidirectional game events |
 | Fastify | Advantages (schema validation, TypeScript types) don't apply to this thin HTTP surface; revisit if TypeScript reaches backend |
 | Hono | Multi-runtime portability is irrelevant for a persistent Node/MongoDB/WebSocket process |
 | Mongoose ODM | Unnecessary complexity for a bounded analytics/logging use case |
 | MongoDB driver 3.x (keep current) | Out of support; incompatible with current MongoDB server versions |
+| Option A — upgrade in place (keep fork) | Pays down technical debt but not pedagogical debt; chess.js fork stays opaque and untestable; fails the teaching mission (see `docs/rebuild-analysis.md`) |
+| Option B — rewrite, keep fork | Clean architecture but fork opacity survives unchanged; the game logic — the most important part for students — stays illegible |
+| chessops | GPL-3.0 license incompatible with BSD-3-Clause; overbuilt for this use case; still requires a custom Clausewitzian layer |
+| Fairy-Stockfish / ffish.js | AI engine, not a rules library; WASM overhead; no concept of information hiding |
+| node-chess | Stale; extensibility model targets piece-movement variants, not fog/friction semantics |
