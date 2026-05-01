@@ -67,3 +67,11 @@ typings
 # IntelliJ Idea
 .idea/
 *.iml
+
+# Playwright / screenshot test artifacts
+.playwright-mcp/
+screenshot-*.png
+mockup-*.png
+
+# Vite build output (added for frontend rewrite)
+dist/

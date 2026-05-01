@@ -74,6 +74,8 @@ getVisibleFEN(actualFEN)
    - `showThreatening` is true on the piece AND it has a legal capture move against a friendly piece (`isThreatening`)
    - `showThreatened` is true on the attacking friendly piece AND a friendly piece can legally capture it (`isThreatened`)
 
+   **Note (2026-05-01):** The `isThreatening`/`isThreatened` conditions as implemented in `default.js` do not exactly match this description. The code checks the *target* piece's `showThreatening` attribute rather than the attacker's. See `docs/behavior-specs.md §Group 2 — getVisibleGrid` for the authoritative spec derived from the actual implementation. When in doubt, the behavior spec takes precedence over this document.
+
 4. **Hidden pieces** — if none of the above make it visible, the grid cell is set to `"-"` (empty).
 
 **`actualFEN` vs `visibleFEN`:**

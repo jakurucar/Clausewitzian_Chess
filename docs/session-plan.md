@@ -88,3 +88,24 @@
 - **Session 4 (rectify.ts)** — highest regression risk in the whole project. If tests aren't covering the diagonal/horizontal/vertical edge cases, bugs here won't surface until Session 8.
 - **Session 8** — may need to split into 8a (board + fog + moves) and 8b (friction + victory + modals) if it runs long.
 - **Session 9** — the Socket.io protocol break is a hard gate. Don't upgrade the server until the React client is feature-complete and tested on the dev server.
+
+---
+
+## Post-MVP Roadmap
+
+Work after first playable game. No session plans yet — scope here for tracking.
+
+### State Persistence (pre-hosting requirement)
+`lobbyUsers`, `users`, and `activeGames` are currently in-memory and lost on every restart. This is acceptable for a local classroom demo but not for public hosting — a deploy or crash mid-game loses all active sessions. Must be addressed before going public. Likely MongoDB-backed or Redis. Add to goals explicitly before starting this work.
+
+### Settings and Game Flow Revamp
+Admin config, piece config, and game setup are a known source of complexity and friction (noted by the original researchers too). Redesign before going public — first impressions from external testers are disproportionately shaped by onboarding friction.
+
+### Dashboard Redesign + Spectator Mode
+Allow people to watch live games. Open design question: spectators see the full board (actual positions), one player's fog view, or both fog views side-by-side? Likely "full board" — most useful as a teaching tool. Design before implementing.
+
+### Design Iteration
+Continue UI/UX iteration until satisfied. No fixed endpoint.
+
+### Public Hosting + Feedback Loop
+Deploy publicly, collect feedback from real users, iterate. State persistence and settings redesign should land before this stage to avoid noise feedback.
