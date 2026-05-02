@@ -28,35 +28,40 @@
  * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
-/**
- * Utility for initializing connection to MongoDB
- */
-const util = require('util');
-const MongoClient = require('mongodb').MongoClient;
+'use strict';
+
+const { MongoClient } = require('mongodb');
 
 const dbHost = process.env.DB_HOST || 'localhost';
-const dbPort = process.env.DB_PORT || 27017;
+const dbPort = parseInt(process.env.DB_PORT, 10) || 27017;
 const dbUser = process.env.DB_USER;
 const dbPass = process.env.DB_PASS;
 const dbName = process.env.DB_NAME || 'dcchess';
 
-let _db;
-let mongoUri = util.format('mongodb://%s:%s@%s:%d/%s', dbUser, dbPass, dbHost, dbPort, dbName);
+// encodeURIComponent prevents special chars in credentials from breaking the URI;
+// omit the auth clause entirely when credentials aren't set
+const authority = (dbUser && dbPass)
+  ? `${encodeURIComponent(dbUser)}:${encodeURIComponent(dbPass)}@`
+  : '';
+const mongoUri = `mongodb://${authority}${dbHost}:${dbPort}/${dbName}`;
+
+let _client;
 
 module.exports = {
-
-  init: function( callback ) {
+  init: async function (callback) {
     console.log('Initializing Mongo connection... please wait...');
     const hrstart = process.hrtime();
-    MongoClient.connect( mongoUri, {useNewUrlParser: true}, function( err, db ) {
-      _db = db;
+    try {
+      _client = await MongoClient.connect(mongoUri);
       const hrend = process.hrtime(hrstart);
-      console.log(util.format('\tInit took %ds %dms', hrend[0], hrend[1] / 1000000));
-      return callback( err );
-    } );
+      console.log(`\tInit took ${hrend[0]}s ${Math.round(hrend[1] / 1000000)}ms`);
+    } catch (err) {
+      return callback(err);
+    }
+    callback(null);
   },
 
-  getDb: function() {
-    return _db;
-  }
+  getDb: function () {
+    return _client;
+  },
 };

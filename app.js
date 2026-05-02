@@ -488,11 +488,9 @@ mongoUtil.init( function(err) {
 
     mongo = mongoUtil.getDb();
 
-    // When the mongodb server goes down, the driver emits a 'close' event
-    mongo.on('close', () => { console.log('-> mongo lost connection'); });
-    // The driver tries to automatically reconnect by default, so when the
-    // server starts the driver will reconnect and emit a 'reconnect' event.
-    mongo.on('reconnect', () => { console.log('-> mongo reconnected'); });
+    // Driver 7.x topology events: fires once on connection loss, once on recovery attempt.
+    mongo.on('serverClosed', () => { console.log('-> mongo connection lost'); });
+    mongo.on('serverOpening', () => { console.log('-> mongo reconnecting'); });
 
 
     http.listen(port, function () {
