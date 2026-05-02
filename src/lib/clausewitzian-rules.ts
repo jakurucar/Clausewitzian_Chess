@@ -1,0 +1,179 @@
+import { Chess, Color, Move, PieceSymbol, Square } from 'chess.js';
+
+const DEFAULT_MAX_MOVES = 20;
+// 'Inf' maps to 300 per behavior-specs.md §Group 1 — a practical ceiling for game purposes
+const INF_MOVES = 300;
+
+interface KingState {
+  w: Square | null;
+  b: Square | null;
+}
+
+export class ClausewitzianRules {
+  private chess: Chess;
+  private moveNumber: number;
+  private maxMoveNumber: number;
+  private kings: KingState;
+
+  constructor(fen?: string) {
+    this.chess = fen ? new Chess(fen) : new Chess();
+    this.moveNumber = this.chess.moveNumber();
+    this.maxMoveNumber = DEFAULT_MAX_MOVES;
+    this.kings = this._scanKings();
+  }
+
+  // --- Custom Clausewitzian APIs ---
+
+  game_over(): boolean {
+    return this.moveNumber > this.maxMoveNumber;
+  }
+
+  forceEnd(): void {
+    this.maxMoveNumber = this.moveNumber - 1;
+  }
+
+  set_max_move_number(max_num: number | 'Inf'): void {
+    this.maxMoveNumber = max_num === 'Inf' ? INF_MOVES : max_num;
+  }
+
+  get_move_number(): number {
+    return this.moveNumber;
+  }
+
+  move(moveSpec: string | { from: string; to: string; promotion?: string }): Move | 'passed' | null {
+    if (moveSpec === 'pass') {
+      const color = this.chess.turn();
+      // chess.js '--' null-move preserves undo history but incorrectly mutates ep_square and
+      // half_moves — spec §move("pass") forbids both. Save and restore them around the call.
+      const internal = this.chess as unknown as { _epSquare: number; _halfMoves: number };
+      const savedEp = internal._epSquare;
+      const savedHalf = internal._halfMoves;
+      this.chess.move('--');
+      internal._epSquare = savedEp;
+      internal._halfMoves = savedHalf;
+      if (color === 'b') this.moveNumber++;
+      return 'passed';
+    }
+
+    // Execute via pseudo-legal move list so king captures and other pseudo-legal
+    // moves work — chess.js public move() only accepts legal moves.
+    const internal = this.chess as unknown as {
+      _moves(opts: { legal: boolean }): unknown[];
+      _makeMove(m: unknown): void;
+    };
+    const rawMoves = internal._moves({ legal: false });
+    const prettyMoves = rawMoves.map((m) => new Move(this.chess, m as ConstructorParameters<typeof Move>[1]));
+
+    let matchedRaw: unknown | null = null;
+    let matchedPretty: Move | null = null;
+
+    if (typeof moveSpec === 'string') {
+      for (let i = 0; i < prettyMoves.length; i++) {
+        if (prettyMoves[i].san === moveSpec) {
+          matchedRaw = rawMoves[i];
+          matchedPretty = prettyMoves[i];
+          break;
+        }
+      }
+    } else {
+      for (let i = 0; i < prettyMoves.length; i++) {
+        const m = prettyMoves[i];
+        if (m.from === moveSpec.from && m.to === moveSpec.to) {
+          if (!moveSpec.promotion || m.promotion === moveSpec.promotion) {
+            matchedRaw = rawMoves[i];
+            matchedPretty = prettyMoves[i];
+            break;
+          }
+        }
+      }
+    }
+
+    if (matchedRaw === null || matchedPretty === null) return null;
+
+    const color = this.chess.turn();
+    internal._makeMove(matchedRaw);
+    if (color === 'b') this.moveNumber++;
+    this._updateKingsAfterMove(matchedPretty);
+    return matchedPretty;
+  }
+
+  undo(): Move | 'passed' | null {
+    const undone = this.chess.undo();
+    if (undone === null) return null;
+    // Decrement moveNumber for any move (chess or pass) that black made
+    if (undone.color === 'b') this.moveNumber--;
+    if (undone.san === '--') {
+      // Pass move — board is unchanged, no king rescan needed
+      return 'passed';
+    }
+    this.kings = this._scanKings();
+    return undone;
+  }
+
+  // --- Pseudo-legal move generation ---
+
+  moves(options?: { verbose: true; square?: Square }): Move[];
+  moves(options?: { verbose?: false; square?: Square }): string[];
+  moves(options?: { verbose?: boolean; square?: Square }): string[] | Move[] {
+    // Access private _moves() for pseudo-legal moves — check/checkmate intentionally not enforced
+    const raw: unknown[] = (this.chess as unknown as {
+      _moves(opts: { legal: boolean; square?: Square }): unknown[];
+    })._moves({ legal: false, square: options?.square });
+    const verbose = raw.map((m) => new Move(this.chess, m as ConstructorParameters<typeof Move>[1]));
+    return options?.verbose ? verbose : verbose.map((m) => m.san);
+  }
+
+  // --- Standard chess.js proxy methods ---
+
+  fen(): string { return this.chess.fen(); }
+  turn(): Color { return this.chess.turn(); }
+  board(): ({ square: Square; type: PieceSymbol; color: Color } | null)[][] { return this.chess.board(); }
+  inCheck(): boolean { return this.chess.inCheck(); }
+  pgn(): string { return this.chess.pgn(); }
+  history(): string[] { return this.chess.history(); }
+  get(square: Square) { return this.chess.get(square); }
+  put(piece: { type: PieceSymbol; color: Color }, square: Square): boolean { return this.chess.put(piece, square); }
+  remove(square: Square) { return this.chess.remove(square); }
+
+  load(fen: string): void {
+    this.chess.load(fen);
+    this.moveNumber = this.chess.moveNumber();
+    this.kings = this._scanKings();
+  }
+
+  reset(): void {
+    this.chess.reset();
+    this.moveNumber = 1;
+    this.maxMoveNumber = DEFAULT_MAX_MOVES;
+    this.kings = this._scanKings();
+  }
+
+  // --- King capture state (for fog/victory modules) ---
+
+  getKings(): KingState { return { ...this.kings }; }
+
+  // --- Private helpers ---
+
+  private _scanKings(): KingState {
+    const kings: KingState = { w: null, b: null };
+    for (const row of this.chess.board()) {
+      for (const cell of row) {
+        if (cell !== null && cell.type === 'k') {
+          kings[cell.color] = cell.square;
+        }
+      }
+    }
+    return kings;
+  }
+
+  private _updateKingsAfterMove(move: Move): void {
+    if (move.captured === 'k') {
+      // Capture target color from the move record (color is the MOVER, opposite is captured)
+      const capturedColor: Color = move.color === 'w' ? 'b' : 'w';
+      this.kings[capturedColor] = null;
+    }
+    if (move.piece === 'k') {
+      this.kings[move.color] = move.to as Square;
+    }
+  }
+}
