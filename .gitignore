@@ -75,3 +75,4 @@ mockup-*.png
 
 # Vite build output (added for frontend rewrite)
 dist/
+*.stackdump

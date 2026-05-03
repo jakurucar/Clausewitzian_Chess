@@ -1,0 +1,76 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.75rem 1.5rem;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.headerTitle {
+  font-size: 1.1rem;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.headerSub {
+  font-size: 0.85rem;
+  color: var(--green);
+}
+
+.columns {
+  display: flex;
+  flex: 1;
+}
+
+.board {
+  flex: 0 0 65%;
+  padding: 1.5rem;
+  border-right: 1px solid var(--border);
+}
+
+.panel {
+  flex: 0 0 35%;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+}
+
+.panelSection {
+  flex: 1;
+  padding: 1rem 1.25rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.panelSection:last-child {
+  border-bottom: none;
+}
+
+.colHeading {
+  margin: 0 0 1rem;
+  font-size: 1rem;
+  color: var(--accent);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.panelHeading {
+  margin: 0 0 0.5rem;
+  font-size: 0.85rem;
+  color: var(--purple);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.placeholder {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
