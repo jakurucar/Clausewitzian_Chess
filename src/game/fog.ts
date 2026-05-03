@@ -68,6 +68,15 @@ export function gridIndexToSquare(i: number, j: number): string {
   return file + rank;
 }
 
+export function squareToGridIndex(sq: string): [number, number] {
+  const fileMap: Record<string, number> = {
+    a: 1, b: 2, c: 3, d: 4, e: 5, f: 6, g: 7, h: 8,
+  };
+  const col = fileMap[sq[0]] - 1;
+  const row = 8 - parseInt(sq[1]);
+  return [row, col];
+}
+
 export function getMoves(fen: string, color: 'w' | 'b'): InstanceType<typeof Move>[] {
   const fields = fen.split(' ');
   fields[1] = color;

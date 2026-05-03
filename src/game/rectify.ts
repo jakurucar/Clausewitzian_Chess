@@ -1,0 +1,210 @@
+import { squareToGridIndex, gridIndexToSquare } from './fog';
+
+declare const console: { warn: (...args: unknown[]) => void; error: (...args: unknown[]) => void };
+
+type DiagonalDirection = 'ul' | 'ur' | 'dr' | 'dl';
+
+interface GameAdapter {
+  get(square: string): { type: string; color: string } | null | undefined;
+  move(moveSpec: { from: string; to: string; promotion?: string }): unknown | null;
+}
+
+type MoveObject = { from: string; to: string; [key: string]: unknown };
+
+export function relaxIllegalPawnMove(
+  source: string,
+  target: string,
+  game: GameAdapter,
+  executeMove: (move: MoveObject) => void,
+): boolean {
+  const sourceIdx = squareToGridIndex(source);
+  const targetIdx = squareToGridIndex(target);
+
+  const newTRowIdx = targetIdx[0] > sourceIdx[0] ? sourceIdx[0] + 1 : sourceIdx[0] - 1;
+  const newTarget = gridIndexToSquare(newTRowIdx, sourceIdx[1]);
+
+  if (newTarget === source) return true;
+
+  const move = game.move({ from: source, to: newTarget, promotion: 'q' });
+  if (move !== null) {
+    executeMove(move as MoveObject);
+    return false;
+  }
+  return true;
+}
+
+export function relaxIllegalHorizontalMove(
+  source: string,
+  target: string,
+  pieceType: string,
+  game: GameAdapter,
+  executeMove: (move: MoveObject) => void,
+): boolean {
+  const sourceIdx = squareToGridIndex(source);
+  const targetIdx = squareToGridIndex(target);
+  const step = targetIdx[1] > sourceIdx[1] ? 1 : -1;
+
+  let newCol = sourceIdx[1] + step;
+  let stopper = 0;
+  let newTarget = gridIndexToSquare(sourceIdx[0], newCol);
+
+  while (newTarget !== target && stopper < 8) {
+    if (game.get(newTarget) !== null && game.get(newTarget) !== undefined) {
+      const backCol = newCol - step;
+      newTarget = gridIndexToSquare(sourceIdx[0], backCol);
+      if (newTarget === source) return true;
+      const move = game.move({ from: source, to: newTarget });
+      if (move !== null) {
+        executeMove(move as MoveObject);
+        return false;
+      }
+      return true;
+    }
+    newCol += step;
+    stopper++;
+    newTarget = gridIndexToSquare(sourceIdx[0], newCol);
+  }
+
+  return true;
+}
+
+export function relaxIllegalVerticalMove(
+  source: string,
+  target: string,
+  pieceType: string,
+  game: GameAdapter,
+  executeMove: (move: MoveObject) => void,
+): boolean {
+  const sourceIdx = squareToGridIndex(source);
+  const targetIdx = squareToGridIndex(target);
+  const step = targetIdx[0] > sourceIdx[0] ? 1 : -1;
+
+  let newRow = sourceIdx[0] + step;
+  let stopper = 0;
+  let newTarget = gridIndexToSquare(newRow, sourceIdx[1]);
+
+  while (newTarget !== target && stopper < 8) {
+    if (game.get(newTarget) !== null && game.get(newTarget) !== undefined) {
+      const backRow = newRow - step;
+      newTarget = gridIndexToSquare(backRow, sourceIdx[1]);
+      if (newTarget === source) return true;
+      const move = game.move({ from: source, to: newTarget });
+      if (move !== null) {
+        executeMove(move as MoveObject);
+        return false;
+      }
+      return true;
+    }
+    newRow += step;
+    stopper++;
+    newTarget = gridIndexToSquare(newRow, sourceIdx[1]);
+  }
+
+  return true;
+}
+
+export function relaxIllegalDiagonalMove(
+  source: string,
+  target: string,
+  direction: DiagonalDirection,
+  pieceType: string,
+  game: GameAdapter,
+  executeMove: (move: MoveObject) => void,
+): boolean {
+  const dirDeltas: Record<DiagonalDirection, [number, number]> = {
+    ul: [-1, -1],
+    ur: [-1, +1],
+    dr: [+1, +1],
+    dl: [+1, -1],
+  };
+  const [rowStep, colStep] = dirDeltas[direction];
+
+  const sourceIdx = squareToGridIndex(source);
+
+  let newRow = sourceIdx[0] + rowStep;
+  let newCol = sourceIdx[1] + colStep;
+  let stopper = 0;
+  let newTarget = gridIndexToSquare(newRow, newCol);
+
+  while (newTarget !== target && stopper < 8) {
+    if (game.get(newTarget) !== null && game.get(newTarget) !== undefined) {
+      const backRow = newRow - rowStep;
+      const backCol = newCol - colStep;
+      newTarget = gridIndexToSquare(backRow, backCol);
+      if (newTarget === source) return true;
+      const move = game.move({ from: source, to: newTarget });
+      if (move !== null) {
+        executeMove(move as MoveObject);
+        return false;
+      }
+      return true;
+    }
+    newRow += rowStep;
+    newCol += colStep;
+    stopper++;
+    newTarget = gridIndexToSquare(newRow, newCol);
+  }
+
+  return true;
+}
+
+export function rectifyIllegalMoves(
+  source: string,
+  target: string,
+  pieceType: string,
+  game: GameAdapter,
+  executeMove: (move: MoveObject) => void,
+): boolean {
+  const pt = pieceType.toLowerCase();
+
+  if (pt === 'k' || pt === 'n') {
+    console.warn(`rectifyIllegalMoves: anomalous piece type '${pieceType}' at ${source}`);
+    return true;
+  }
+
+  if (pt === 'p') {
+    return relaxIllegalPawnMove(source, target, game, executeMove);
+  }
+
+  const sourceIdx = squareToGridIndex(source);
+  const targetIdx = squareToGridIndex(target);
+  const rowDiff = targetIdx[0] - sourceIdx[0];
+  const colDiff = targetIdx[1] - sourceIdx[1];
+
+  if (pt === 'r') {
+    if (rowDiff === 0) {
+      return relaxIllegalHorizontalMove(source, target, pieceType, game, executeMove);
+    }
+    if (colDiff === 0) {
+      return relaxIllegalVerticalMove(source, target, pieceType, game, executeMove);
+    }
+    console.error(`rectifyIllegalMoves: rook move ${source}→${target} is neither horizontal nor vertical`);
+    return true;
+  }
+
+  if (pt === 'b') {
+    const direction = diagonalDirection(rowDiff, colDiff);
+    return relaxIllegalDiagonalMove(source, target, direction, pieceType, game, executeMove);
+  }
+
+  if (pt === 'q') {
+    if (rowDiff === 0) {
+      return relaxIllegalHorizontalMove(source, target, pieceType, game, executeMove);
+    }
+    if (colDiff === 0) {
+      return relaxIllegalVerticalMove(source, target, pieceType, game, executeMove);
+    }
+    const direction = diagonalDirection(rowDiff, colDiff);
+    return relaxIllegalDiagonalMove(source, target, direction, pieceType, game, executeMove);
+  }
+
+  console.warn(`rectifyIllegalMoves: unhandled piece type '${pieceType}'`);
+  return true;
+}
+
+function diagonalDirection(rowDiff: number, colDiff: number): DiagonalDirection {
+  if (rowDiff < 0 && colDiff < 0) return 'ul';
+  if (rowDiff < 0 && colDiff > 0) return 'ur';
+  if (rowDiff > 0 && colDiff > 0) return 'dr';
+  return 'dl';
+}
