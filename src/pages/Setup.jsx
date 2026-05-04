@@ -16,7 +16,7 @@ const PIECE_SYMBOLS = {
 };
 const PIECE_NAMES = { K: 'King', Q: 'Queen', R: 'Rook', B: 'Bishop', N: 'Knight', P: 'Pawn' };
 const PIECE_ORDER = ['K', 'Q', 'R', 'B', 'N', 'P'];
-const EMPTY_BOARD_FEN = '8/8/8/8/8/8/8/8 w - - 0 1';
+const EMPTY_BOARD = '8/8/8/8/8/8/8/8';
 
 export default function Setup() {
   const navigate = useNavigate();
@@ -35,9 +35,9 @@ export default function Setup() {
 
   const colorPrefix = playerColor === 'white' ? 'w' : 'b';
 
-  // react-chessboard v5 treats {} as "use default" — always pass a FEN string
-  const boardFEN = useMemo(() => {
-    if (Object.keys(position).length === 0) return EMPTY_BOARD_FEN;
+  // react-chessboard v5 default is the starting position string; always pass explicit value
+  const boardPosition = useMemo(() => {
+    if (Object.keys(position).length === 0) return EMPTY_BOARD;
     return positionToFEN(position, playerColor);
   }, [position, playerColor]);
 
@@ -76,8 +76,8 @@ export default function Setup() {
     setPieceCount((c) => c + 1);
   }
 
-  // react-chessboard v5 fires onPieceClick (not onSquareClick) when clicking an occupied square
-  function handlePieceClick(_piece, square) {
+  // v5 fires onPieceClick for occupied squares; both use { square } destructuring
+  function handlePieceClick({ square }) {
     handleSquareClick(square);
   }
 
@@ -146,11 +146,11 @@ export default function Setup() {
         <section className={styles.boardCol}>
           <div className={styles.boardWrap}>
             <Chessboard
-              position={boardFEN}
-              onSquareClick={handleSquareClick}
+              position={boardPosition}
+              onSquareClick={({ square }) => handleSquareClick(square)}
               onPieceClick={handlePieceClick}
               boardOrientation={boardOrientation}
-              arePiecesDraggable={false}
+              allowDragging={false}
               customSquareStyles={customSquareStyles}
             />
           </div>
