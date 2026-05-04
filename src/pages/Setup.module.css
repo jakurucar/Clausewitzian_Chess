@@ -9,7 +9,7 @@
 .header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 1rem;
   padding: 0.75rem 1.5rem;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
@@ -24,6 +24,27 @@
 .headerSub {
   font-size: 0.85rem;
   color: var(--muted);
+  flex: 1;
+}
+
+.headerActions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.cfgBtn {
+  padding: 0.35rem 0.75rem;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--muted);
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.cfgBtn:hover {
+  border-color: var(--purple);
+  color: var(--purple);
 }
 
 .columns {
@@ -31,27 +52,172 @@
   flex: 1;
 }
 
-.board {
+.boardCol {
   flex: 0 0 60%;
   padding: 1.5rem;
   border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
 }
 
-.config {
+.boardWrap {
+  max-width: 420px;
+}
+
+.sparePanel {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.spareBtn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.15rem;
+  padding: 0.4rem 0.6rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  cursor: pointer;
+  min-width: 52px;
+}
+
+.spareBtn:hover {
+  border-color: var(--accent);
+}
+
+.spareBtnActive {
+  border-color: var(--accent);
+  background: rgba(201, 162, 39, 0.12);
+}
+
+.spareSym {
+  font-size: 1.5rem;
+  line-height: 1;
+  color: var(--text);
+}
+
+.spareInfo {
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+
+.budgetRow {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.budgetBar {
+  flex: 1;
+  height: 6px;
+  background: var(--border);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.budgetFill {
+  height: 100%;
+  background: var(--green);
+  border-radius: 3px;
+  transition: width 0.15s;
+}
+
+.budgetOver {
+  background: #c0392b;
+}
+
+.budgetLabel {
+  font-size: 0.8rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.budgetLabelOver {
+  color: #c0392b;
+}
+
+.startBtn {
+  padding: 0.65rem 1.5rem;
+  background: var(--accent);
+  border: none;
+  border-radius: 4px;
+  color: var(--bg);
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+  align-self: flex-start;
+}
+
+.startBtn:hover:not(:disabled) { opacity: 0.88; }
+
+.startBtn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.hint {
+  font-size: 0.8rem;
+  color: var(--muted);
+  margin: 0;
+}
+
+.configCol {
   flex: 0 0 40%;
   padding: 1.5rem;
   background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
 }
 
 .colHeading {
-  margin: 0 0 1rem;
+  margin: 0;
   font-size: 1rem;
   color: var(--accent);
   text-transform: uppercase;
   letter-spacing: 0.06em;
 }
 
-.placeholder {
+.pieceCountList {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.pieceCountRow {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.35rem 0.5rem;
+  background: var(--bg);
+  border-radius: 4px;
+}
+
+.pcSym {
+  font-size: 1.2rem;
+  width: 1.4rem;
+  text-align: center;
+}
+
+.pcName {
+  flex: 1;
+  font-size: 0.85rem;
   color: var(--muted);
-  font-size: 0.9rem;
+}
+
+.pcCount {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text);
+  min-width: 1.2rem;
+  text-align: right;
+}
+
+.pieceTotals {
+  font-size: 0.8rem;
+  color: var(--muted);
+  margin: 0;
 }

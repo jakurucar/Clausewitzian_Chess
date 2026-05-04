@@ -1,0 +1,58 @@
+import { useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
+import socket from '../socket';
+import { useConnectionStore } from '../store/connectionStore';
+import { useGameStore } from '../store/gameStore';
+import { mergeFENs } from '../utils/fenUtils';
+
+export function useSetupEvents() {
+  const navigate = useNavigate();
+  const { playerName, gameId } = useConnectionStore();
+
+  useEffect(() => {
+    function triggerInitGame(theirFEN) {
+      const { setupFEN, setActualFEN } = useGameStore.getState();
+      const { playerColor, setPhase } = useConnectionStore.getState();
+      const fullFEN = mergeFENs(
+        setupFEN || '8/8/8/8/8/8/8/8 w - - 0 1',
+        theirFEN,
+        playerColor
+      );
+      setActualFEN(fullFEN);
+      setPhase('play');
+      navigate('/play');
+    }
+
+    function onReadyUp(msg) {
+      if (msg.userId === playerName) return;
+      if (msg.gameId !== gameId) return;
+      useGameStore.getState().setOpponentReady(true);
+      useGameStore.getState().setTheirStartFEN(msg.startFEN);
+      if (useGameStore.getState().meReady) {
+        triggerInitGame(msg.startFEN);
+      }
+    }
+
+    function onConfigUpdate(msg) {
+      if (msg.userId === playerName) return;
+      if (msg.gameId !== gameId) return;
+      useGameStore.getState().setPieceCapabilities(msg.config);
+    }
+
+    function onAdminUpdate(msg) {
+      if (msg.userId === playerName) return;
+      if (msg.gameId !== gameId) return;
+      useGameStore.getState().setMaxTurns(msg.maxTurns);
+      useGameStore.getState().setMaxBudget(msg.maxBudget);
+    }
+
+    socket.on('readyup', onReadyUp);
+    socket.on('configupdate', onConfigUpdate);
+    socket.on('adminupdate', onAdminUpdate);
+    return () => {
+      socket.off('readyup', onReadyUp);
+      socket.off('configupdate', onConfigUpdate);
+      socket.off('adminupdate', onAdminUpdate);
+    };
+  }, [playerName, gameId, navigate]);
+}
