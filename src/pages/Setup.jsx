@@ -145,14 +145,14 @@ export default function Setup() {
       <div className={styles.columns}>
         <section className={styles.boardCol}>
           <div className={styles.boardWrap}>
-            <Chessboard
-              position={boardPosition}
-              onSquareClick={({ square }) => handleSquareClick(square)}
-              onPieceClick={handlePieceClick}
-              boardOrientation={boardOrientation}
-              allowDragging={false}
-              customSquareStyles={customSquareStyles}
-            />
+            <Chessboard options={{
+              position: boardPosition,
+              onSquareClick: ({ square }) => handleSquareClick(square),
+              onPieceClick: handlePieceClick,
+              boardOrientation,
+              allowDragging: false,
+              squareStyles: customSquareStyles,
+            }} />
           </div>
 
           <div className={styles.sparePanel}>
