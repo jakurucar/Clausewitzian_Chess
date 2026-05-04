@@ -14,9 +14,9 @@ const PIECE_SYMBOLS = {
   wK: '♔', wQ: '♕', wR: '♖', wB: '♗', wN: '♘', wP: '♙',
   bK: '♚', bQ: '♛', bR: '♜', bB: '♝', bN: '♞', bP: '♟',
 };
-
 const PIECE_NAMES = { K: 'King', Q: 'Queen', R: 'Rook', B: 'Bishop', N: 'Knight', P: 'Pawn' };
 const PIECE_ORDER = ['K', 'Q', 'R', 'B', 'N', 'P'];
+const EMPTY_BOARD_FEN = '8/8/8/8/8/8/8/8 w - - 0 1';
 
 export default function Setup() {
   const navigate = useNavigate();
@@ -27,12 +27,24 @@ export default function Setup() {
   const [selectedPiece, setSelectedPiece] = useState(null);
   const [budget, setBudget] = useState(0);
   const [pieceCount, setPieceCount] = useState(0);
+  const [flipped, setFlipped] = useState(false);
   const [showAdmin, setShowAdmin] = useState(false);
   const [showPieceCfg, setShowPieceCfg] = useState(false);
 
   useSetupEvents();
 
   const colorPrefix = playerColor === 'white' ? 'w' : 'b';
+
+  // react-chessboard v5 treats {} as "use default" — always pass a FEN string
+  const boardFEN = useMemo(() => {
+    if (Object.keys(position).length === 0) return EMPTY_BOARD_FEN;
+    return positionToFEN(position, playerColor);
+  }, [position, playerColor]);
+
+  const naturalOrientation = playerColor || 'white';
+  const boardOrientation = flipped
+    ? (naturalOrientation === 'white' ? 'black' : 'white')
+    : naturalOrientation;
 
   function isMyZone(square) {
     const rank = parseInt(square[1]);
@@ -64,6 +76,11 @@ export default function Setup() {
     setPieceCount((c) => c + 1);
   }
 
+  // react-chessboard v5 fires onPieceClick (not onSquareClick) when clicking an occupied square
+  function handlePieceClick(_piece, square) {
+    handleSquareClick(square);
+  }
+
   const kingCode = `${colorPrefix}K`;
   const hasKing = Object.values(position).includes(kingCode);
   const canStart = hasKing && budget <= maxBudget && !meReady;
@@ -75,7 +92,6 @@ export default function Setup() {
     setMeReady(true);
     socket.emit('readyup', { userId: playerName, gameId, startFEN: fen, readyup: true });
 
-    // If opponent already ready, trigger game start immediately
     const { opponentReady, theirStartFEN, setActualFEN } = useGameStore.getState();
     if (opponentReady && theirStartFEN) {
       const fullFEN = mergeFENs(fen, theirStartFEN, playerColor);
@@ -120,6 +136,7 @@ export default function Setup() {
           {meReady ? 'Waiting for opponent…' : 'Game Setup'}
         </span>
         <div className={styles.headerActions}>
+          <button className={styles.cfgBtn} onClick={() => setFlipped((f) => !f)}>⟲ Flip</button>
           <button className={styles.cfgBtn} onClick={() => setShowAdmin(true)}>Admin Config</button>
           <button className={styles.cfgBtn} onClick={() => setShowPieceCfg(true)}>Piece Config</button>
         </div>
@@ -129,9 +146,10 @@ export default function Setup() {
         <section className={styles.boardCol}>
           <div className={styles.boardWrap}>
             <Chessboard
-              position={position}
+              position={boardFEN}
               onSquareClick={handleSquareClick}
-              boardOrientation={playerColor || 'white'}
+              onPieceClick={handlePieceClick}
+              boardOrientation={boardOrientation}
               arePiecesDraggable={false}
               customSquareStyles={customSquareStyles}
             />
@@ -168,11 +186,7 @@ export default function Setup() {
             </span>
           </div>
 
-          <button
-            className={styles.startBtn}
-            onClick={handleStart}
-            disabled={!canStart}
-          >
+          <button className={styles.startBtn} onClick={handleStart} disabled={!canStart}>
             {meReady ? 'Waiting…' : 'Start Game'}
           </button>
 
