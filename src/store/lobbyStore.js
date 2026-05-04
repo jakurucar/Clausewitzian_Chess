@@ -1,9 +1,21 @@
 import { create } from 'zustand';
 
-export const useLobbyStore = create(() => ({
-  players: [],              // array of { id, name } from lobby event
-  activeGames: [],          // array of game summaries from lobby event
-  inviteState: 'none',      // 'none' | 'sent' | 'received'
-  pendingInvite: null,      // { from: name, gameId } when inviteState === 'received'
-  sentInviteTo: null,       // name of player we invited when inviteState === 'sent'
+export const useLobbyStore = create((set) => ({
+  players: [],            // string[] — userIds currently in lobby (from login + joinlobby)
+  activeGames: [],        // game summary objects — populated in Session 7
+  inviteState: 'none',    // 'none' | 'sent' | 'received'
+  pendingInvite: null,    // { from: string } when inviteState === 'received'
+  sentInviteTo: null,     // userId we invited when inviteState === 'sent'
+
+  setPlayers: (players) => set({ players }),
+  addPlayer: (userId) => set((s) => ({
+    players: s.players.includes(userId) ? s.players : [...s.players, userId],
+  })),
+  removePlayer: (userId) => set((s) => ({
+    players: s.players.filter((p) => p !== userId),
+  })),
+  setActiveGames: (games) => set({ activeGames: games }),
+  setInviteState: (state) => set({ inviteState: state }),
+  setPendingInvite: (invite) => set({ pendingInvite: invite }),
+  setSentInviteTo: (userId) => set({ sentInviteTo: userId }),
 }));

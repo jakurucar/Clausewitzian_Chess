@@ -11,5 +11,20 @@
   "rules": {
     "no-unused-vars": "warn",
     "no-console": "off"
-  }
+  },
+  "overrides": [
+    {
+      "files": ["src/**/*.{js,jsx}", "vite.config.js"],
+      "env": {
+        "browser": true,
+        "es2020": true,
+        "node": false
+      },
+      "parserOptions": {
+        "ecmaVersion": 2020,
+        "sourceType": "module",
+        "ecmaFeatures": { "jsx": true }
+      }
+    }
+  ]
 }
