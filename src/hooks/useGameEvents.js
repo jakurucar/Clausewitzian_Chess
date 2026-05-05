@@ -48,7 +48,9 @@ export function useGameEvents(rulesRef) {
 
     function onGameOver(msg) {
       if (msg.gameId !== gameId) return;
-      useGameStore.getState().setGameOver(true);
+      // Don't open the modal here — comparescores arrives immediately after
+      // and has the full scores + Condition. Let onCompareScores trigger gameOver
+      // so the modal always opens with complete data.
     }
 
     function onCompareScores(msg) {
@@ -79,7 +81,10 @@ export function useGameEvents(rulesRef) {
     function onSendScores(msg) {
       if (msg.userID === playerName) return;
       if (msg.gameId !== gameId) return;
-      useGameStore.getState().setOpponentScores(msg.scores);
+      // Merge rather than overwrite — sendscores has no Condition field, but
+      // comparescores (which arrives at game end) does. Merging preserves it.
+      const current = useGameStore.getState().opponentScores;
+      useGameStore.getState().setOpponentScores({ ...(current || {}), ...msg.scores });
     }
 
     function onKingCapture(msg) {
