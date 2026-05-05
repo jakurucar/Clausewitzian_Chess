@@ -126,21 +126,31 @@ export default function Play() {
     setIsMyTurn, setGameOver, setGameEndReason, setSentScores]);
 
   function handleDrop({ sourceSquare: from, targetSquare: to }) {
-    if (!isMyTurn || gameOver || !rulesRef.current) return false;
+    console.log('[handleDrop]', { from, to, isMyTurn, gameOver, hasRules: !!rulesRef.current, playerColor });
+
+    if (!isMyTurn || gameOver || !rulesRef.current) {
+      console.log('[handleDrop] blocked by guard: isMyTurn=%s gameOver=%s hasRules=%s', isMyTurn, gameOver, !!rulesRef.current);
+      return false;
+    }
 
     const piece = rulesRef.current.get(from);
+    console.log('[handleDrop] piece at', from, ':', piece);
     if (!piece) return false;
 
-    if (isFrictionBlocked(from, playerColor, caps, rulesRef.current)) return false;
+    const frictionBlocked = isFrictionBlocked(from, playerColor, caps, rulesRef.current);
+    console.log('[handleDrop] frictionBlocked=%s currentFP=%s', frictionBlocked, fpGetCurrent());
+    if (frictionBlocked) return false;
 
     const moveObj = { from, to, promotion: 'q' };
     const result = rulesRef.current.move(moveObj);
+    console.log('[handleDrop] move result:', result);
     if (result) {
       executeMove(result);
       return true;
     }
 
     // Rectification: legal on visible board but illegal on actual board
+    if (!visibleFEN) return false;
     const visRules = new ClausewitzianRules(visibleFEN);
     const visResult = visRules.move({ from, to, promotion: 'q' });
     if (visResult) {
