@@ -45,7 +45,12 @@
       "Edit(~/.claude/projects/**)",
       "Bash(python ~/.claude/scripts/ap_db.py *)",
       "Bash(python ~/.claude/scripts/mem.py *)",
-      "Bash(gh run *)"
+      "Bash(gh run *)",
+      "Bash(claude:*)",
+      "Bash(claude mcp:*)",
+      "Bash(claude update:*)",
+      "mcp__playwright__browser_console_messages",
+      "Bash(curl -s http://localhost:5174)"
     ]
   }
 }

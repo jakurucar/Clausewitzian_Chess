@@ -35,12 +35,13 @@
 require('dotenv').config();
 let express = require('express');
 const util = require('util');
-const uuidv4 = require('uuid/v4');
+const { v4: uuidv4 } = require('uuid');
 let app = express();
-app.use(express.static('public'));
+app.use(express.static('dist'));
 app.use(express.static('dashboard'));
 let http = require('http').Server(app);
-let io = require('socket.io')(http);
+const { Server } = require('socket.io');
+let io = new Server(http, { cors: { origin: '*' } });
 
 // Set port to the port specified by the environment variable, or if not specified, use port 3000
 let port = process.env.PORT || 3000;
@@ -55,14 +56,14 @@ let lobbyUsers = {};
 let users = {};
 let activeGames = {};
 
-// Set up route to root path "/"
-app.get('/', function (req, res) {
-    res.sendFile(__dirname + '/public/index.html');
-});
-
 // Set up route to dashboard path
 app.get('/dashboard/', function (req, res) {
     res.sendFile(__dirname + '/dashboard/dashboard.html');
+});
+
+// SPA fallback — let React Router handle all non-asset, non-dashboard routes
+app.get('*', function (req, res) {
+    res.sendFile(__dirname + '/dist/index.html');
 });
 
 // Socket.io connection event handler
@@ -433,12 +434,12 @@ io.on('connection', function (socket) {
      * @param {string} col - the named collection to persist data to
      * @param {Object} msg - the data to persist
      */
-    function persistToMongoDB(col, msg) {
-        mongo.db().collection(col).insertOne(msg, (err) => {
-            if(err) {
-                console.error(util.format("Error inserting into %s", col), err);
-            }
-        });
+    async function persistToMongoDB(col, msg) {
+        try {
+            await mongo.db().collection(col).insertOne(msg);
+        } catch(err) {
+            console.error(util.format("Error inserting into %s", col), err);
+        }
     }
 
     ///////////////////
