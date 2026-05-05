@@ -126,35 +126,36 @@ export default function Play() {
     setIsMyTurn, setGameOver, setGameEndReason, setSentScores]);
 
   function handleDrop({ sourceSquare: from, targetSquare: to }) {
-    console.log('[handleDrop]', { from, to, isMyTurn, gameOver, hasRules: !!rulesRef.current, playerColor });
-
-    if (!isMyTurn || gameOver || !rulesRef.current) {
-      console.log('[handleDrop] blocked by guard: isMyTurn=%s gameOver=%s hasRules=%s', isMyTurn, gameOver, !!rulesRef.current);
-      return false;
-    }
+    if (!isMyTurn || gameOver || !rulesRef.current) return false;
 
     const piece = rulesRef.current.get(from);
-    console.log('[handleDrop] piece at', from, ':', piece);
     if (!piece) return false;
 
-    const frictionBlocked = isFrictionBlocked(from, playerColor, caps, rulesRef.current);
-    console.log('[handleDrop] frictionBlocked=%s currentFP=%s', frictionBlocked, fpGetCurrent());
-    if (frictionBlocked) return false;
+    if (isFrictionBlocked(from, playerColor, caps, rulesRef.current)) return false;
 
-    const moveObj = { from, to, promotion: 'q' };
+    // Only pass promotion for pawns reaching the back rank
+    const isPromotion = piece.type === 'p' &&
+      ((playerColor === 'white' && to[1] === '8') ||
+       (playerColor === 'black' && to[1] === '1'));
+    const moveObj = isPromotion ? { from, to, promotion: 'q' } : { from, to };
+
     const result = rulesRef.current.move(moveObj);
-    console.log('[handleDrop] move result:', result);
     if (result) {
       executeMove(result);
       return true;
     }
 
-    // Rectification: legal on visible board but illegal on actual board
+    // Rectification: legal on visible board but illegal on actual board.
+    // visibleFEN may be missing the black king (fog) — wrap in try/catch.
     if (!visibleFEN) return false;
-    const visRules = new ClausewitzianRules(visibleFEN);
-    const visResult = visRules.move({ from, to, promotion: 'q' });
-    if (visResult) {
-      return rectifyIllegalMoves(from, to, visResult.piece, rulesRef.current, executeMove);
+    try {
+      const visRules = new ClausewitzianRules(visibleFEN);
+      const visResult = visRules.move(isPromotion ? { from, to, promotion: 'q' } : { from, to });
+      if (visResult) {
+        return rectifyIllegalMoves(from, to, visResult.piece, rulesRef.current, executeMove);
+      }
+    } catch {
+      // visibleFEN missing kings — rectification path not applicable
     }
 
     return false;
