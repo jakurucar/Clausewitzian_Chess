@@ -4,7 +4,7 @@ export const useGameStore = create((set) => ({
   // Play phase
   actualFEN: null,
   visibleFEN: null,
-  currentFrictionPiece: null,
+  currentFrictionPiece: null,   // FrictionPieceValue string e.g. 'Pawn'
   nextFrictionPiece: null,
   pieceCapabilities: null,
   scores: { vcKing: false, vcChecks: 0, vcMaterial: 0, vcPieces: 0 },
@@ -12,9 +12,13 @@ export const useGameStore = create((set) => ({
   victoryCondition: null,
   gameOver: false,
   moveNumber: 1,
+  dualKingCapture: false,
+  sentScores: false,
+  gameEndReason: null,          // 'max_turns' | 'resign' | 'opponent_dropped' | 'king_capture' | null
+  isMyTurn: false,
 
   // Setup phase
-  setupFEN: null,           // stored when player clicks Start; used by triggerInitGame
+  setupFEN: null,
   meReady: false,
   opponentReady: false,
   theirStartFEN: null,
@@ -32,6 +36,10 @@ export const useGameStore = create((set) => ({
   setVictoryCondition: (vc) => set({ victoryCondition: vc }),
   setGameOver: (v) => set({ gameOver: v }),
   setMoveNumber: (n) => set({ moveNumber: n }),
+  setDualKingCapture: (v) => set({ dualKingCapture: v }),
+  setSentScores: (v) => set({ sentScores: v }),
+  setGameEndReason: (r) => set({ gameEndReason: r }),
+  setIsMyTurn: (v) => set({ isMyTurn: v }),
   setSetupFEN: (fen) => set({ setupFEN: fen }),
   setMeReady: (v) => set({ meReady: v }),
   setOpponentReady: (v) => set({ opponentReady: v }),
