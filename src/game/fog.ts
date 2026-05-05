@@ -1,7 +1,8 @@
 import { Chess, Move } from 'chess.js';
 import { PieceCapabilities, getPieceCaps } from './piece-config';
 
-export { PieceCapabilities, getPieceCaps };
+export type { PieceCapabilities };
+export { getPieceCaps };
 
 export function fenToGrid(fen: string): string[][] {
   const fenLines = fen.split(' ')[0].split('/');
