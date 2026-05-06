@@ -15,6 +15,7 @@ export const useGameStore = create((set) => ({
   dualKingCapture: false,
   sentScores: false,
   gameEndReason: null,          // 'max_turns' | 'resign' | 'opponent_dropped' | 'king_capture' | null
+  resignedByMe: false,          // true when the local player initiated the resign
   isMyTurn: false,
 
   // Setup phase
@@ -39,6 +40,7 @@ export const useGameStore = create((set) => ({
   setDualKingCapture: (v) => set({ dualKingCapture: v }),
   setSentScores: (v) => set({ sentScores: v }),
   setGameEndReason: (r) => set({ gameEndReason: r }),
+  setResignedByMe: (v) => set({ resignedByMe: v }),
   setIsMyTurn: (v) => set({ isMyTurn: v }),
   setSetupFEN: (fen) => set({ setupFEN: fen }),
   setMeReady: (v) => set({ meReady: v }),

@@ -8,6 +8,9 @@ export function getPieceValue(pieceCode) {
 
 // Convert react-chessboard position object to FEN string
 // position: { 'a1': 'wR', 'e1': 'wK', ... }
+// S-11 NOTE: the side-to-move field reflects playerColor here, but mergeFENs always
+// overwrites it with 'w' in the combined FEN. The per-player setup FEN side-to-move
+// is therefore misleading and should not be relied on downstream — use the merged FEN.
 export function positionToFEN(position, playerColor = 'white') {
   const ranks = [];
   for (let rank = 8; rank >= 1; rank--) {
@@ -34,6 +37,8 @@ export function positionToFEN(position, playerColor = 'white') {
 // Merge both players' setup FENs into a full starting FEN.
 // White pieces occupy ranks 1–2 (FEN indices [6][7]).
 // Black pieces occupy ranks 7–8 (FEN indices [0][1]).
+// S-11: always returns ' w - - 0 1' as the suffix — the per-player side-to-move
+// from positionToFEN is intentionally discarded here.
 export function mergeFENs(myFEN, theirFEN, playerColor) {
   const my = myFEN.split(' ')[0].split('/');
   const their = theirFEN.split(' ')[0].split('/');

@@ -10,9 +10,21 @@ export const useConnectionStore = create((set) => ({
   loginError: null,       // shown on login page, cleared on dismiss
 
   setConnected: (v) => set({ connected: v }),
-  setPlayerName: (name) => set({ playerName: name }),
+  setPlayerName: (name) => {
+    // L-08: persist so F5 reload can re-authenticate
+    if (name) {
+      localStorage.setItem('playerName', name);
+    } else {
+      localStorage.removeItem('playerName');
+    }
+    set({ playerName: name });
+  },
   setOpponentName: (name) => set({ opponentName: name }),
-  setPhase: (phase) => set({ phase }),
+  setPhase: (phase) => {
+    // L-08: clear stored name when returning to login so stale credentials don't linger
+    if (phase === 'login') localStorage.removeItem('playerName');
+    set({ phase });
+  },
   setGameId: (id) => set({ gameId: id }),
   setPlayerColor: (color) => set({ playerColor: color }),
   setLoginError: (msg) => set({ loginError: msg }),

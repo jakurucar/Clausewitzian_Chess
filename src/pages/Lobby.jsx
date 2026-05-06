@@ -1,3 +1,4 @@
+import { Navigate } from 'react-router-dom';
 import socket from '../socket';
 import { useConnectionStore } from '../store/connectionStore';
 import { useLobbyStore } from '../store/lobbyStore';
@@ -10,6 +11,10 @@ export default function Lobby() {
   const { players, activeGames, inviteState, sentInviteTo, setSentInviteTo, setInviteState } = useLobbyStore();
 
   useLobbyEvents();
+
+  // L-18: playerName is null on F5 before SessionRestore rehydrates the store.
+  // Redirect to login rather than rendering "Signed in as null".
+  if (!playerName) return <Navigate to="/login" replace />;
 
   const others = players.filter((p) => p !== playerName);
 

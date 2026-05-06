@@ -55,6 +55,7 @@ let mongo;
 let lobbyUsers = {};
 let users = {};
 let activeGames = {};
+let pendingInvites = {};
 
 // Set up route to dashboard path
 app.get('/dashboard/', function (req, res) {
@@ -111,7 +112,7 @@ io.on('connection', function (socket) {
             let otherUser = (activeGames[gameId].users.black === userId) ?
                 activeGames[gameId].users.white : activeGames[gameId].users.black;
 
-            socket.broadcast.emit('opponentdropped', {
+            io.to(gameId).emit('opponentdropped', {
                 gameId: gameId,
                 otherUser: userId,
                 userId: otherUser,
@@ -156,7 +157,7 @@ io.on('connection', function (socket) {
     //  response from the invitee... so it's really starting a game off, and no longer an "invite"
     socket.on('invite', function (opponentId) {
         console.log('Initiating game: ' + socket.userId + ' --> ' + opponentId);
-        persistToMongoDB('initiatinggame', { inviter: socket.userID, invitee: opponentId });
+        persistToMongoDB('initiatinggame', { inviter: socket.userId, invitee: opponentId });
 
         socket.broadcast.emit('leavelobby', socket.userId);
         socket.broadcast.emit('leavelobby', opponentId);
@@ -176,23 +177,31 @@ io.on('connection', function (socket) {
         };
 
         socket.gameId = game.id;
+        if (lobbyUsers[opponentId]) {
+            lobbyUsers[opponentId].gameId = game.id;
+        }
         activeGames[game.id] = game;
 
         users[game.users.white].games[game.id] = game.id;
         users[game.users.black].games[game.id] = game.id;
 
         console.log('starting game: ' + game.id);
-        persistToMongoDB('startgame', { gameid: game.id });
+        persistToMongoDB('initiatinggame', { gameid: game.id });
 
-        try {
-            lobbyUsers[game.users.white].emit('joingame', { game: game, color: 'white' });
-            lobbyUsers[game.users.black].emit('joingame', { game: game, color: 'black' });
-        } catch(e) {
-            // TODO: catching as to not kill the server, but will leave gamestate for these players
-            //  messed up. Needs handled properly.
-            console.log("WARNING: exception while sending joingame event to users, invalid game state");
+        const whiteSocket = lobbyUsers[game.users.white];
+        const blackSocket = lobbyUsers[game.users.black];
+
+        if (!whiteSocket || !blackSocket) {
+            console.log("WARNING: one or both players disconnected before game could start, aborting");
+            deleteActiveAndUserGamesSafely(game.id);
             return;
         }
+
+        whiteSocket.join(game.id);
+        blackSocket.join(game.id);
+
+        whiteSocket.emit('joingame', { game: game, color: 'white' });
+        blackSocket.emit('joingame', { game: game, color: 'black' });
 
         delete lobbyUsers[game.users.white];
         delete lobbyUsers[game.users.black];
@@ -206,26 +215,35 @@ io.on('connection', function (socket) {
     });
 
     socket.on('sendinvite', function(invitee) {
-       lobbyUsers[invitee].emit('invitereceived', socket.userId);
+        if (!lobbyUsers[invitee]) return;
+        pendingInvites[invitee] = socket.userId;
+        lobbyUsers[invitee].emit('invitereceived', socket.userId);
     });
 
     socket.on('inviteaccepted', function(inviter) {
        // TODO: want to basically trigger on('invite' above, which we could do if we extract the code from
        //   the event handler for calling directly... or we can just send this on to the sender, and make
        //   them emit invite as happened before
-       lobbyUsers[inviter].emit('inviteaccepted', socket.userId);
+        delete pendingInvites[socket.userId];
+        if (!lobbyUsers[inviter]) return;
+        lobbyUsers[inviter].emit('inviteaccepted', socket.userId);
     });
 
     socket.on('invitedenied', function(inviter) {
+        delete pendingInvites[socket.userId];
+        if (!lobbyUsers[inviter]) return;
         lobbyUsers[inviter].emit('invitedenied', socket.userId);
     });
 
-    socket.on('inviterescinded', function(inviter) {
-        lobbyUsers[inviter].emit('inviterescinded', socket.userId);
+    // L-02: parameter was named 'inviter' but receives the invitee's userId; renamed to 'invitee'
+    socket.on('inviterescinded', function(invitee) {
+        delete pendingInvites[invitee];
+        if (!lobbyUsers[invitee]) return;
+        lobbyUsers[invitee].emit('inviterescinded', socket.userId);
     });
 
     socket.on('readyup', function (msg) {
-        socket.broadcast.emit('readyup', msg);
+        socket.to(msg.gameId).emit('readyup', msg);
         console.log("Player is Ready: ", msg);
         persistToMongoDB('readyup', msg);
     });
@@ -235,7 +253,7 @@ io.on('connection', function (socket) {
         console.log(util.format("%s resigned...", msg.userId), msg);
         persistToMongoDB('resign', msg);
         deleteActiveAndUserGamesSafely(msg.gameId);
-        socket.broadcast.emit('resign', msg);
+        socket.to(msg.gameId).emit('resign', msg);
     });
 
     socket.on('tolobby', function (msg) {
@@ -245,12 +263,13 @@ io.on('connection', function (socket) {
 
     // A game ending condition was met
     socket.on('gameover', function (msg) {
-        socket.broadcast.emit('gameover', msg);
+        socket.to(msg.gameId).emit('gameover', msg);
+        if (!activeGames[msg.gameId]) return;
         activeGames[msg.gameId].board = msg.board;
         console.log("Game Over: ", msg);
 
-        const users = activeGames[msg.gameId].users;
-        msg.users = users;
+        const gameUsers = activeGames[msg.gameId].users;
+        msg.users = gameUsers;
         msg.ended = new Date().getTime();
         persistToMongoDB('gameover', msg);
     });
@@ -259,14 +278,14 @@ io.on('connection', function (socket) {
     socket.on('configupdate', function (msg) {
         console.log("configupdate: ", msg);
         persistToMongoDB('configupdate', msg);
-        socket.broadcast.emit('configupdate', msg);
+        socket.to(msg.gameId).emit('configupdate', msg);
     });
 
     // A user submitted an admin configuration change
     socket.on('adminupdate', function (msg) {
         console.log("adminupdate: ", msg);
         persistToMongoDB('adminupdate', msg);
-        socket.broadcast.emit('adminupdate', msg);
+        socket.to(msg.gameId).emit('adminupdate', msg);
     });
 
     // A user moves a piece
@@ -351,18 +370,25 @@ io.on('connection', function (socket) {
      * @param userId - the username the user signed in with
      */
     function doLogin(socket, userId) {
-        socket.userId = userId;
+        const trimmedUserId = typeof userId === 'string' ? userId.trim() : '';
+        socket.userId = trimmedUserId;
 
-        if(users[userId.trim()]) {
+        // L-12: reject empty usernames and those longer than 30 characters
+        if (trimmedUserId.length === 0 || trimmedUserId.length > 30) {
+            socket.emit('loginfailure', trimmedUserId);
+            return;
+        }
+
+        if(users[trimmedUserId]) {
             // Username taken
-            socket.emit('loginfailure', userId);
+            socket.emit('loginfailure', trimmedUserId);
             return;
         }
 
         console.log('creating new user');
-        users[userId] = { userId: socket.userId, games: {} };
+        users[trimmedUserId] = { userId: trimmedUserId, games: {} };
 
-        emitLoginAndJoinLobby(socket, userId);
+        emitLoginAndJoinLobby(socket, trimmedUserId);
     }
 
     /**
@@ -417,7 +443,7 @@ io.on('connection', function (socket) {
     function handleGameCleanupWithDroppedPlayer(gameId, userId, otherUser) {
 
         console.log("Broadcasting game resign on behalf of a dropped player for GameID: " + gameId);
-        socket.broadcast.emit('resign', {gameId: gameId});
+        io.to(gameId).emit('resign', {gameId: gameId});
 
         // TODO: store game results as interrupted?
 

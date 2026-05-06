@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import socket from '../socket';
 import { useConnectionStore } from '../store/connectionStore';
@@ -8,6 +8,12 @@ import { mergeFENs } from '../utils/fenUtils';
 export function useSetupEvents() {
   const navigate = useNavigate();
   const { playerName, gameId } = useConnectionStore();
+  // S-08: track mount state so navigate never fires from an unmounted component
+  const isMountedRef = useRef(true);
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => { isMountedRef.current = false; };
+  }, []);
 
   useEffect(() => {
     function triggerInitGame(theirFEN) {
@@ -20,7 +26,8 @@ export function useSetupEvents() {
       );
       setActualFEN(fullFEN);
       setPhase('play');
-      navigate('/play');
+      // S-08: guard against navigating from an unmounted context
+      if (isMountedRef.current) navigate('/play');
     }
 
     function onReadyUp(msg) {

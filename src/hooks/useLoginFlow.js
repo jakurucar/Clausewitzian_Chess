@@ -6,6 +6,9 @@ import { useLobbyStore } from '../store/lobbyStore';
 
 // Login.jsx sets playerName + emits 'login' before this hook fires.
 // This hook only handles the server's response.
+// L-17: This is the sole 'login' socket listener in the app. Do not add a
+// second listener in useLobbyEvents or any layout component — Login unmounts
+// before Lobby mounts so there is no coverage gap.
 export function useLoginFlow() {
   const navigate = useNavigate();
   const { setPhase, setLoginError, setPlayerName } = useConnectionStore();

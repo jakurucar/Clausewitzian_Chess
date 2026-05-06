@@ -195,6 +195,29 @@ describe('ClausewitzianRules', () => {
     });
   });
 
+  describe('set_move_number()', () => {
+    it('sets moveNumber so get_move_number() returns the new value', () => {
+      const game = new ClausewitzianRules();
+      expect(game.get_move_number()).toBe(1);
+      game.set_move_number(7);
+      expect(game.get_move_number()).toBe(7);
+    });
+
+    it('game_over() uses strict > — returns false when moveNumber equals maxMoveNumber', () => {
+      // Default maxMoveNumber is 20; set moveNumber to exactly 20 → game_over() = false
+      const game = new ClausewitzianRules();
+      game.set_move_number(20);
+      expect(game.game_over()).toBe(false);
+    });
+
+    it('game_over() returns true when moveNumber exceeds maxMoveNumber', () => {
+      const game = new ClausewitzianRules();
+      game.set_max_move_number(5);
+      game.set_move_number(6); // 6 > 5 → true
+      expect(game.game_over()).toBe(true);
+    });
+  });
+
   describe('king capture color tracking (fork bug fix)', () => {
     it('white capturing black king nulls black king, not white king', () => {
       // White queen on f1, black king on f8 — queen can capture king pseudo-legally

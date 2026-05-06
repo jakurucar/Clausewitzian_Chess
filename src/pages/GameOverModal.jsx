@@ -3,10 +3,11 @@ import socket from '../socket';
 import { useConnectionStore } from '../store/connectionStore';
 import { useGameStore } from '../store/gameStore';
 import { showVictories } from '../game/victory';
+import { resetFriction } from '../game/friction';
 import styles from './GameOverModal.module.css';
 
 const REASON_LABELS = {
-  resign: 'Opponent resigned.',
+  // resign label is dynamic — see resignLabel below (P-13)
   opponent_dropped: 'Opponent disconnected.',
   max_turns: 'Maximum turns reached.',
   king_capture: 'King captured.',
@@ -16,22 +17,27 @@ export default function GameOverModal() {
   const navigate = useNavigate();
   const { playerName, gameId, playerColor, setPhase } = useConnectionStore();
   const {
-    scores, opponentScores, victoryCondition, gameEndReason,
+    scores, opponentScores, victoryCondition, gameEndReason, resignedByMe,
     setGameOver, setGameEndReason, setSentScores, setMeReady,
     setOpponentReady, setActualFEN, setVisibleFEN,
     setScores, setOpponentScores, setVictoryCondition, setDualKingCapture, setIsMyTurn,
-    setSetupFEN, setTheirStartFEN,
+    setSetupFEN, setTheirStartFEN, setResignedByMe,
   } = useGameStore();
 
   const result = opponentScores && victoryCondition
     ? showVictories(scores, opponentScores, victoryCondition)
     : null;
 
+  // P-13: show the correct resign label depending on who resigned.
+  const resignLabel = resignedByMe ? 'You resigned.' : 'Opponent resigned.';
+
   function handleBackToLobby() {
     socket.emit('tolobby', { userId: playerName, gameId });
+    resetFriction();
     setGameOver(false);
     setGameEndReason(null);
     setSentScores(false);
+    setResignedByMe(false);
     setMeReady(false);
     setOpponentReady(false);
     setActualFEN(null);
@@ -53,7 +59,9 @@ export default function GameOverModal() {
         <h2 className={styles.title}>Game Over</h2>
 
         {gameEndReason && gameEndReason !== 'max_turns' && (
-          <p className={styles.reason}>{REASON_LABELS[gameEndReason] ?? ''}</p>
+          <p className={styles.reason}>
+            {gameEndReason === 'resign' ? resignLabel : (REASON_LABELS[gameEndReason] ?? '')}
+          </p>
         )}
 
         {result ? (

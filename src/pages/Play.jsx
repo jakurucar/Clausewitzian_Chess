@@ -48,25 +48,57 @@ export default function Play() {
     maxTurns, dualKingCapture,
     setActualFEN, setVisibleFEN, setVictoryCondition,
     setCurrentFrictionPiece, setNextFrictionPiece,
-    setScores, setGameOver, setGameEndReason, setSentScores, setIsMyTurn,
+    setScores, setGameOver, setGameEndReason, setSentScores, setIsMyTurn, setResignedByMe,
   } = store;
 
   const rulesRef = useRef(null);
   const vcInitialized = useRef(false);
+  const pendingMoveRef = useRef(null);
 
-  useGameEvents(rulesRef);
+  useGameEvents(rulesRef, pendingMoveRef);
 
   const caps = pieceCapabilities || pieceCapabilitiesDefault;
 
   // Mount: init game, fog, friction, VC
   useEffect(() => {
     if (!actualFEN) return;
+    // playerColor is set asynchronously from the server; guard here mirrors the
+    // S-01 guard in Setup.jsx — board init is deferred until color is known.
+    if (!playerColor) return;
 
     const rules = new ClausewitzianRules(actualFEN);
     rules.set_max_move_number(maxTurns);
+    // Re-sync the Clausewitzian move counter from the store. chess.js's moveNumber()
+    // reads the FEN's full-move field, which diverges from our counter over time.
+    rules.set_move_number(useGameStore.getState().moveNumber);
     rulesRef.current = rules;
 
-    setVisibleFEN(getVisibleFEN(actualFEN, playerColor, caps));
+    // Drain any opponent move that arrived before rulesRef was ready (P-05).
+    // The move is applied immediately after the engine is initialized so the
+    // board stays in sync. pendingMoveRef is cleared before applying to
+    // prevent a re-render from triggering a second drain.
+    let fenForFog = actualFEN;
+    if (pendingMoveRef.current) {
+      const pending = pendingMoveRef.current;
+      pendingMoveRef.current = null;
+      let pendingResult;
+      if (pending === 'pass' || pending?.san === '--') {
+        pendingResult = rules.move('pass');
+      } else {
+        pendingResult = rules.move({ from: pending.from, to: pending.to, promotion: pending.promotion });
+      }
+      if (pendingResult) {
+        fenForFog = rules.fen();
+        const drainCaps = useGameStore.getState().pieceCapabilities || pieceCapabilitiesDefault;
+        useGameStore.getState().setActualFEN(fenForFog);
+        useGameStore.getState().setVisibleFEN(getVisibleFEN(fenForFog, playerColor, drainCaps));
+        if (!rules.game_over()) {
+          useGameStore.getState().setIsMyTurn(true);
+        }
+      }
+    }
+
+    setVisibleFEN(getVisibleFEN(fenForFog, playerColor, caps));
 
     fpSetCurrent(null);
     fpSetNext(null);
@@ -79,7 +111,7 @@ export default function Play() {
     }
     setIsMyTurn(rules.turn() === (playerColor === 'white' ? 'w' : 'b'));
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [actualFEN]);
+  }, [actualFEN, playerColor]);
 
   const executeMove = useCallback((move) => {
     if (!rulesRef.current) return;
@@ -92,9 +124,13 @@ export default function Play() {
 
     const newScores = { ...useGameStore.getState().scores };
     const isDual = useGameStore.getState().dualKingCapture;
+    // checkScores runs only on the local player's moves. Opponent scores are computed
+    // on the opponent's client and arrive via sendscores/comparescores. This is
+    // intentional — each client is authoritative for its own score state.
     checkScores(move, newScores, rulesRef.current, currentCaps, isDual,
       () => rulesRef.current?.forceEnd());
     setScores(newScores);
+    useGameStore.getState().setMoveNumber(rulesRef.current.get_move_number());
 
     socket.emit('move', { move, gameId, board: fen });
     socket.emit('sendscores', {
@@ -107,9 +143,9 @@ export default function Play() {
       },
     });
 
-    // Emit kingcapture if VC = King Capture
+    // Emit kingcapture only when a king was actually captured this move
     const currentVC = useGameStore.getState().victoryCondition;
-    if (currentVC === 'King Capture') {
+    if (currentVC === 'King Capture' && newScores.vcKing) {
       socket.emit('kingcapture', { userID: playerName, gameId, pColor: playerColor, condition: currentVC });
     }
 
@@ -188,6 +224,7 @@ export default function Play() {
     const newScores = { ...useGameStore.getState().scores };
     checkScoresPass(newScores, rulesRef.current);
     setScores(newScores);
+    useGameStore.getState().setMoveNumber(rulesRef.current.get_move_number());
 
     socket.emit('move', { move: 'pass', gameId, board: fen });
     socket.emit('sendscores', {
@@ -219,6 +256,23 @@ export default function Play() {
 
   function handleResign() {
     socket.emit('resign', { userId: playerName, gameId });
+    // Emit comparescores so the opponent's onCompareScores fires and their modal
+    // can resolve. Without this, the opponent hangs on "Waiting for opponent scores…"
+    const currentState = useGameStore.getState();
+    socket.emit('comparescores', {
+      userID: playerName,
+      gameId,
+      pColor: playerColor,
+      scores: {
+        KINGCAPTURE: currentState.scores.vcKing,
+        THREECHECK: currentState.scores.vcChecks,
+        MATERIAL: currentState.scores.vcMaterial,
+        PIECES: currentState.scores.vcPieces,
+        Condition: currentState.victoryCondition,
+      },
+    });
+    setSentScores(true);
+    setResignedByMe(true);
     setGameEndReason('resign');
     setGameOver(true);
   }

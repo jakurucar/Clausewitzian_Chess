@@ -76,7 +76,7 @@ Fix size: **S** = <1hr | **M** = 1–4hr | **L** = >4hr
 | P-09 | `Play.jsx` | 36 | `colorPrefix` defaults to `'b'` when `playerColor` null (same root cause as S-01 but also affects Play page on remount) | P2 | S |
 | P-10 | `useGameEvents.js` | 57 | `msg.userID` vs `msg.userId` casing inconsistency across events — latent self-filter bug if `comparescores` ever emitted from resign path | P2 | S |
 | P-11 | `friction.ts` | 9–10 | Module-level `currentFrictionPiece` / `nextFrictionPiece` not reset by `handleBackToLobby` — stale values between games | P2 | S |
-| P-12 | `Play.jsx` | 95 | Opponent scores are self-reported over network with no server-side validation — exploitable in competitive settings | P2 | L |
+| P-12 | `Play.jsx` | 95 | Opponent scores are self-reported over network with no server-side validation — exploitable in competitive settings | P2 | L | **Deferred:** Requires server-side move tracking and score state redesign. Out of scope until post-MVP state persistence work. See post-MVP roadmap. |
 | P-13 | `GameOverModal.jsx` | 8 | `REASON_LABELS.resign = 'Opponent resigned.'` shown to the resigning player themselves | P3 | S |
 | P-14 | `rectify.ts` | 28 | `promotion: 'q'` always passed in `relaxIllegalPawnMove` even for non-promotion squares — silent auto-queen if bounce lands exactly on back rank | P3 | S |
 | P-15 | `useGameEvents.js` | 27–47 | No `game_over()` check in `onMove` after applying opponent's move — `isMyTurn = true` can fire in same tick as a game-ending opponent move | P1 | S |

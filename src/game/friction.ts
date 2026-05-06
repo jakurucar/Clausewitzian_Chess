@@ -47,6 +47,11 @@ export function getNextFrictionPiece(): FrictionPieceValue {
   return nextFrictionPiece;
 }
 
+export function resetFriction(): void {
+  currentFrictionPiece = 'Pawn';
+  nextFrictionPiece = 'Pawn';
+}
+
 export function isFrictionBlocked(
   source: string,
   playerColor: 'white' | 'black',

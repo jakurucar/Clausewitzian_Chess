@@ -18,8 +18,9 @@ const PIECE_LABELS = { K: 'King', Q: 'Queen', R: 'Rook', B: 'Bishop', N: 'Knight
 function buildInitialCaps(stored) {
   const caps = {};
   ['K', 'Q', 'R', 'B', 'N', 'P'].forEach((t) => {
-    caps[t] = stored?.[t] ? { ...stored[t] } : { ...DEFAULT_CAPS[t] };
-    caps[t.toLowerCase()] = stored?.[t.toLowerCase()] ? { ...stored[t.toLowerCase()] } : { ...DEFAULT_CAPS[t] };
+    // S-17: use != null so an explicit null/0 doesn't silently fall back to defaults
+    caps[t] = stored?.[t] != null ? { ...stored[t] } : { ...DEFAULT_CAPS[t] };
+    caps[t.toLowerCase()] = stored?.[t.toLowerCase()] != null ? { ...stored[t.toLowerCase()] } : { ...DEFAULT_CAPS[t] };
   });
   return caps;
 }

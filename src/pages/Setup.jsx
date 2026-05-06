@@ -5,7 +5,7 @@ import socket from '../socket';
 import { useConnectionStore } from '../store/connectionStore';
 import { useGameStore } from '../store/gameStore';
 import { useSetupEvents } from '../hooks/useSetupEvents';
-import { getPieceValue, positionToFEN, mergeFENs } from '../utils/fenUtils';
+import { PIECE_VALUES, positionToFEN, mergeFENs } from '../utils/fenUtils';
 import AdminConfigModal from './AdminConfigModal';
 import PieceConfigModal from './PieceConfigModal';
 import styles from './Setup.module.css';
@@ -25,25 +25,77 @@ export default function Setup() {
 
   const [position, setPosition] = useState({});
   const [selectedPiece, setSelectedPiece] = useState(null);
-  const [budget, setBudget] = useState(0);
-  const [pieceCount, setPieceCount] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [showAdmin, setShowAdmin] = useState(false);
   const [showPieceCfg, setShowPieceCfg] = useState(false);
 
   useSetupEvents();
 
-  const colorPrefix = playerColor === 'white' ? 'w' : 'b';
+  // S-05/S-15: helper reads pieceCapabilities from store at call time — not a hook
+  function getPieceValueLive(pieceCode) {
+    const caps = useGameStore.getState().pieceCapabilities;
+    const typeKey = pieceCode[1].toUpperCase();
+    if (caps) {
+      const entry = caps[typeKey] ?? caps[typeKey.toLowerCase()];
+      if (entry?.value != null) return entry.value;
+    }
+    return PIECE_VALUES[typeKey] ?? 0;
+  }
 
+  // All hooks must be called before any conditional return (Rules of Hooks)
   const boardPosition = useMemo(() => {
-    if (Object.keys(position).length === 0) return EMPTY_BOARD_FEN;
+    if (!playerColor || Object.keys(position).length === 0) return EMPTY_BOARD_FEN;
     return positionToFEN(position, playerColor);
   }, [position, playerColor]);
 
-  const naturalOrientation = playerColor || 'white';
+  // S-05/S-15: derive budget and pieceCount from position — no separate useState
+  const { budget, pieceCount } = useMemo(() => {
+    let b = 0;
+    let c = 0;
+    for (const code of Object.values(position)) {
+      b += getPieceValueLive(code);
+      c += 1;
+    }
+    return { budget: b, pieceCount: c };
+  // pieceCapabilities not in deps — store is read at call time; position drives recalc
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [position]);
+
+  const naturalOrientation = playerColor ?? 'white';
   const boardOrientation = flipped
     ? (naturalOrientation === 'white' ? 'black' : 'white')
     : naturalOrientation;
+
+  const customSquareStylesAll = useMemo(() => {
+    if (!playerColor) return {};
+    const sqStyles = {};
+    for (let rank = 1; rank <= 8; rank++) {
+      const isOpponentZone = playerColor === 'white' ? rank >= 7 : rank <= 2;
+      if (isOpponentZone) {
+        'abcdefgh'.split('').forEach((f) => {
+          sqStyles[`${f}${rank}`] = { backgroundColor: 'rgba(124, 92, 191, 0.12)' };
+        });
+      }
+      const mine = playerColor === 'white' ? rank <= 2 : rank >= 7;
+      if (mine) {
+        'abcdefgh'.split('').forEach((f) => {
+          const sq = `${f}${rank}`;
+          if (position[sq]) {
+            // S-16: pointer cursor on occupied squares to signal they're removable
+            sqStyles[sq] = { ...(sqStyles[sq] ?? {}), cursor: 'pointer' };
+          } else if (selectedPiece) {
+            sqStyles[sq] = { backgroundColor: 'rgba(201, 162, 39, 0.18)', cursor: 'pointer' };
+          }
+        });
+      }
+    }
+    return sqStyles;
+  }, [selectedPiece, position, playerColor]);
+
+  // S-01: early return after all hooks — component still mounts, just shows loading state
+  if (!playerColor) return <div className={styles.loading}>Waiting for color assignment…</div>;
+
+  const colorPrefix = playerColor === 'white' ? 'w' : 'b';
 
   function isMyZone(square) {
     const rank = parseInt(square[1]);
@@ -55,27 +107,31 @@ export default function Setup() {
 
     const occupant = position[square];
     if (occupant) {
+      // S-14: zone check on removal — belt-and-suspenders guard
+      if (!isMyZone(square)) return;
       const newPos = { ...position };
       delete newPos[square];
       setPosition(newPos);
-      setBudget((b) => b - getPieceValue(occupant));
-      setPieceCount((c) => c - 1);
       setSelectedPiece(null);
       return;
     }
 
     if (!selectedPiece) return;
 
-    const cost = getPieceValue(selectedPiece);
+    // S-04: cap kings at 1
+    const typeChar = selectedPiece[1];
+    if (typeChar === 'K') {
+      const kingCode = `${colorPrefix}K`;
+      if (Object.values(position).includes(kingCode)) return;
+    }
+
+    const cost = getPieceValueLive(selectedPiece);
     if (budget + cost > maxBudget) return;
     if (pieceCount >= 16) return;
 
     setPosition({ ...position, [square]: selectedPiece });
-    setBudget((b) => b + cost);
-    setPieceCount((c) => c + 1);
   }
 
-  // v5 fires onPieceClick for occupied squares; both use { square } destructuring
   function handlePieceClick({ square }) {
     handleSquareClick(square);
   }
@@ -86,7 +142,14 @@ export default function Setup() {
 
   function handleStart() {
     if (!canStart) return;
-    const fen = positionToFEN(position, playerColor);
+    // S-09: guard against silent drop when socket is disconnected
+    if (!socket.connected) {
+      // eslint-disable-next-line no-console
+      console.warn('Setup: socket disconnected — readyup not sent');
+      return;
+    }
+    // S-10: use memoized boardPosition instead of calling positionToFEN again
+    const fen = boardPosition;
     setSetupFEN(fen);
     setMeReady(true);
     socket.emit('readyup', { userId: playerName, gameId, startFEN: fen, readyup: true });
@@ -99,30 +162,6 @@ export default function Setup() {
       navigate('/play');
     }
   }
-
-  const customSquareStyles = useMemo(() => {
-    const sqStyles = {};
-    for (let rank = 1; rank <= 8; rank++) {
-      const isOpponentZone = playerColor === 'white' ? rank >= 7 : rank <= 2;
-      if (isOpponentZone) {
-        'abcdefgh'.split('').forEach((f) => {
-          sqStyles[`${f}${rank}`] = { backgroundColor: 'rgba(124, 92, 191, 0.12)' };
-        });
-      }
-      if (selectedPiece) {
-        const mine = playerColor === 'white' ? rank <= 2 : rank >= 7;
-        if (mine) {
-          'abcdefgh'.split('').forEach((f) => {
-            const sq = `${f}${rank}`;
-            if (!position[sq]) {
-              sqStyles[sq] = { backgroundColor: 'rgba(201, 162, 39, 0.18)', cursor: 'pointer' };
-            }
-          });
-        }
-      }
-    }
-    return sqStyles;
-  }, [selectedPiece, position, playerColor]);
 
   const budgetPct = Math.min((budget / maxBudget) * 100, 100);
   const budgetOver = budget > maxBudget;
@@ -150,14 +189,14 @@ export default function Setup() {
               onPieceClick: handlePieceClick,
               boardOrientation,
               allowDragging: false,
-              squareStyles: customSquareStyles,
+              squareStyles: customSquareStylesAll,
             }} />
           </div>
 
           <div className={styles.sparePanel}>
             {PIECE_ORDER.map((type) => {
               const code = `${colorPrefix}${type}`;
-              const cost = getPieceValue(code);
+              const cost = getPieceValueLive(code);
               const isSelected = selectedPiece === code;
               return (
                 <button
@@ -191,6 +230,12 @@ export default function Setup() {
 
           {!hasKing && pieceCount > 0 && (
             <p className={styles.hint}>Place a King to enable Start.</p>
+          )}
+          {/* S-07: explain disabled Start when opponent lowered maxBudget */}
+          {budget > maxBudget && (
+            <p className={styles.hintWarning}>
+              Opponent changed max budget. Please remove pieces to meet the new limit.
+            </p>
           )}
         </section>
 

@@ -15,6 +15,11 @@ export const useLobbyStore = create((set) => ({
     players: s.players.filter((p) => p !== userId),
   })),
   setActiveGames: (games) => set({ activeGames: games }),
+  addActiveGame: (game) => set((s) => ({
+    activeGames: s.activeGames.some((g) => g.id === game.id)
+      ? s.activeGames
+      : [...s.activeGames, game],
+  })),
   setInviteState: (state) => set({ inviteState: state }),
   setPendingInvite: (invite) => set({ pendingInvite: invite }),
   setSentInviteTo: (userId) => set({ sentInviteTo: userId }),

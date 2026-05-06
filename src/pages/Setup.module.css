@@ -164,6 +164,23 @@
   margin: 0;
 }
 
+/* S-07: budget exceeded after opponent adminupdate */
+.hintWarning {
+  font-size: 0.8rem;
+  color: #c0392b;
+  margin: 4px 0 0;
+}
+
+/* S-01: loading state while playerColor is not yet assigned */
+.loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100vh;
+  font-size: 1rem;
+  color: var(--muted);
+}
+
 .configCol {
   flex: 0 0 40%;
   padding: 1.5rem;

@@ -17,6 +17,15 @@ export default function Login() {
     return () => {};  // keep socket alive — disconnect handled on explicit logout
   }, []);
 
+  // L-13: if socket drops before the server responds, unblock the submit button
+  useEffect(() => {
+    function onDisconnect() {
+      setJoining(false);
+    }
+    socket.on('disconnect', onDisconnect);
+    return () => socket.off('disconnect', onDisconnect);
+  }, []);
+
   // Reset joining state when server responds (success navigates away; failure fires setLoginError)
   useEffect(() => {
     if (loginError) setJoining(false);
@@ -52,6 +61,7 @@ export default function Login() {
             placeholder="callsign"
             value={username}
             onChange={(e) => setUsername(e.target.value)}
+            maxLength={30}
             disabled={joining}
             autoFocus
           />

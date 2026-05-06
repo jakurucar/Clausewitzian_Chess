@@ -29,14 +29,15 @@ describe('relaxIllegalPawnMove', () => {
   // White pawn: e2→e4. sourceIdx=[6,4], targetIdx=[4,4].
   // targetIdx[0](4) > sourceIdx[0](6) is false → newTRowIdx = 6-1 = 5 → e3.
 
-  it('white pawn e2→e4, blocker at e4 only: game.move called with {from:e2, to:e3}, executeMove called', () => {
+  it('white pawn e2→e4, blocker at e4 only: game.move called with {from:e2, to:e3} (no promotion — mid-board), executeMove called', () => {
     const execute = vi.fn();
     const game = mockGame(
       { e4: { type: 'r', color: 'b' } },
       new Set(['e3']),
     );
     const result = relaxIllegalPawnMove('e2', 'e4', game, execute);
-    expect(game.move).toHaveBeenCalledWith({ from: 'e2', to: 'e3', promotion: 'q' });
+    // e3 is rank 3 — not a promotion rank, so no promotion field
+    expect(game.move).toHaveBeenCalledWith({ from: 'e2', to: 'e3' });
     expect(execute).toHaveBeenCalledWith({ from: 'e2', to: 'e3' });
     expect(result).toBe(false);
   });
@@ -49,7 +50,7 @@ describe('relaxIllegalPawnMove', () => {
       new Set<string>(),
     );
     const result = relaxIllegalPawnMove('e2', 'e4', game, execute);
-    expect(game.move).toHaveBeenCalledWith({ from: 'e2', to: 'e3', promotion: 'q' });
+    expect(game.move).toHaveBeenCalledWith({ from: 'e2', to: 'e3' });
     expect(execute).not.toHaveBeenCalled();
     expect(result).toBe(true);
   });
@@ -62,7 +63,8 @@ describe('relaxIllegalPawnMove', () => {
       new Set(['d6']),
     );
     const result = relaxIllegalPawnMove('d7', 'd5', game, execute);
-    expect(game.move).toHaveBeenCalledWith({ from: 'd7', to: 'd6', promotion: 'q' });
+    // d6 is rank 6 — not a promotion rank, so no promotion field
+    expect(game.move).toHaveBeenCalledWith({ from: 'd7', to: 'd6' });
     expect(execute).toHaveBeenCalledWith({ from: 'd7', to: 'd6' });
     expect(result).toBe(false);
   });
@@ -74,9 +76,27 @@ describe('relaxIllegalPawnMove', () => {
       new Set<string>(),
     );
     const result = relaxIllegalPawnMove('d7', 'd5', game, execute);
-    expect(game.move).toHaveBeenCalledWith({ from: 'd7', to: 'd6', promotion: 'q' });
+    expect(game.move).toHaveBeenCalledWith({ from: 'd7', to: 'd6' });
     expect(execute).not.toHaveBeenCalled();
     expect(result).toBe(true);
+  });
+
+  it('white pawn b7→b8, blocker cleared: game.move called with promotion:q (back rank)', () => {
+    // newTarget = b8 (rank 8) — promotion must be passed
+    const execute = vi.fn();
+    const game = mockGame({}, new Set(['b8']));
+    const result = relaxIllegalPawnMove('b7', 'b8', game, execute);
+    expect(game.move).toHaveBeenCalledWith({ from: 'b7', to: 'b8', promotion: 'q' });
+    expect(result).toBe(false);
+  });
+
+  it('black pawn c2→c1, blocker cleared: game.move called with promotion:q (back rank)', () => {
+    // newTarget = c1 (rank 1) — promotion must be passed
+    const execute = vi.fn();
+    const game = mockGame({}, new Set(['c1']));
+    const result = relaxIllegalPawnMove('c2', 'c1', game, execute);
+    expect(game.move).toHaveBeenCalledWith({ from: 'c2', to: 'c1', promotion: 'q' });
+    expect(result).toBe(false);
   });
 
   it('returns false when executeMove is called (move succeeded)', () => {
@@ -327,11 +347,11 @@ describe('rectifyIllegalMoves', () => {
     expect(result).toBe(true);
   });
 
-  it('pieceType "p": delegates to pawn relax — white pawn e2→e4, legal e3 available', () => {
+  it('pieceType "p": delegates to pawn relax — white pawn e2→e4, legal e3 available (no promotion for mid-board)', () => {
     const execute = vi.fn();
     const game = mockGame({}, new Set(['e3']));
     const result = rectifyIllegalMoves('e2', 'e4', 'p', game, execute);
-    expect(game.move).toHaveBeenCalledWith({ from: 'e2', to: 'e3', promotion: 'q' });
+    expect(game.move).toHaveBeenCalledWith({ from: 'e2', to: 'e3' });
     expect(result).toBe(false);
   });
 

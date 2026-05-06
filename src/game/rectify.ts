@@ -25,8 +25,12 @@ export function relaxIllegalPawnMove(
 
   if (newTarget === source) return true;
 
-  const move = game.move({ from: source, to: newTarget, promotion: 'q' });
-  if (move !== null) {
+  const rank = newTarget[1];
+  const moveSpec = (rank === '1' || rank === '8')
+    ? { from: source, to: newTarget, promotion: 'q' }
+    : { from: source, to: newTarget };
+  const move = game.move(moveSpec);
+  if (move) {
     executeMove(move as MoveObject);
     return false;
   }
@@ -54,7 +58,7 @@ export function relaxIllegalHorizontalMove(
       newTarget = gridIndexToSquare(sourceIdx[0], backCol);
       if (newTarget === source) return true;
       const move = game.move({ from: source, to: newTarget });
-      if (move !== null) {
+      if (move) {
         executeMove(move as MoveObject);
         return false;
       }
@@ -89,7 +93,7 @@ export function relaxIllegalVerticalMove(
       newTarget = gridIndexToSquare(backRow, sourceIdx[1]);
       if (newTarget === source) return true;
       const move = game.move({ from: source, to: newTarget });
-      if (move !== null) {
+      if (move) {
         executeMove(move as MoveObject);
         return false;
       }
@@ -133,7 +137,7 @@ export function relaxIllegalDiagonalMove(
       newTarget = gridIndexToSquare(backRow, backCol);
       if (newTarget === source) return true;
       const move = game.move({ from: source, to: newTarget });
-      if (move !== null) {
+      if (move) {
         executeMove(move as MoveObject);
         return false;
       }

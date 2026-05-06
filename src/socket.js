@@ -10,4 +10,18 @@ const socket = io({
   reconnectionDelay: 1000,
 });
 
+// L-08: on reconnect, re-authenticate if we have a stored playerName and the
+// user is not on the login page (i.e. they refreshed mid-session).
+socket.on('reconnect', () => {
+  const storedName = localStorage.getItem('playerName');
+  if (storedName && window.location.pathname !== '/login') {
+    socket.emit('login', storedName);
+  }
+});
+
+// Expose socket for E2E test control in dev mode only
+if (import.meta.env && import.meta.env.DEV) {
+  window.__socket = socket;
+}
+
 export default socket;

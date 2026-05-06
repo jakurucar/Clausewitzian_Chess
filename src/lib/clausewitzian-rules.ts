@@ -40,6 +40,15 @@ export class ClausewitzianRules {
     return this.moveNumber;
   }
 
+  // Explicitly set the move counter — used when reconstructing a ClausewitzianRules
+  // instance from FEN mid-game to re-sync the counter with the store's authoritative value.
+  // chess.js's moveNumber() counts full moves from the FEN; it diverges from the
+  // Clausewitzian counter (which only increments on black's move) after promotions,
+  // en passant, and other edge cases that alter the FEN's full-move field.
+  set_move_number(n: number): void {
+    this.moveNumber = n;
+  }
+
   move(moveSpec: string | { from: string; to: string; promotion?: string }): Move | 'passed' | null {
     if (moveSpec === 'pass') {
       const color = this.chess.turn();

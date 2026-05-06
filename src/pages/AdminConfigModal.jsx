@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import socket from '../socket';
 import { useConnectionStore } from '../store/connectionStore';
 import { useGameStore } from '../store/gameStore';
@@ -11,18 +11,18 @@ export default function AdminConfigModal({ onClose }) {
   const [turns, setTurns] = useState(maxTurns);
   const [budget, setBudget] = useState(maxBudget);
 
+  // S-06: sync store into local state if opponent sends adminupdate while modal is open
+  useEffect(() => { setTurns(maxTurns); }, [maxTurns]);
+  useEffect(() => { setBudget(maxBudget); }, [maxBudget]);
+
   function handleSubmit(e) {
     e.preventDefault();
+    // S-13: only send fields actually tracked in the store — no phantom display flags
     const payload = {
       userId: playerName,
       gameId,
       maxTurns: turns,
       maxBudget: budget,
-      showScores: true,
-      showCurrFP: true,
-      showNextFP: true,
-      showPiecesCaptured: true,
-      showAdversaryScores: false,
     };
     setMaxTurns(turns);
     setMaxBudget(budget);

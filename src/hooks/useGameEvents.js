@@ -19,7 +19,14 @@ function advanceFriction() {
   useGameStore.getState().setNextFrictionPiece(fpGetNext());
 }
 
-export function useGameEvents(rulesRef) {
+// Casing reference — use these consistently when checking sender identity:
+//   resign, move, tolobby:      msg.userId  (camelCase, matches Play.jsx emits)
+//   comparescores, sendscores,
+//   kingcapture:                msg.userID  (uppercase D, matches Play.jsx emits)
+// The server re-broadcasts each event unchanged, so canonical casing is whatever
+// the emitting client sends. Play.jsx is the single source of truth for each event.
+
+export function useGameEvents(rulesRef, pendingMoveRef) {
   const navigate = useNavigate();
   const { playerName, gameId, playerColor } = useConnectionStore();
 
@@ -27,7 +34,13 @@ export function useGameEvents(rulesRef) {
     function onMove(msg) {
       if (msg.userId === playerName) return;
       if (msg.gameId !== gameId) return;
-      if (!rulesRef.current) return;
+
+      if (!rulesRef.current) {
+        // rulesRef is null when the game engine hasn't initialized yet (race on
+        // first render). Store the move so Play.jsx can drain it after init (P-05).
+        if (pendingMoveRef) pendingMoveRef.current = msg.move;
+        return;
+      }
 
       const moveData = msg.move;
       let result;
@@ -43,7 +56,10 @@ export function useGameEvents(rulesRef) {
       useGameStore.getState().setActualFEN(fen);
       useGameStore.getState().setVisibleFEN(getVisibleFEN(fen, playerColor, caps));
       advanceFriction();
-      useGameStore.getState().setIsMyTurn(true);
+      // Only return turn to local player if the game hasn't ended (P-06/P-15).
+      if (!rulesRef.current.game_over()) {
+        useGameStore.getState().setIsMyTurn(true);
+      }
     }
 
     function onGameOver(msg) {
