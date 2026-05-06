@@ -62,7 +62,7 @@ app.get('/dashboard/', function (req, res) {
 });
 
 // SPA fallback — let React Router handle all non-asset, non-dashboard routes
-app.get('*', function (req, res) {
+app.use(function (req, res) {
     res.sendFile(__dirname + '/dist/index.html');
 });
 
