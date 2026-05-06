@@ -19,6 +19,8 @@ export default function GameOverModal() {
     scores, opponentScores, victoryCondition, gameEndReason,
     setGameOver, setGameEndReason, setSentScores, setMeReady,
     setOpponentReady, setActualFEN, setVisibleFEN,
+    setScores, setOpponentScores, setVictoryCondition, setDualKingCapture, setIsMyTurn,
+    setSetupFEN, setTheirStartFEN,
   } = useGameStore();
 
   const result = opponentScores && victoryCondition
@@ -27,7 +29,6 @@ export default function GameOverModal() {
 
   function handleBackToLobby() {
     socket.emit('tolobby', { userId: playerName, gameId });
-    // Reset play state
     setGameOver(false);
     setGameEndReason(null);
     setSentScores(false);
@@ -35,6 +36,13 @@ export default function GameOverModal() {
     setOpponentReady(false);
     setActualFEN(null);
     setVisibleFEN(null);
+    setScores({ vcKing: false, vcChecks: 0, vcMaterial: 0, vcPieces: 0 });
+    setOpponentScores(null);
+    setVictoryCondition(null);
+    setDualKingCapture(false);
+    setIsMyTurn(false);
+    setSetupFEN(null);
+    setTheirStartFEN(null);
     setPhase('lobby');
     navigate('/lobby');
   }

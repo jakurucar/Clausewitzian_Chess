@@ -1,4 +1,4 @@
-import { useEffect, useRef, useCallback } from 'react';
+import { useEffect, useRef, useCallback, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Chessboard } from 'react-chessboard';
 import socket from '../socket';
@@ -47,6 +47,8 @@ export default function Play() {
   } = store;
 
   const rulesRef = useRef(null);
+  const vcInitialized = useRef(false);
+  const [boardKey, setBoardKey] = useState(0);
 
   useGameEvents(rulesRef);
 
@@ -67,7 +69,10 @@ export default function Play() {
     setCurrentFrictionPiece(fpGetCurrent());
     setNextFrictionPiece(fpGetNext());
 
-    setVictoryCondition(VCS[Math.floor(Math.random() * 4)]);
+    if (!vcInitialized.current) {
+      setVictoryCondition(VCS[Math.floor(Math.random() * 4)]);
+      vcInitialized.current = true;
+    }
     setIsMyTurn(rules.turn() === (playerColor === 'white' ? 'w' : 'b'));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [actualFEN]);
@@ -126,12 +131,12 @@ export default function Play() {
     setIsMyTurn, setGameOver, setGameEndReason, setSentScores]);
 
   function handleDrop({ sourceSquare: from, targetSquare: to }) {
-    if (!isMyTurn || gameOver || !rulesRef.current) return false;
+    if (!isMyTurn || gameOver || !rulesRef.current) { setBoardKey(k => k + 1); return false; }
 
     const piece = rulesRef.current.get(from);
-    if (!piece) return false;
+    if (!piece) { setBoardKey(k => k + 1); return false; }
 
-    if (isFrictionBlocked(from, playerColor, caps, rulesRef.current)) return false;
+    if (isFrictionBlocked(from, playerColor, caps, rulesRef.current)) { setBoardKey(k => k + 1); return false; }
 
     // Only pass promotion for pawns reaching the back rank
     const isPromotion = piece.type === 'p' &&
@@ -147,17 +152,20 @@ export default function Play() {
 
     // Rectification: legal on visible board but illegal on actual board.
     // visibleFEN may be missing the black king (fog) — wrap in try/catch.
-    if (!visibleFEN) return false;
+    if (!visibleFEN) { setBoardKey(k => k + 1); return false; }
     try {
       const visRules = new ClausewitzianRules(visibleFEN);
       const visResult = visRules.move(isPromotion ? { from, to, promotion: 'q' } : { from, to });
       if (visResult) {
-        return rectifyIllegalMoves(from, to, visResult.piece, rulesRef.current, executeMove);
+        const rectified = rectifyIllegalMoves(from, to, visResult.piece, rulesRef.current, executeMove);
+        if (!rectified) setBoardKey(k => k + 1);
+        return rectified;
       }
     } catch {
       // visibleFEN missing kings — rectification path not applicable
     }
 
+    setBoardKey(k => k + 1);
     return false;
   }
 
@@ -227,7 +235,7 @@ export default function Play() {
         <section className={styles.boardCol}>
           <div className={styles.boardWrap}>
             {visibleFEN && (
-              <Chessboard options={{
+              <Chessboard key={boardKey} options={{
                 position: visibleFEN,
                 boardOrientation: playerColor || 'white',
                 onPieceDrop: handleDrop,

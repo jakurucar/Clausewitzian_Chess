@@ -13,6 +13,10 @@ export function useLobbyEvents() {
   } = useLobbyStore();
 
   useEffect(() => {
+    function onLogin(msg) {
+      setPlayers(msg.users || []);
+    }
+
     function onJoinLobby(userId) {
       addPlayer(userId);
     }
@@ -54,6 +58,7 @@ export function useLobbyEvents() {
       navigate('/setup');
     }
 
+    socket.on('login', onLogin);
     socket.on('joinlobby', onJoinLobby);
     socket.on('leavelobby', onLeaveLobby);
     socket.on('logout', onLeaveLobby);
@@ -64,6 +69,7 @@ export function useLobbyEvents() {
     socket.on('joingame', onJoinGame);
 
     return () => {
+      socket.off('login', onLogin);
       socket.off('joinlobby', onJoinLobby);
       socket.off('leavelobby', onLeaveLobby);
       socket.off('logout', onLeaveLobby);
@@ -74,7 +80,7 @@ export function useLobbyEvents() {
       socket.off('joingame', onJoinGame);
     };
   }, [
-    addPlayer, removePlayer,
+    addPlayer, removePlayer, setPlayers,
     setInviteState, setPendingInvite, setSentInviteTo,
     setOpponentName, setGameId, setPlayerColor, setPhase,
     navigate,

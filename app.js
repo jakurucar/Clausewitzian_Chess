@@ -232,6 +232,7 @@ io.on('connection', function (socket) {
 
     socket.on('tolobby', function (msg) {
         deleteActiveAndUserGamesSafely(msg.gameId);
+        doLobbyRejoin(socket, msg.userId);
     });
 
     // A game ending condition was met

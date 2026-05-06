@@ -43,14 +43,24 @@ export class ClausewitzianRules {
   move(moveSpec: string | { from: string; to: string; promotion?: string }): Move | 'passed' | null {
     if (moveSpec === 'pass') {
       const color = this.chess.turn();
-      // chess.js '--' null-move preserves undo history but incorrectly mutates ep_square and
-      // half_moves — spec §move("pass") forbids both. Save and restore them around the call.
-      const internal = this.chess as unknown as { _epSquare: number; _halfMoves: number };
+      const internal = this.chess as unknown as {
+        _epSquare: number; _halfMoves: number; _turn: Color;
+      };
       const savedEp = internal._epSquare;
       const savedHalf = internal._halfMoves;
-      this.chess.move('--');
-      internal._epSquare = savedEp;
-      internal._halfMoves = savedHalf;
+      try {
+        // chess.js '--' null-move: works when king is not in check.
+        // Save/restore ep_square and half_moves — spec §move("pass") forbids mutating them.
+        this.chess.move('--');
+        internal._epSquare = savedEp;
+        internal._halfMoves = savedHalf;
+      } catch {
+        // King is in pseudo-check — chess.js rejects the null move.
+        // Flip turn directly, bypassing legal validation.
+        internal._turn = (color === 'w' ? 'b' : 'w') as Color;
+        internal._epSquare = savedEp;
+        internal._halfMoves = savedHalf;
+      }
       if (color === 'b') this.moveNumber++;
       return 'passed';
     }
