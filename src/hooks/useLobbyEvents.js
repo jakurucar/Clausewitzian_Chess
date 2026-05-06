@@ -6,24 +6,32 @@ import { useLobbyStore } from '../store/lobbyStore';
 
 export function useLobbyEvents() {
   const navigate = useNavigate();
-  const { setOpponentName, setGameId, setPlayerColor, setPhase } = useConnectionStore();
+  const { playerName, setOpponentName, setGameId, setPlayerColor, setPhase } = useConnectionStore();
   const {
-    addPlayer, removePlayer,
+    addPlayer, removePlayer, setPlayers,
     setInviteState, setPendingInvite, setSentInviteTo,
     addActiveGame,
   } = useLobbyStore();
 
   useEffect(() => {
-    // L-06: 'login' listener lives only in useLoginFlow.js (Login page).
-    // useLobbyEvents must not register a second listener — Login unmounts before
-    // Lobby mounts so there is no gap, and a duplicate handler would fire twice
-    // on reconnect-reauth. Do not move the login listener here.
+    // Handle player-list updates while in the Lobby. Two scenarios:
+    // (1) Another player logs in — server broadcasts 'login' to all lobby users.
+    // (2) This player returns to lobby from a game — server emits 'login' via
+    //     doLobbyRejoin, but useLoginFlow is unmounted (Login page is gone).
+    // Neither case navigates — Login unmounts before Lobby mounts so there
+    // is no double-navigate risk from the Login page's own 'login' handler.
+    function onLoginUpdate(msg) {
+      setPlayers(msg.users || []);
+    }
 
     function onJoinLobby(userId) {
       addPlayer(userId);
     }
 
-    function onLeaveLobby(userId) {
+    function onLeaveLobby(msg) {
+      // 'leavelobby' sends a plain string; 'logout' sends { userId, gameId }
+      const userId = typeof msg === 'string' ? msg : msg?.userId;
+      if (!userId) return;
       removePlayer(userId);
       // L-11: if the departing player had sent us an invite or we had invited them,
       // clear those fields so the invite banner/modal doesn't stick.
@@ -77,7 +85,11 @@ export function useLobbyEvents() {
       addActiveGame(game);
     }
 
+    socket.on('login', onLoginUpdate);
     socket.on('joinlobby', onJoinLobby);
+    // Request current lobby state on mount — handles the race where the server's
+    // tolobby response arrives before this useEffect runs and the listener is ready.
+    if (playerName) socket.emit('lobby', playerName);
     socket.on('leavelobby', onLeaveLobby);
     socket.on('logout', onLeaveLobby);
     socket.on('invitereceived', onInviteReceived);
@@ -88,6 +100,7 @@ export function useLobbyEvents() {
     socket.on('gameadd', onGameAdd);
 
     return () => {
+      socket.off('login', onLoginUpdate);
       socket.off('joinlobby', onJoinLobby);
       socket.off('leavelobby', onLeaveLobby);
       socket.off('logout', onLeaveLobby);
@@ -99,9 +112,9 @@ export function useLobbyEvents() {
       socket.off('gameadd', onGameAdd);
     };
   }, [
-    addPlayer, removePlayer,
+    addPlayer, removePlayer, setPlayers,
     setInviteState, setPendingInvite, setSentInviteTo,
-    setOpponentName, setGameId, setPlayerColor, setPhase,
+    playerName, setOpponentName, setGameId, setPlayerColor, setPhase,
     addActiveGame,
     navigate,
   ]);

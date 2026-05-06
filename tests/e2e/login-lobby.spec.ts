@@ -20,7 +20,8 @@ test('single user can log in and land on lobby', async ({ alice }) => {
 // ─── Two-player ──────────────────────────────────────────────────────────────
 
 test('two users log in and each appears in the other\'s player list', async ({ alice, bob }) => {
-  await Promise.all([loginAs(alice, 'Alice'), loginAs(bob, 'Bob')]);
+  await loginAs(alice, 'Alice');
+  await loginAs(bob, 'Bob');
 
   // Alice should see Bob in her Players section
   await expect(alice.getByRole('listitem').filter({ hasText: 'Bob' })).toBeVisible();
@@ -29,7 +30,8 @@ test('two users log in and each appears in the other\'s player list', async ({ a
 });
 
 test('Alice can send an invite to Bob — Bob sees InviteModal', async ({ alice, bob }) => {
-  await Promise.all([loginAs(alice, 'Alice'), loginAs(bob, 'Bob')]);
+  await loginAs(alice, 'Alice');
+  await loginAs(bob, 'Bob');
 
   // Alice clicks Invite next to Bob's name
   await alice.getByRole('listitem').filter({ hasText: 'Bob' }).getByRole('button', { name: 'Invite' }).click();
@@ -44,7 +46,8 @@ test('Alice can send an invite to Bob — Bob sees InviteModal', async ({ alice,
 });
 
 test('Bob accepts invite — both navigate to /setup', async ({ alice, bob }) => {
-  await Promise.all([loginAs(alice, 'Alice'), loginAs(bob, 'Bob')]);
+  await loginAs(alice, 'Alice');
+  await loginAs(bob, 'Bob');
 
   await alice.getByRole('listitem').filter({ hasText: 'Bob' }).getByRole('button', { name: 'Invite' }).click();
   await bob.getByRole('button', { name: 'Accept' }).click();
@@ -56,7 +59,8 @@ test('Bob accepts invite — both navigate to /setup', async ({ alice, bob }) =>
 });
 
 test('Bob declines invite — Alice sees denial, invite state clears', async ({ alice, bob }) => {
-  await Promise.all([loginAs(alice, 'Alice'), loginAs(bob, 'Bob')]);
+  await loginAs(alice, 'Alice');
+  await loginAs(bob, 'Bob');
 
   await alice.getByRole('listitem').filter({ hasText: 'Bob' }).getByRole('button', { name: 'Invite' }).click();
   await bob.getByRole('button', { name: 'Decline' }).click();
@@ -72,7 +76,8 @@ test('Bob declines invite — Alice sees denial, invite state clears', async ({ 
 });
 
 test('Alice rescinds invite — Bob\'s modal closes and Alice\'s state clears', async ({ alice, bob }) => {
-  await Promise.all([loginAs(alice, 'Alice'), loginAs(bob, 'Bob')]);
+  await loginAs(alice, 'Alice');
+  await loginAs(bob, 'Bob');
 
   await alice.getByRole('listitem').filter({ hasText: 'Bob' }).getByRole('button', { name: 'Invite' }).click();
   // Verify modal is open before rescinding
@@ -87,16 +92,14 @@ test('Alice rescinds invite — Bob\'s modal closes and Alice\'s state clears', 
 });
 
 test('L-11: if Alice disconnects mid-invite, Bob\'s invite state clears', async ({ alice, bob }) => {
-  await Promise.all([loginAs(alice, 'Alice'), loginAs(bob, 'Bob')]);
+  await loginAs(alice, 'Alice');
+  await loginAs(bob, 'Bob');
 
   await alice.getByRole('listitem').filter({ hasText: 'Bob' }).getByRole('button', { name: 'Invite' }).click();
   await expect(bob.getByRole('button', { name: 'Accept' })).toBeVisible();
 
-  // Simulate Alice dropping — close her page's connection abruptly
-  await alice.evaluate(() => {
-    // Access socket singleton and disconnect forcefully
-    window.__socket?.disconnect?.();
-  });
+  // Close Alice's page — triggers a real socket disconnect server-side
+  await alice.close();
 
   // Bob's InviteModal should close — no orphaned invite state
   await expect(bob.getByRole('button', { name: 'Accept' })).not.toBeVisible({ timeout: 10_000 });

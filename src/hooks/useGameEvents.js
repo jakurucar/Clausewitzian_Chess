@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import socket from '../socket';
 import { useConnectionStore } from '../store/connectionStore';
 import { useGameStore } from '../store/gameStore';
+import { useLobbyStore } from '../store/lobbyStore';
 import { getVisibleFEN } from '../game/fog';
 import { pieceCapabilitiesDefault } from '../game/piece-config';
 import {
@@ -121,6 +122,10 @@ export function useGameEvents(rulesRef, pendingMoveRef) {
       if (msg.gameId !== gameId) return;
       useGameStore.getState().setGameEndReason('opponent_dropped');
       useGameStore.getState().setGameOver(true);
+      // L-11: clear invite state so the Invite button reappears after opponent drops
+      useLobbyStore.getState().setInviteState('none');
+      useLobbyStore.getState().setPendingInvite(null);
+      useLobbyStore.getState().setSentInviteTo(null);
     }
 
     socket.on('move', onMove);

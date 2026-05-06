@@ -7,6 +7,7 @@ export default defineConfig({
   timeout: 30_000,
   expect: { timeout: 5_000 },
   fullyParallel: false,   // two-player tests share a server — run serially
+  workers: 1,             // single worker prevents cross-file username conflicts
   retries: 1,
   reporter: 'list',
 

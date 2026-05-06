@@ -9,7 +9,9 @@ import { test, loginAs } from './fixtures';
 
 /** Navigate both players through the invite flow to /setup. */
 async function reachSetup(alice: import('@playwright/test').Page, bob: import('@playwright/test').Page) {
-  await Promise.all([loginAs(alice, 'Alice'), loginAs(bob, 'Bob')]);
+  await loginAs(alice, 'Alice');
+  await loginAs(bob, 'Bob');
+  await expect(alice.getByRole('listitem').filter({ hasText: 'Bob' })).toBeVisible({ timeout: 5_000 });
   await alice.getByRole('listitem').filter({ hasText: 'Bob' }).getByRole('button', { name: 'Invite' }).click();
   await bob.getByRole('button', { name: 'Accept' }).click();
   await Promise.all([alice.waitForURL('/setup'), bob.waitForURL('/setup')]);
@@ -19,16 +21,20 @@ async function reachSetup(alice: import('@playwright/test').Page, bob: import('@
  *  color: 'white' | 'black'
  *  Places King + 3 pawns in the conventional home-rank squares.
  */
-async function placePieces(page: import('@playwright/test').Page, color: 'white' | 'black') {
-  const kingSym = color === 'white' ? '♔' : '♚';
-  const pawnSym = color === 'white' ? '♙' : '♟';
-  const kingSquare = color === 'white' ? 'e1' : 'e8';
-  const pawnSquares = color === 'white' ? ['a2', 'b2', 'c2'] : ['a7', 'b7', 'c7'];
+async function placePieces(page: import('@playwright/test').Page) {
+  const spare = page.locator('[data-testid="spare-panel"]');
+  await expect(spare).toBeVisible({ timeout: 8_000 });
 
-  await page.locator(`button:has-text("${kingSym}")`).first().click();
+  const isWhite = await spare.locator('button:has-text("♔")').count() > 0;
+  const kingSym  = isWhite ? '♔' : '♚';
+  const pawnSym  = isWhite ? '♙' : '♟';
+  const kingSquare = isWhite ? 'e1' : 'e8';
+  const pawnSquares = isWhite ? ['a2', 'b2', 'c2'] : ['a7', 'b7', 'c7'];
+
+  await spare.locator(`button:has-text("${kingSym}")`).first().click();
   await page.locator(`[data-square="${kingSquare}"]`).click();
 
-  await page.locator(`button:has-text("${pawnSym}")`).first().click();
+  await spare.locator(`button:has-text("${pawnSym}")`).first().click();
   for (const sq of pawnSquares) {
     await page.locator(`[data-square="${sq}"]`).click();
   }
@@ -39,19 +45,25 @@ async function placePieces(page: import('@playwright/test').Page, color: 'white'
 test('S-01: white player sees board with rank 1 at the bottom (no color inversion)', async ({ alice, bob }) => {
   await reachSetup(alice, bob);
 
-  // White is typically Alice (server assigns white to the inviting player).
-  // The data-boardorientation attribute on react-chessboard's wrapper reflects
-  // the orientation prop passed to it.
-  // We verify Alice's board is NOT flipped by checking that a1 is in the bottom-left,
-  // meaning the board's [data-square="a1"] square is at a higher offsetTop than a8.
-  const a1Top = await alice.locator('[data-square="a1"]').evaluate((el) => el.getBoundingClientRect().top);
-  const a8Top = await alice.locator('[data-square="a8"]').evaluate((el) => el.getBoundingClientRect().top);
-  expect(a1Top).toBeGreaterThan(a8Top);
+  // Wait for board squares to render before doing geometric checks
+  await expect(alice.locator('[data-square="a1"]').first()).toBeVisible({ timeout: 5_000 });
+  await expect(bob.locator('[data-square="a1"]').first()).toBeVisible({ timeout: 5_000 });
 
-  // Bob (black) should see rank 8 at the bottom (board flipped)
-  const b1Top = await bob.locator('[data-square="a1"]').evaluate((el) => el.getBoundingClientRect().top);
-  const b8Top = await bob.locator('[data-square="a8"]').evaluate((el) => el.getBoundingClientRect().top);
-  expect(b8Top).toBeGreaterThan(b1Top);
+  // Detect which player is white (white = inviter, but server assigns randomly)
+  const spareA = alice.locator('[data-testid="spare-panel"]');
+  await expect(spareA).toBeVisible({ timeout: 5_000 });
+  const aliceIsWhite = await spareA.locator('button:has-text("♔")').count() > 0;
+  const [whitePage, blackPage] = aliceIsWhite ? [alice, bob] : [bob, alice];
+
+  // White's board: rank 1 at the bottom (a1 has higher offsetTop than a8)
+  const wA1Top = await whitePage.locator('[data-square="a1"]').first().evaluate((el) => el.getBoundingClientRect().top);
+  const wA8Top = await whitePage.locator('[data-square="a8"]').first().evaluate((el) => el.getBoundingClientRect().top);
+  expect(wA1Top).toBeGreaterThan(wA8Top);
+
+  // Black's board: rank 8 at the bottom (a8 has higher offsetTop than a1)
+  const bA1Top = await blackPage.locator('[data-square="a1"]').first().evaluate((el) => el.getBoundingClientRect().top);
+  const bA8Top = await blackPage.locator('[data-square="a8"]').first().evaluate((el) => el.getBoundingClientRect().top);
+  expect(bA8Top).toBeGreaterThan(bA1Top);
 });
 
 // ─── Budget counter ───────────────────────────────────────────────────────────
@@ -66,10 +78,13 @@ test('placing a piece decrements the budget counter correctly', async ({ alice, 
   const initialText = await budgetLabel.textContent();
   const initialSpent = parseInt(initialText!.split('/')[0].trim(), 10);
 
-  // Place king (value = 0 in PIECE_VALUES? No — King has no cost in default config.
-  // A Pawn costs 1pt. Place a pawn to verify the counter moves.
-  await alice.locator('button:has-text("♙")').first().click();
-  await alice.locator('[data-square="a2"]').click();
+  // Detect Alice's color then place a pawn to verify the counter moves
+  const spare2 = alice.locator('[data-testid="spare-panel"]');
+  const isWhite2 = await spare2.locator('button:has-text("♔")').count() > 0;
+  const pawnSym2  = isWhite2 ? '♙' : '♟';
+  const pawnSq2   = isWhite2 ? 'a2' : 'a7';
+  await spare2.locator(`button:has-text("${pawnSym2}")`).first().click();
+  await alice.locator(`[data-square="${pawnSq2}"]`).click();
 
   const afterText = await budgetLabel.textContent();
   const afterSpent = parseInt(afterText!.split('/')[0].trim(), 10);
@@ -83,21 +98,31 @@ test('placing a piece decrements the budget counter correctly', async ({ alice, 
 test('S-04: placing a second king is rejected', async ({ alice, bob }) => {
   await reachSetup(alice, bob);
 
+  const spare = alice.locator('[data-testid="spare-panel"]');
+  await expect(spare).toBeVisible({ timeout: 8_000 });
+
+  // Detect Alice's color — server assigns randomly
+  const isWhite = await spare.locator('button:has-text("♔")').count() > 0;
+  const kingSym   = isWhite ? '♔' : '♚';
+  const kingSquare = isWhite ? 'e1' : 'e8';
+  const otherSq   = isWhite ? 'd1' : 'd8';
+
   // Place first king
-  await alice.locator('button:has-text("♔")').first().click();
-  await alice.locator('[data-square="e1"]').click();
+  await spare.locator(`button:has-text("${kingSym}")`).first().click();
+  await alice.locator(`[data-square="${kingSquare}"]`).click();
+  // react-chessboard renders pieces as [data-piece] divs, not <img>
+  await expect(alice.locator(`[data-square="${kingSquare}"] [data-piece]`)).toBeVisible({ timeout: 5_000 });
 
   // Select king again and try to place on another square
-  await alice.locator('button:has-text("♔")').first().click();
-  await alice.locator('[data-square="d1"]').click();
+  await spare.locator(`button:has-text("${kingSym}")`).first().click();
+  await alice.locator(`[data-square="${otherSq}"]`).click();
 
-  // d1 should remain empty — only one king placed
-  // Count squares that have a piece image from react-chessboard in the home ranks
-  const kingSquareOccupied = await alice.locator('[data-square="d1"] img').count();
+  // otherSq should remain empty — second king placement rejected by S-04 fix
+  const kingSquareOccupied = await alice.locator(`[data-square="${otherSq}"] [data-piece]`).count();
   expect(kingSquareOccupied).toBe(0);
 
-  // e1 still has the king
-  const kingE1 = await alice.locator('[data-square="e1"] img').count();
+  // kingSquare still has the king
+  const kingE1 = await alice.locator(`[data-square="${kingSquare}"] [data-piece]`).count();
   expect(kingE1).toBeGreaterThan(0);
 });
 
@@ -128,8 +153,13 @@ test('S-05: budget enforces pieceCapabilities — custom pawn value reflected in
   const beforeText = await budgetLabel.textContent();
   const beforeSpent = parseInt(beforeText!.split('/')[0].trim(), 10);
 
-  await alice.locator('button:has-text("♙")').first().click();
-  await alice.locator('[data-square="a2"]').click();
+  // Detect pawn symbol and square from Alice's color
+  const spare3 = alice.locator('[data-testid="spare-panel"]');
+  const isWhite3 = await spare3.locator('button:has-text("♔")').count() > 0;
+  const pawnSym3 = isWhite3 ? '♙' : '♟';
+  const pawnSq3  = isWhite3 ? 'a2' : 'a7';
+  await spare3.locator(`button:has-text("${pawnSym3}")`).first().click();
+  await alice.locator(`[data-square="${pawnSq3}"]`).click();
 
   const afterText = await budgetLabel.textContent();
   const afterSpent = parseInt(afterText!.split('/')[0].trim(), 10);
@@ -142,8 +172,8 @@ test('S-05: budget enforces pieceCapabilities — custom pawn value reflected in
 test('both players click Start Game — both navigate to /play', async ({ alice, bob }) => {
   await reachSetup(alice, bob);
 
-  await placePieces(alice, 'white');
-  await placePieces(bob, 'black');
+  await placePieces(alice);
+  await placePieces(bob);
 
   await alice.getByRole('button', { name: 'Start Game' }).click();
   await bob.getByRole('button', { name: 'Start Game' }).click();

@@ -29,8 +29,21 @@ function pollReady(url: string, timeoutMs: number): Promise<void> {
   });
 }
 
+// Sentinel written to PID_FILE when we attach to an already-running server
+// rather than spawning our own. globalTeardown checks for this and skips kill.
+export const EXTERNAL_SERVER_SENTINEL = 'EXTERNAL';
+
 export default async function globalSetup(): Promise<void> {
   const projectRoot = path.resolve(__dirname, '..', '..');
+
+  // If a server is already listening on 3000, attach to it rather than
+  // spawning a second one (EADDRINUSE). This is the normal "npm run dev" path.
+  const alreadyUp = await pollReady('http://localhost:3000', 1_000).then(() => true).catch(() => false);
+  if (alreadyUp) {
+    fs.writeFileSync(PID_FILE, EXTERNAL_SERVER_SENTINEL);
+    console.log('[global-setup] Attached to existing server on :3000');
+    return;
+  }
 
   const server: ChildProcess = spawn('node', ['app.js'], {
     cwd: projectRoot,

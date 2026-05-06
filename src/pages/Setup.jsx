@@ -28,6 +28,7 @@ export default function Setup() {
   const [flipped, setFlipped] = useState(false);
   const [showAdmin, setShowAdmin] = useState(false);
   const [showPieceCfg, setShowPieceCfg] = useState(false);
+  const [kingCapMessage, setKingCapMessage] = useState(null);
 
   useSetupEvents();
 
@@ -118,12 +119,16 @@ export default function Setup() {
 
     if (!selectedPiece) return;
 
-    // S-04: cap kings at 1
+    // S-04: cap kings at 1 — show visible feedback on second placement attempt
     const typeChar = selectedPiece[1];
     if (typeChar === 'K') {
       const kingCode = `${colorPrefix}K`;
-      if (Object.values(position).includes(kingCode)) return;
+      if (Object.values(position).includes(kingCode)) {
+        setKingCapMessage('Only one King allowed.');
+        return;
+      }
     }
+    setKingCapMessage(null);
 
     const cost = getPieceValueLive(selectedPiece);
     if (budget + cost > maxBudget) return;
@@ -193,7 +198,7 @@ export default function Setup() {
             }} />
           </div>
 
-          <div className={styles.sparePanel}>
+          <div className={styles.sparePanel} data-testid="spare-panel">
             {PIECE_ORDER.map((type) => {
               const code = `${colorPrefix}${type}`;
               const cost = getPieceValueLive(code);
@@ -230,6 +235,10 @@ export default function Setup() {
 
           {!hasKing && pieceCount > 0 && (
             <p className={styles.hint}>Place a King to enable Start.</p>
+          )}
+          {/* S-04: visible feedback when a second king placement is attempted */}
+          {kingCapMessage && (
+            <p className={styles.hintWarning}>{kingCapMessage}</p>
           )}
           {/* S-07: explain disabled Start when opponent lowered maxBudget */}
           {budget > maxBudget && (

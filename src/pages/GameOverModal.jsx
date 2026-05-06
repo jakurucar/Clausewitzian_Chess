@@ -2,6 +2,7 @@ import { useNavigate } from 'react-router-dom';
 import socket from '../socket';
 import { useConnectionStore } from '../store/connectionStore';
 import { useGameStore } from '../store/gameStore';
+import { useLobbyStore } from '../store/lobbyStore';
 import { showVictories } from '../game/victory';
 import { resetFriction } from '../game/friction';
 import styles from './GameOverModal.module.css';
@@ -23,6 +24,7 @@ export default function GameOverModal() {
     setScores, setOpponentScores, setVictoryCondition, setDualKingCapture, setIsMyTurn,
     setSetupFEN, setTheirStartFEN, setResignedByMe,
   } = useGameStore();
+  const { setInviteState, setPendingInvite, setSentInviteTo } = useLobbyStore();
 
   const result = opponentScores && victoryCondition
     ? showVictories(scores, opponentScores, victoryCondition)
@@ -49,6 +51,10 @@ export default function GameOverModal() {
     setIsMyTurn(false);
     setSetupFEN(null);
     setTheirStartFEN(null);
+    // L-05: reset invite state so the Invite button reappears when returning to lobby
+    setInviteState('none');
+    setPendingInvite(null);
+    setSentInviteTo(null);
     setPhase('lobby');
     navigate('/lobby');
   }
