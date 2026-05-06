@@ -161,7 +161,12 @@ io.on('connection', function (socket) {
         socket.broadcast.emit('leavelobby', socket.userId);
         socket.broadcast.emit('leavelobby', opponentId);
 
-        const [whiteId, blackId] = Math.random() < 0.5
+        // TEST_COLOR env var: 'inviter' forces inviter=white, 'invitee' forces invitee=white; else random
+        const colorSeed = process.env.TEST_COLOR;
+        const inviterIsWhite = colorSeed === 'inviter' ? true
+                             : colorSeed === 'invitee' ? false
+                             : Math.random() < 0.5;
+        const [whiteId, blackId] = inviterIsWhite
             ? [socket.userId, opponentId]
             : [opponentId, socket.userId];
         let game = {

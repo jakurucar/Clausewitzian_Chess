@@ -9,9 +9,13 @@ const chessPieces: Record<string, FrictionPieceValue> = {
 let currentFrictionPiece: FrictionPieceValue = 'Pawn';
 let nextFrictionPiece: FrictionPieceValue = 'Pawn';
 
+// _frictionRandom can be overridden in tests to produce deterministic friction pieces.
+// In production this is always Math.random.
+export let _frictionRandom: () => number = Math.random;
+
 export function getNextFP(): FrictionPieceValue {
   const fpArray = Object.keys(chessPieces);
-  const index = Math.floor(Math.random() * 6);
+  const index = Math.floor(_frictionRandom() * 6);
   return chessPieces[fpArray[index]];
 }
 

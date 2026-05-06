@@ -25,6 +25,11 @@ const FRICTION_PIECE_CHARS = {
   Pawn: '♟', Rook: '♜', Bishop: '♝', Knight: '♞', Queen: '♛', King: '♚',
 };
 const VCS = ['King Capture', 'Three Check', 'Most Material', 'Most Pieces'];
+// TEST_VC env var (Vite exposes as import.meta.env.VITE_TEST_VC): index 0-3 pins the VC for testing.
+const _testVC = typeof import.meta !== 'undefined' && import.meta.env?.VITE_TEST_VC;
+const _pickVC = () => _testVC !== undefined && _testVC !== ''
+  ? VCS[parseInt(_testVC, 10) % 4]
+  : VCS[Math.floor(Math.random() * 4)];
 
 function advanceFriction(store) {
   fpSetCurrent(fpGetNext());
@@ -69,7 +74,7 @@ export default function Play() {
     setNextFrictionPiece(fpGetNext());
 
     if (!vcInitialized.current) {
-      setVictoryCondition(VCS[Math.floor(Math.random() * 4)]);
+      setVictoryCondition(_pickVC());
       vcInitialized.current = true;
     }
     setIsMyTurn(rules.turn() === (playerColor === 'white' ? 'w' : 'b'));
