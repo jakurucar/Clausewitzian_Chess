@@ -8,7 +8,7 @@ export function useLobbyEvents() {
   const navigate = useNavigate();
   const { setOpponentName, setGameId, setPlayerColor, setPhase } = useConnectionStore();
   const {
-    addPlayer, removePlayer,
+    addPlayer, removePlayer, setPlayers,
     setInviteState, setPendingInvite, setSentInviteTo,
   } = useLobbyStore();
 
