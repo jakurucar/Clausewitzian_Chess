@@ -161,10 +161,13 @@ io.on('connection', function (socket) {
         socket.broadcast.emit('leavelobby', socket.userId);
         socket.broadcast.emit('leavelobby', opponentId);
 
+        const [whiteId, blackId] = Math.random() < 0.5
+            ? [socket.userId, opponentId]
+            : [opponentId, socket.userId];
         let game = {
             id: generateGameId(),
             board: null,
-            users: { white: socket.userId, black: opponentId }
+            users: { white: whiteId, black: blackId }
         };
 
         socket.gameId = game.id;

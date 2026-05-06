@@ -35,12 +35,10 @@ export default function Setup() {
 
   const colorPrefix = playerColor === 'white' ? 'w' : 'b';
 
-  // Pass position object directly so react-chessboard uses its native 'wK'/'bK' piece codes
-  // rather than going through FEN string parsing (avoids potential color inversion on flip).
-  // Empty board must be an explicit FEN — react-chessboard treats {} as default start position.
   const boardPosition = useMemo(() => {
-    return Object.keys(position).length === 0 ? EMPTY_BOARD_FEN : position;
-  }, [position]);
+    if (Object.keys(position).length === 0) return EMPTY_BOARD_FEN;
+    return positionToFEN(position, playerColor);
+  }, [position, playerColor]);
 
   const naturalOrientation = playerColor || 'white';
   const boardOrientation = flipped

@@ -243,7 +243,7 @@ The net effect: a piece moving through hidden opposition "bounces" to the square
 - Player clicks another user's name → `socket.emit('sendinvite', user)`
 - Inviting player sees "Awaiting invitation response" with a Rescind option
 - Invited player sees a Yes/No dialog
-- Accept: `socket.emit('inviteaccepted', fromUser)` → initiator emits `invite` → server creates game and emits `joingame` to both players
+- Accept: `socket.emit('inviteaccepted', fromUser)` → initiator emits `invite` → server creates game, **randomly assigns white/black** (50/50 coin flip, independent of who invited whom), and emits `joingame` to both players
 - Deny: `socket.emit('invitedenied', fromUser)` → initiator's dialog closes
 
 **3. Piece setup**
