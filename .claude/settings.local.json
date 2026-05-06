@@ -50,7 +50,10 @@
       "Bash(claude mcp:*)",
       "Bash(claude update:*)",
       "mcp__playwright__browser_console_messages",
-      "Bash(curl -s http://localhost:5174)"
+      "Bash(curl -s http://localhost:5174)",
+      "Bash(sed -i 's/| 2 | Seed non-determinism | pending |/| 2 | Seed non-determinism | done | TEST_COLOR, _frictionRandom, VITE_TEST_VC — 197 tests pass |/' ~/.claude/memory/orchy-warm-humming-cray-20260506-1015.md)",
+      "Bash(sed -i 's/Current step: 2/Current step: 3/' ~/.claude/memory/orchy-warm-humming-cray-20260506-1015.md)",
+      "mcp__playwright__browser_tabs"
     ]
   }
 }
