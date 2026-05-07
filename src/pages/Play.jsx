@@ -1,4 +1,4 @@
-import { useEffect, useRef, useCallback } from 'react';
+import { useEffect, useRef, useCallback, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Chessboard } from 'react-chessboard';
 import socket from '../socket';
@@ -19,13 +19,12 @@ import {
   isFrictionBlocked,
 } from '../game/friction';
 import GameOverModal from './GameOverModal';
-import styles from './Play.module.css';
+import VCDrawerModal from './VCDrawerModal';
 
 const FRICTION_PIECE_CHARS = {
   Pawn: '♟', Rook: '♜', Bishop: '♝', Knight: '♞', Queen: '♛', King: '♚',
 };
 const VCS = ['King Capture', 'Three Check', 'Most Material', 'Most Pieces'];
-// TEST_VC env var (Vite exposes as import.meta.env.VITE_TEST_VC): index 0-3 pins the VC for testing.
 const _testVC = typeof import.meta !== 'undefined' && import.meta.env?.VITE_TEST_VC;
 const _pickVC = () => _testVC !== undefined && _testVC !== ''
   ? VCS[parseInt(_testVC, 10) % 4]
@@ -38,14 +37,24 @@ function advanceFriction(store) {
   store.setNextFrictionPiece(fpGetNext());
 }
 
+function initials(name) {
+  return (name || '?').slice(0, 2).toUpperCase();
+}
+
+function toggleTheme() {
+  const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+  document.documentElement.dataset.theme = next === 'dark' ? '' : 'light';
+  localStorage.setItem('cw-theme', next);
+}
+
 export default function Play() {
   const navigate = useNavigate();
-  const { playerName, gameId, playerColor } = useConnectionStore();
+  const { playerName, gameId, playerColor, opponentName } = useConnectionStore();
   const store = useGameStore();
   const {
     actualFEN, visibleFEN, currentFrictionPiece, nextFrictionPiece,
     pieceCapabilities, scores, victoryCondition, gameOver, isMyTurn,
-    maxTurns, dualKingCapture,
+    maxTurns, dualKingCapture, moveNumber,
     setActualFEN, setVisibleFEN, setVictoryCondition,
     setCurrentFrictionPiece, setNextFrictionPiece,
     setScores, setGameOver, setGameEndReason, setSentScores, setIsMyTurn, setResignedByMe,
@@ -55,6 +64,8 @@ export default function Play() {
   const vcInitialized = useRef(false);
   const pendingMoveRef = useRef(null);
 
+  const [showVC, setShowVC] = useState(false);
+
   useGameEvents(rulesRef, pendingMoveRef);
 
   const caps = pieceCapabilities || pieceCapabilitiesDefault;
@@ -62,21 +73,13 @@ export default function Play() {
   // Mount: init game, fog, friction, VC
   useEffect(() => {
     if (!actualFEN) return;
-    // playerColor is set asynchronously from the server; guard here mirrors the
-    // S-01 guard in Setup.jsx — board init is deferred until color is known.
     if (!playerColor) return;
 
     const rules = new ClausewitzianRules(actualFEN);
     rules.set_max_move_number(maxTurns);
-    // Re-sync the Clausewitzian move counter from the store. chess.js's moveNumber()
-    // reads the FEN's full-move field, which diverges from our counter over time.
     rules.set_move_number(useGameStore.getState().moveNumber);
     rulesRef.current = rules;
 
-    // Drain any opponent move that arrived before rulesRef was ready (P-05).
-    // The move is applied immediately after the engine is initialized so the
-    // board stays in sync. pendingMoveRef is cleared before applying to
-    // prevent a re-render from triggering a second drain.
     let fenForFog = actualFEN;
     if (pendingMoveRef.current) {
       const pending = pendingMoveRef.current;
@@ -124,9 +127,6 @@ export default function Play() {
 
     const newScores = { ...useGameStore.getState().scores };
     const isDual = useGameStore.getState().dualKingCapture;
-    // checkScores runs only on the local player's moves. Opponent scores are computed
-    // on the opponent's client and arrive via sendscores/comparescores. This is
-    // intentional — each client is authoritative for its own score state.
     checkScores(move, newScores, rulesRef.current, currentCaps, isDual,
       () => rulesRef.current?.forceEnd());
     setScores(newScores);
@@ -143,7 +143,6 @@ export default function Play() {
       },
     });
 
-    // Emit kingcapture only when a king was actually captured this move
     const currentVC = useGameStore.getState().victoryCondition;
     if (currentVC === 'King Capture' && newScores.vcKing) {
       socket.emit('kingcapture', { userID: playerName, gameId, pColor: playerColor, condition: currentVC });
@@ -176,10 +175,8 @@ export default function Play() {
     const piece = rulesRef.current.get(from);
     if (!piece) return false;
 
-    // Friction-blocked: piece drags freely but snaps back on drop (intentional design)
     if (isFrictionBlocked(from, playerColor, caps, rulesRef.current)) return false;
 
-    // Only pass promotion for pawns reaching the back rank
     const isPromotion = piece.type === 'p' &&
       ((playerColor === 'white' && to[1] === '8') ||
        (playerColor === 'black' && to[1] === '1'));
@@ -191,10 +188,6 @@ export default function Play() {
       return true;
     }
 
-    // Rectification: legal on visible board but illegal on actual board.
-    // The piece "bounces" to the last reachable square before the hidden blocker.
-    // rectifyIllegalMoves returns false when executeMove was called (bounce succeeded),
-    // true when no shorter move was possible (snapback). Invert for onPieceDrop semantics.
     if (!visibleFEN) return false;
     try {
       const visRules = new ClausewitzianRules(visibleFEN);
@@ -256,8 +249,6 @@ export default function Play() {
 
   function handleResign() {
     socket.emit('resign', { userId: playerName, gameId });
-    // Emit comparescores so the opponent's onCompareScores fires and their modal
-    // can resolve. Without this, the opponent hangs on "Waiting for opponent scores…"
     const currentState = useGameStore.getState();
     socket.emit('comparescores', {
       userID: playerName,
@@ -277,92 +268,147 @@ export default function Play() {
     setGameOver(true);
   }
 
-  const turnLabel = isMyTurn ? 'Your turn' : "Opponent's turn";
   const fpChar = currentFrictionPiece ? FRICTION_PIECE_CHARS[currentFrictionPiece] ?? '?' : '?';
-  const nfpChar = nextFrictionPiece ? FRICTION_PIECE_CHARS[nextFrictionPiece] ?? '?' : '?';
+  const currentMoveNum = rulesRef.current?.get_move_number() ?? moveNumber ?? 1;
+  const glowClass = gameOver ? 'cw-glow--idle' : isMyTurn ? 'cw-glow--your' : 'cw-glow--their';
 
   return (
-    <div className={styles.page}>
-      <header className={styles.header}>
-        <span className={styles.headerTitle}>Clausewitzian Chess</span>
-        <span className={`${styles.turnBadge} ${isMyTurn ? styles.myTurn : ''}`}>{turnLabel}</span>
-        <span className={styles.headerSub}>Move {rulesRef.current?.get_move_number() ?? 1}</span>
+    <div className="gp-page">
+      <div className="cw-page__aurora" />
+      <div className={`cw-glow ${glowClass}`} />
+
+      {/* Top register: you ← turn count → opponent */}
+      <header className="gp-top">
+        <div className="gp-player">
+          <div className="cw-avatar cw-avatar--you">{initials(playerName)}</div>
+          <div>
+            <div className="gp-player__name">{playerName ?? 'You'}</div>
+            <div className="gp-player__meta">
+              {playerColor ?? '—'} · <span className="cw-mono">your side</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="gp-center">
+          <span className="cw-mark">
+            <span className="cw-mark__glyph">♞</span>
+            Clausewitzian
+          </span>
+          <div className="gp-center__turn">
+            Turn <span className="type-italic-display">{currentMoveNum}</span> of {maxTurns}
+          </div>
+          <div className="gp-center__progress">
+            {Array.from({ length: maxTurns }, (_, i) => (
+              <span key={i} className={i < currentMoveNum ? 'gp-pip gp-pip--done' : 'gp-pip'} />
+            ))}
+          </div>
+        </div>
+
+        <div className="gp-player gp-player--right">
+          <div>
+            <div className="gp-player__name">{opponentName ?? 'Opponent'}</div>
+            <div className="gp-player__meta">their side</div>
+          </div>
+          <div className="cw-avatar cw-avatar--opp">{initials(opponentName)}</div>
+        </div>
       </header>
 
-      <div className={styles.columns}>
-        <section className={styles.boardCol}>
-          <div className={styles.boardWrap}>
-            {visibleFEN && (
-              <Chessboard options={{
-                position: visibleFEN,
-                boardOrientation: playerColor || 'white',
-                onPieceDrop: handleDrop,
-                allowDragging: isMyTurn && !gameOver,
-              }} />
-            )}
-            {!visibleFEN && (
-              <div className={styles.boardLoading}>Setting up board…</div>
-            )}
-          </div>
-          <div className={styles.actions}>
-            <button
-              className={styles.passBtn}
-              onClick={handlePass}
-              disabled={!isMyTurn || gameOver}
-            >
-              Pass
-            </button>
-            <button
-              className={styles.resignBtn}
-              onClick={handleResign}
-              disabled={gameOver}
-            >
-              Resign
-            </button>
-          </div>
-        </section>
-
-        <aside className={styles.panel}>
-          <div className={styles.panelSection}>
-            <h3 className={styles.panelHeading}>Friction</h3>
-            <div className={styles.fpRow}>
-              <div className={styles.fpCard}>
-                <span className={styles.fpLabel}>Active</span>
-                <span className={styles.fpSym}>{fpChar}</span>
-                <span className={styles.fpName}>{currentFrictionPiece ?? '—'}</span>
-              </div>
-              <div className={styles.fpCard}>
-                <span className={styles.fpLabel}>Next</span>
-                <span className={styles.fpSym}>{nfpChar}</span>
-                <span className={styles.fpName}>{nextFrictionPiece ?? '—'}</span>
-              </div>
-            </div>
-          </div>
-
-          <div className={styles.panelSection}>
-            <h3 className={styles.panelHeading}>Scores</h3>
-            <p className={styles.vcTag}>{victoryCondition ?? '—'}</p>
-            <div className={styles.scoreGrid}>
-              <span className={styles.scoreLabel}>King Capture</span>
-              <span className={styles.scoreVal}>{scores.vcKing ? '✓' : '✗'}</span>
-              <span className={styles.scoreLabel}>Checks</span>
-              <span className={styles.scoreVal}>{scores.vcChecks}</span>
-              <span className={styles.scoreLabel}>Material</span>
-              <span className={styles.scoreVal}>{scores.vcMaterial}</span>
-              <span className={styles.scoreLabel}>Pieces</span>
-              <span className={styles.scoreVal}>{scores.vcPieces}</span>
-            </div>
-          </div>
-
-          <div className={styles.panelSection}>
-            <h3 className={styles.panelHeading}>Move Log</h3>
-            <p className={styles.muted}>
-              {rulesRef.current?.history().slice(-8).join(' · ') || '—'}
-            </p>
-          </div>
-        </aside>
+      {/* Settings buttons */}
+      <div className="gp-settings">
+        <button className="cw-btn cw-btn--ghost cw-btn--sm cw-btn--icon" title="Toggle theme" onClick={toggleTheme}>☾</button>
+        <button
+          className="cw-btn cw-btn--danger cw-btn--sm"
+          onClick={handleResign}
+          disabled={gameOver}
+        >
+          Resign
+        </button>
       </div>
 
+      {/* Turn pill + friction chip */}
+      <div className="gp-state">
+        <span className={`cw-turn cw-turn--${isMyTurn ? 'your' : 'their'}`}>
+          <span className="cw-turn__dot" />
+          {isMyTurn ? 'Your move' : `${opponentName ?? "Opponent"}'s move`}
+        </span>
+
+        {currentFrictionPiece && (
+          <span className="cw-friction">
+            <span className="cw-friction__label">Friction</span>
+            <span className="cw-friction__glyph">{fpChar}</span>
+            <span>
+              Your <strong>{currentFrictionPiece}s</strong> cannot move this turn
+            </span>
+          </span>
+        )}
+      </div>
+
+      {/* Board */}
+      <main className="gp-main">
+        {visibleFEN ? (
+          <Chessboard options={{
+            position: visibleFEN,
+            boardOrientation: playerColor || 'white',
+            onPieceDrop: handleDrop,
+            allowDragging: isMyTurn && !gameOver,
+          }} />
+        ) : (
+          <div style={{ color: 'var(--fg-3)', fontSize: 14 }}>Setting up board…</div>
+        )}
+      </main>
+
+      {/* Pass button */}
+      <div className="gp-pass">
+        <button
+          className="cw-btn cw-btn--ghost cw-btn--sm"
+          onClick={handlePass}
+          disabled={!isMyTurn || gameOver}
+        >
+          Pass turn
+        </button>
+      </div>
+
+      {/* Score summary strip */}
+      <div className="gp-captures">
+        <div className="gp-cap">
+          <div className="cw-label">Checks</div>
+          <div className="gp-cap__list" style={{ fontSize: 16, fontFamily: 'var(--font-mono)' }}>
+            {scores.vcChecks} / 3
+          </div>
+        </div>
+        <div className="gp-lastmove">
+          <span className="cw-mono cw-fg-3">vc:</span>
+          <span className="cw-mono">{victoryCondition ?? '—'}</span>
+        </div>
+        <div className="gp-cap" style={{ textAlign: 'right' }}>
+          <div className="cw-label">Material</div>
+          <div className="gp-cap__list" style={{ fontSize: 16, fontFamily: 'var(--font-mono)' }}>
+            {scores.vcMaterial}
+          </div>
+        </div>
+      </div>
+
+      {/* Bottom drawers */}
+      <div className="gp-bottom">
+        <button className="cw-drawer-btn" onClick={() => setShowVC(true)}>
+          <span className="cw-drawer-btn__icon">◆</span>
+          Your victory conditions
+          <span className="cw-drawer-btn__badge">4</span>
+        </button>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <span style={{ fontSize: 12, color: 'var(--fg-3)', fontFamily: 'var(--font-mono)', alignSelf: 'center' }}>
+            {rulesRef.current?.history().slice(-3).join(' · ') || '—'}
+          </span>
+        </div>
+      </div>
+
+      {showVC && (
+        <VCDrawerModal
+          victoryCondition={victoryCondition}
+          scores={scores}
+          onClose={() => setShowVC(false)}
+        />
+      )}
       {gameOver && <GameOverModal />}
     </div>
   );

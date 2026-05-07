@@ -1,80 +1,63 @@
 .overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.6);
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  position: fixed; inset: 0;
+  background: rgba(8,4,16,0.7);
+  backdrop-filter: blur(8px);
+  display: flex; align-items: center; justify-content: center;
   z-index: 100;
 }
 
 .modal {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 2rem;
-  width: 320px;
+  background: var(--panel-solid);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-xl);
+  padding: 32px;
+  width: 340px;
+  box-shadow: var(--shadow-3);
+  display: flex; flex-direction: column; gap: 20px;
 }
 
 .title {
-  margin: 0 0 1.5rem;
-  font-size: 1rem;
-  color: var(--purple);
+  margin: 0;
+  font-size: var(--t-eyebrow);
+  color: var(--violet);
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.16em;
+  font-weight: 700;
 }
 
-.form {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-}
+.form { display: flex; flex-direction: column; gap: 16px; }
 
 .label {
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
-  font-size: 0.85rem;
-  color: var(--muted);
+  display: flex; flex-direction: column; gap: 6px;
+  font-size: 12px; color: var(--fg-2);
 }
 
 .input {
-  padding: 0.5rem 0.6rem;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  color: var(--text);
-  font-size: 0.95rem;
+  padding: 10px 12px;
+  background: rgba(8,4,16,0.4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  color: var(--fg); font-size: 14px; outline: none;
+  transition: border-color var(--t-fast);
 }
+.input:focus { border-color: var(--violet); }
 
-.actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 0.75rem;
-  margin-top: 0.5rem;
-}
+.actions { display: flex; justify-content: flex-end; gap: 10px; }
 
 .cancel {
-  padding: 0.5rem 1rem;
+  padding: 8px 16px;
   background: transparent;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  color: var(--muted);
-  font-size: 0.875rem;
-  cursor: pointer;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  color: var(--fg-2); font-size: 13px; cursor: pointer;
+  transition: all var(--t-fast);
 }
-
-.cancel:hover { color: var(--text); border-color: var(--text); }
+.cancel:hover { color: var(--fg); border-color: var(--line-2); background: var(--violet-soft); }
 
 .submit {
-  padding: 0.5rem 1rem;
-  background: var(--purple);
-  border: none;
-  border-radius: 4px;
-  color: var(--text);
-  font-size: 0.875rem;
-  font-weight: 600;
-  cursor: pointer;
+  padding: 8px 16px;
+  background: linear-gradient(180deg, var(--violet) 0%, var(--violet-deep) 100%);
+  border: none; border-radius: var(--r-md);
+  color: #fff; font-size: 13px; font-weight: 600; cursor: pointer;
 }
-
-.submit:hover { opacity: 0.88; }
+.submit:hover { opacity: 0.9; }

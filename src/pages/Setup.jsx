@@ -8,7 +8,6 @@ import { useSetupEvents } from '../hooks/useSetupEvents';
 import { PIECE_VALUES, positionToFEN, mergeFENs } from '../utils/fenUtils';
 import AdminConfigModal from './AdminConfigModal';
 import PieceConfigModal from './PieceConfigModal';
-import styles from './Setup.module.css';
 
 const PIECE_SYMBOLS = {
   wK: '♔', wQ: '♕', wR: '♖', wB: '♗', wN: '♘', wP: '♙',
@@ -17,6 +16,12 @@ const PIECE_SYMBOLS = {
 const PIECE_NAMES = { K: 'King', Q: 'Queen', R: 'Rook', B: 'Bishop', N: 'Knight', P: 'Pawn' };
 const PIECE_ORDER = ['K', 'Q', 'R', 'B', 'N', 'P'];
 const EMPTY_BOARD_FEN = '8/8/8/8/8/8/8/8 w - - 0 1';
+
+function toggleTheme() {
+  const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+  document.documentElement.dataset.theme = next === 'dark' ? '' : 'light';
+  localStorage.setItem('cw-theme', next);
+}
 
 export default function Setup() {
   const navigate = useNavigate();
@@ -32,7 +37,7 @@ export default function Setup() {
 
   useSetupEvents();
 
-  // S-05/S-15: helper reads pieceCapabilities from store at call time — not a hook
+  // S-05/S-15: reads pieceCapabilities from store at call time — not a hook
   function getPieceValueLive(pieceCode) {
     const caps = useGameStore.getState().pieceCapabilities;
     const typeKey = pieceCode[1].toUpperCase();
@@ -43,7 +48,6 @@ export default function Setup() {
     return PIECE_VALUES[typeKey] ?? 0;
   }
 
-  // All hooks must be called before any conditional return (Rules of Hooks)
   const boardPosition = useMemo(() => {
     if (!playerColor || Object.keys(position).length === 0) return EMPTY_BOARD_FEN;
     return positionToFEN(position, playerColor);
@@ -58,7 +62,6 @@ export default function Setup() {
       c += 1;
     }
     return { budget: b, pieceCount: c };
-  // pieceCapabilities not in deps — store is read at call time; position drives recalc
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [position]);
 
@@ -74,7 +77,7 @@ export default function Setup() {
       const isOpponentZone = playerColor === 'white' ? rank >= 7 : rank <= 2;
       if (isOpponentZone) {
         'abcdefgh'.split('').forEach((f) => {
-          sqStyles[`${f}${rank}`] = { backgroundColor: 'rgba(124, 92, 191, 0.12)' };
+          sqStyles[`${f}${rank}`] = { backgroundColor: 'rgba(124,58,237,0.12)' };
         });
       }
       const mine = playerColor === 'white' ? rank <= 2 : rank >= 7;
@@ -82,10 +85,9 @@ export default function Setup() {
         'abcdefgh'.split('').forEach((f) => {
           const sq = `${f}${rank}`;
           if (position[sq]) {
-            // S-16: pointer cursor on occupied squares to signal they're removable
             sqStyles[sq] = { ...(sqStyles[sq] ?? {}), cursor: 'pointer' };
           } else if (selectedPiece) {
-            sqStyles[sq] = { backgroundColor: 'rgba(201, 162, 39, 0.18)', cursor: 'pointer' };
+            sqStyles[sq] = { backgroundColor: 'rgba(167,139,250,0.18)', cursor: 'pointer' };
           }
         });
       }
@@ -93,8 +95,16 @@ export default function Setup() {
     return sqStyles;
   }, [selectedPiece, position, playerColor]);
 
-  // S-01: early return after all hooks — component still mounts, just shows loading state
-  if (!playerColor) return <div className={styles.loading}>Waiting for color assignment…</div>;
+  // S-01: early return after all hooks
+  if (!playerColor) {
+    return (
+      <div className="cw-page su-page">
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flex: 1, color: 'var(--fg-3)' }}>
+          Waiting for color assignment…
+        </div>
+      </div>
+    );
+  }
 
   const colorPrefix = playerColor === 'white' ? 'w' : 'b';
 
@@ -108,7 +118,6 @@ export default function Setup() {
 
     const occupant = position[square];
     if (occupant) {
-      // S-14: zone check on removal — belt-and-suspenders guard
       if (!isMyZone(square)) return;
       const newPos = { ...position };
       delete newPos[square];
@@ -119,7 +128,7 @@ export default function Setup() {
 
     if (!selectedPiece) return;
 
-    // S-04: cap kings at 1 — show visible feedback on second placement attempt
+    // S-04: cap kings at 1
     const typeChar = selectedPiece[1];
     if (typeChar === 'K') {
       const kingCode = `${colorPrefix}K`;
@@ -147,13 +156,11 @@ export default function Setup() {
 
   function handleStart() {
     if (!canStart) return;
-    // S-09: guard against silent drop when socket is disconnected
     if (!socket.connected) {
       // eslint-disable-next-line no-console
       console.warn('Setup: socket disconnected — readyup not sent');
       return;
     }
-    // S-10: use memoized boardPosition instead of calling positionToFEN again
     const fen = boardPosition;
     setSetupFEN(fen);
     setMeReady(true);
@@ -172,101 +179,148 @@ export default function Setup() {
   const budgetOver = budget > maxBudget;
 
   return (
-    <div className={styles.page}>
-      <header className={styles.header}>
-        <span className={styles.headerTitle}>Clausewitzian Chess</span>
-        <span className={styles.headerSub}>
-          {meReady ? 'Waiting for opponent…' : 'Game Setup'}
+    <div className="cw-page su-page">
+      <div className="cw-page__aurora" />
+
+      <header className="su-header">
+        <span className="cw-mark">
+          <span className="cw-mark__glyph">♞</span>
+          Clausewitzian
         </span>
-        <div className={styles.headerActions}>
-          <button className={styles.cfgBtn} onClick={() => setFlipped((f) => !f)}>⟲ Flip</button>
-          <button className={styles.cfgBtn} onClick={() => setShowAdmin(true)}>Admin Config</button>
-          <button className={styles.cfgBtn} onClick={() => setShowPieceCfg(true)}>Piece Config</button>
+
+        <div className="su-steps">
+          <span className="su-step">
+            <span className="su-step__num">✓</span>Match
+          </span>
+          <span style={{ color: 'var(--fg-3)' }}>·</span>
+          <span className="su-step su-step--active">
+            <span className="su-step__num">2</span>Place your pieces
+          </span>
+          <span style={{ color: 'var(--fg-3)' }}>·</span>
+          <span className="su-step">
+            <span className="su-step__num">3</span>Play
+          </span>
+        </div>
+
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <button className="cw-btn cw-btn--ghost cw-btn--sm cw-btn--icon" title="Toggle theme" onClick={toggleTheme}>☾</button>
+          <button className="cw-btn cw-btn--ghost cw-btn--sm" onClick={() => setFlipped((f) => !f)}>⟲ Flip</button>
+          <button className="cw-btn cw-btn--ghost cw-btn--sm" onClick={() => setShowAdmin(true)}>Admin</button>
+          <button className="cw-btn cw-btn--ghost cw-btn--sm" onClick={() => setShowPieceCfg(true)}>Pieces</button>
+          <button
+            className="cw-btn cw-btn--primary"
+            onClick={handleStart}
+            disabled={!canStart}
+          >
+            {meReady ? 'Waiting for opponent…' : 'Start game →'}
+          </button>
         </div>
       </header>
 
-      <div className={styles.columns}>
-        <section className={styles.boardCol}>
-          <div className={styles.boardWrap}>
-            <Chessboard options={{
-              position: boardPosition,
-              onSquareClick: ({ square }) => handleSquareClick(square),
-              onPieceClick: handlePieceClick,
-              boardOrientation,
-              allowDragging: false,
-              squareStyles: customSquareStylesAll,
-            }} />
-          </div>
-
-          <div className={styles.sparePanel} data-testid="spare-panel">
-            {PIECE_ORDER.map((type) => {
-              const code = `${colorPrefix}${type}`;
-              const cost = getPieceValueLive(code);
-              const isSelected = selectedPiece === code;
-              return (
-                <button
-                  key={code}
-                  className={`${styles.spareBtn} ${isSelected ? styles.spareBtnActive : ''}`}
-                  onClick={() => setSelectedPiece(isSelected ? null : code)}
-                  title={`${PIECE_NAMES[type]} (${cost} pts)`}
-                >
-                  <span className={styles.spareSym}>{PIECE_SYMBOLS[code]}</span>
-                  <span className={styles.spareInfo}>{cost}pt</span>
-                </button>
-              );
-            })}
-          </div>
-
-          <div className={styles.budgetRow}>
-            <div className={styles.budgetBar}>
-              <div
-                className={`${styles.budgetFill} ${budgetOver ? styles.budgetOver : ''}`}
-                style={{ width: `${budgetPct}%` }}
-              />
-            </div>
-            <span className={`${styles.budgetLabel} ${budgetOver ? styles.budgetLabelOver : ''}`}>
-              {budget} / {maxBudget} pts
+      <div className="su-body">
+        <div className="su-left">
+          <div className="su-instr">
+            <span className="cw-pill cw-pill--cream" style={{ fontSize: 11 }}>
+              You · {playerColor === 'white' ? 'White' : 'Black'}
             </span>
+            <span>Place pieces in your back two ranks. Click a piece below, then click a square.</span>
           </div>
 
-          <button className={styles.startBtn} onClick={handleStart} disabled={!canStart}>
-            {meReady ? 'Waiting…' : 'Start Game'}
-          </button>
+          <Chessboard options={{
+            position: boardPosition,
+            onSquareClick: ({ square }) => handleSquareClick(square),
+            onPieceClick: handlePieceClick,
+            boardOrientation,
+            allowDragging: false,
+            squareStyles: customSquareStylesAll,
+          }} />
 
-          {!hasKing && pieceCount > 0 && (
-            <p className={styles.hint}>Place a King to enable Start.</p>
-          )}
-          {/* S-04: visible feedback when a second king placement is attempted */}
-          {kingCapMessage && (
-            <p className={styles.hintWarning}>{kingCapMessage}</p>
-          )}
-          {/* S-07: explain disabled Start when opponent lowered maxBudget */}
-          {budget > maxBudget && (
-            <p className={styles.hintWarning}>
-              Opponent changed max budget. Please remove pieces to meet the new limit.
+          {/* Spare panel — data-testid preserved for E2E tests */}
+          <div className="su-tray" data-testid="spare-panel">
+            <div className="su-tray__h">
+              <span className="cw-eyebrow" style={{ color: 'var(--fg-3)' }}>Spare pieces · click to select</span>
+              <span style={{ fontSize: 11, color: 'var(--fg-3)', fontFamily: 'var(--font-mono)' }}>
+                {pieceCount} placed
+              </span>
+            </div>
+            <div className="su-tray__pieces">
+              {PIECE_ORDER.map((type) => {
+                const code = `${colorPrefix}${type}`;
+                const cost = getPieceValueLive(code);
+                const isSelected = selectedPiece === code;
+                return (
+                  <button
+                    key={code}
+                    className={`su-piece-slot${isSelected ? ' su-piece-slot--active' : ''}`}
+                    onClick={() => setSelectedPiece(isSelected ? null : code)}
+                    title={`${PIECE_NAMES[type]} (${cost} pts)`}
+                  >
+                    {PIECE_SYMBOLS[code]}
+                    <span className="su-piece-slot__count">{cost}pt</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="su-budget">
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
+                <span style={{ color: 'var(--fg-2)' }}>Budget used</span>
+                <span style={{ fontFamily: 'var(--font-mono)', color: budgetOver ? 'var(--claret)' : 'var(--cream)' }}>
+                  {budget} / {maxBudget} pts
+                </span>
+              </div>
+              <div className="su-budget__bar">
+                <div
+                  className={`su-budget__fill${budgetOver ? ' su-budget__fill--over' : ''}`}
+                  style={{ width: `${budgetPct}%` }}
+                />
+              </div>
+            </div>
+
+            {!hasKing && pieceCount > 0 && (
+              <p style={{ fontSize: 12, color: 'var(--brass)', margin: 0 }}>Place a King to enable Start.</p>
+            )}
+            {kingCapMessage && (
+              <p style={{ fontSize: 12, color: 'var(--claret)', margin: 0 }}>{kingCapMessage}</p>
+            )}
+            {budgetOver && (
+              <p style={{ fontSize: 12, color: 'var(--claret)', margin: 0 }}>
+                Over budget — remove pieces to continue.
+              </p>
+            )}
+          </div>
+        </div>
+
+        {/* VC sidebar — DEFERRED: VCs not assigned at setup time in current data model.
+            Post-MVP: gameStore needs a setupVictoryConditions field populated by the server
+            before setup begins so players can see their VCs during placement. */}
+        <aside className="su-side">
+          <div>
+            <h3 className="su-side__h">Your victory conditions</h3>
+            <p style={{ margin: 0, fontSize: 12, color: 'var(--fg-2)', lineHeight: 1.5 }}>
+              You drew four. Hidden from your opponent. Plan your placement around them.
             </p>
-          )}
-        </section>
-
-        <section className={styles.configCol}>
-          <h2 className={styles.colHeading}>Placed Pieces</h2>
-          <div className={styles.pieceCountList}>
-            {PIECE_ORDER.map((type) => {
-              const code = `${colorPrefix}${type}`;
-              const count = Object.values(position).filter((p) => p === code).length;
-              return (
-                <div key={type} className={styles.pieceCountRow}>
-                  <span className={styles.pcSym}>{PIECE_SYMBOLS[code]}</span>
-                  <span className={styles.pcName}>{PIECE_NAMES[type]}</span>
-                  <span className={styles.pcCount}>{count}</span>
-                </div>
-              );
-            })}
           </div>
-          <p className={styles.pieceTotals}>
-            {pieceCount} pieces · {budget}/{maxBudget} pts · max {maxTurns} turns
+          <div className="su-vc">
+            <div className="su-vc__title">VC1 · King Capture</div>
+            <div className="su-vc__desc">Capture your opponent's king.</div>
+          </div>
+          <div className="su-vc">
+            <div className="su-vc__title">VC2 · Three Checks</div>
+            <div className="su-vc__desc">Put your opponent in check three times.</div>
+          </div>
+          <div className="su-vc">
+            <div className="su-vc__title">VC3 · Material</div>
+            <div className="su-vc__desc">End with more total piece value than your opponent.</div>
+          </div>
+          <div className="su-vc">
+            <div className="su-vc__title">VC4 · Pieces</div>
+            <div className="su-vc__desc">End with more pieces on the board than your opponent.</div>
+          </div>
+          <p style={{ fontSize: 11, color: 'var(--fg-3)', marginTop: 8 }}>
+            Max {maxTurns} turns · {maxBudget}pt budget
           </p>
-        </section>
+        </aside>
       </div>
 
       {showAdmin && <AdminConfigModal onClose={() => setShowAdmin(false)} />}

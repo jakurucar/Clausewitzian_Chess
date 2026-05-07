@@ -5,10 +5,8 @@ import { useGameStore } from '../store/gameStore';
 import { useLobbyStore } from '../store/lobbyStore';
 import { showVictories } from '../game/victory';
 import { resetFriction } from '../game/friction';
-import styles from './GameOverModal.module.css';
 
 const REASON_LABELS = {
-  // resign label is dynamic — see resignLabel below (P-13)
   opponent_dropped: 'Opponent disconnected.',
   max_turns: 'Maximum turns reached.',
   king_capture: 'King captured.',
@@ -30,8 +28,8 @@ export default function GameOverModal() {
     ? showVictories(scores, opponentScores, victoryCondition)
     : null;
 
-  // P-13: show the correct resign label depending on who resigned.
   const resignLabel = resignedByMe ? 'You resigned.' : 'Opponent resigned.';
+  const won = result && result.myOutcome !== 'NO Victory!';
 
   function handleBackToLobby() {
     socket.emit('tolobby', { userId: playerName, gameId });
@@ -60,55 +58,80 @@ export default function GameOverModal() {
   }
 
   return (
-    <div className={styles.overlay}>
-      <div className={styles.modal}>
-        <h2 className={styles.title}>Game Over</h2>
+    <div className="mo-backdrop">
+      <div className="mo-card" style={{ maxWidth: 480 }}>
+        <div
+          className="mo-card__icon"
+          style={{
+            background: won ? 'rgba(127,208,149,0.18)' : 'rgba(220,38,38,0.18)',
+            color: won ? 'var(--sage)' : 'var(--claret)',
+          }}
+        >
+          {won ? '♛' : '✕'}
+        </div>
 
-        {gameEndReason && gameEndReason !== 'max_turns' && (
-          <p className={styles.reason}>
-            {gameEndReason === 'resign' ? resignLabel : (REASON_LABELS[gameEndReason] ?? '')}
-          </p>
-        )}
+        <div>
+          <span className="cw-eyebrow" style={{ color: won ? 'var(--sage)' : 'var(--claret)' }}>
+            {result ? (won ? 'Victory' : 'Defeat') : 'Game Over'}
+          </span>
+          <h2 className="mo-card__title" style={{ marginTop: 4 }}>
+            {gameEndReason === 'resign'
+              ? resignLabel
+              : result
+                ? (won
+                  ? <><em>{result.myOutcome}</em></>
+                  : <>Opponent claimed victory.</>)
+                : 'Waiting for opponent scores…'}
+          </h2>
+          {gameEndReason && gameEndReason !== 'resign' && (
+            <p style={{ fontSize: 13, color: 'var(--fg-3)', marginTop: 4 }}>
+              {REASON_LABELS[gameEndReason] ?? ''}
+            </p>
+          )}
+        </div>
 
-        {result ? (
-          <div className={styles.outcomes}>
-            <div className={`${styles.outcome} ${result.myOutcome === 'NO Victory!' ? styles.loss : styles.win}`}>
-              <span className={styles.outcomeLabel}>You</span>
-              <span className={styles.outcomeResult}>{result.myOutcome}</span>
+        {/* VC summary grid */}
+        <div style={{
+          display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 10,
+          padding: 16, background: 'rgba(255,255,255,0.03)', borderRadius: 'var(--r-md)',
+        }}>
+          <div>
+            <div className="cw-label">Your scores</div>
+            <div style={{ fontFamily: 'var(--font-mono)', fontSize: 13, color: 'var(--cream)', marginTop: 4, lineHeight: 1.7 }}>
+              {scores.vcKing ? '✓' : '—'} King Capture<br />
+              {scores.vcChecks} / 3 Checks<br />
+              {scores.vcMaterial} Material<br />
+              {scores.vcPieces} Pieces
             </div>
-            <div className={`${styles.outcome} ${result.theirOutcome === 'NO Victory!' ? styles.loss : styles.win}`}>
-              <span className={styles.outcomeLabel}>Opponent</span>
-              <span className={styles.outcomeResult}>{result.theirOutcome}</span>
-            </div>
-          </div>
-        ) : (
-          <p className={styles.reason}>Waiting for opponent scores…</p>
-        )}
-
-        <div className={styles.scores}>
-          <div className={styles.scoreCol}>
-            <p className={styles.scoreHeading}>Your Scores</p>
-            <p>King Capture: {scores.vcKing ? '✓' : '✗'}</p>
-            <p>Checks: {scores.vcChecks}</p>
-            <p>Material: {scores.vcMaterial}</p>
-            <p>Pieces: {scores.vcPieces}</p>
-            <p className={styles.vcLabel}>VC: {victoryCondition}</p>
+            {victoryCondition && (
+              <div style={{ fontSize: 11, color: 'var(--violet)', marginTop: 6, fontStyle: 'italic' }}>
+                VC: {victoryCondition}
+              </div>
+            )}
           </div>
           {opponentScores && (
-            <div className={styles.scoreCol}>
-              <p className={styles.scoreHeading}>Opponent Scores</p>
-              <p>King Capture: {opponentScores.KINGCAPTURE ? '✓' : '✗'}</p>
-              <p>Checks: {opponentScores.THREECHECK}</p>
-              <p>Material: {opponentScores.MATERIAL}</p>
-              <p>Pieces: {opponentScores.PIECES}</p>
-              <p className={styles.vcLabel}>VC: {opponentScores.Condition}</p>
+            <div>
+              <div className="cw-label">Opponent scores</div>
+              <div style={{ fontFamily: 'var(--font-mono)', fontSize: 13, color: 'var(--fg-2)', marginTop: 4, lineHeight: 1.7 }}>
+                {opponentScores.KINGCAPTURE ? '✓' : '—'} King Capture<br />
+                {opponentScores.THREECHECK} / 3 Checks<br />
+                {opponentScores.MATERIAL} Material<br />
+                {opponentScores.PIECES} Pieces
+              </div>
+              {opponentScores.Condition && (
+                <div style={{ fontSize: 11, color: 'var(--fg-3)', marginTop: 6, fontStyle: 'italic' }}>
+                  VC: {opponentScores.Condition}
+                </div>
+              )}
             </div>
           )}
         </div>
 
-        <button className={styles.lobbyBtn} onClick={handleBackToLobby}>
-          Back to Lobby
-        </button>
+        <div className="mo-card__actions">
+          <button className="cw-btn cw-btn--primary" onClick={handleBackToLobby}>
+            Back to lobby
+          </button>
+        </div>
       </div>
     </div>
   );

@@ -1,6 +1,5 @@
 import socket from '../socket';
 import { useLobbyStore } from '../store/lobbyStore';
-import styles from './InviteModal.module.css';
 
 export default function InviteModal() {
   const { pendingInvite, setInviteState, setPendingInvite } = useLobbyStore();
@@ -21,15 +20,24 @@ export default function InviteModal() {
   }
 
   return (
-    <div className={styles.overlay}>
-      <div className={styles.modal}>
-        <p className={styles.title}>
-          <strong>{pendingInvite.from}</strong> challenged you
+    <div className="mo-backdrop">
+      <div className="mo-card">
+        <div className="cw-row" style={{ gap: 14, alignItems: 'flex-start' }}>
+          <div className="mo-card__icon">✦</div>
+          <div style={{ flex: 1 }}>
+            <span className="cw-eyebrow" style={{ color: 'var(--brass)' }}>Invitation</span>
+            <h2 className="mo-card__title">
+              <em>{pendingInvite.from}</em><br />has invited you to play
+            </h2>
+          </div>
+        </div>
+        <p className="mo-card__body">
+          Standard rules. Twenty turns, random victory conditions, full fog of war.
+          The match begins as soon as you both confirm.
         </p>
-        <p className={styles.sub}>Do you accept?</p>
-        <div className={styles.actions}>
-          <button className={styles.decline} onClick={decline}>Decline</button>
-          <button className={styles.accept} onClick={accept}>Accept</button>
+        <div className="mo-card__actions">
+          <button className="cw-btn cw-btn--ghost" onClick={decline}>Decline</button>
+          <button className="cw-btn cw-btn--primary" onClick={accept}>Accept the challenge</button>
         </div>
       </div>
     </div>
