@@ -233,6 +233,7 @@ export default function Setup() {
             boardOrientation,
             allowDragging: false,
             squareStyles: customSquareStylesAll,
+            boardStyle: { width: 'min(480px, calc(100vh - 220px))', height: 'auto' },
           }} />
 
           {/* Spare panel — data-testid preserved for E2E tests */}

@@ -65,6 +65,7 @@ export default function Play() {
   const pendingMoveRef = useRef(null);
 
   const [showVC, setShowVC] = useState(false);
+  const [boardFlipped, setBoardFlipped] = useState(false);
 
   useGameEvents(rulesRef, pendingMoveRef);
 
@@ -188,17 +189,12 @@ export default function Play() {
       return true;
     }
 
-    if (!visibleFEN) return false;
-    try {
-      const visRules = new ClausewitzianRules(visibleFEN);
-      const visResult = visRules.move(isPromotion ? { from, to, promotion: 'q' } : { from, to });
-      if (visResult) {
-        return !rectifyIllegalMoves(from, to, visResult.piece, rulesRef.current, executeMove);
-      }
-    } catch {
-      // visibleFEN missing kings — rectification path not applicable
+    // Fog bump: visibleFEN may lack the opponent's king (chess.js 1.x throws on missing kings),
+    // so bypass it and rectify directly using the already-fetched piece type.
+    const pt = piece.type.toLowerCase();
+    if (pt !== 'k' && pt !== 'n') {
+      return !rectifyIllegalMoves(from, to, piece.type, rulesRef.current, executeMove);
     }
-
     return false;
   }
 
@@ -295,11 +291,11 @@ export default function Play() {
             Clausewitzian
           </span>
           <div className="gp-center__turn">
-            Turn <span className="type-italic-display">{currentMoveNum}</span> of {maxTurns}
+            Turn <span className="type-italic-display">{Math.min(currentMoveNum, maxTurns)}</span> of {maxTurns}
           </div>
           <div className="gp-center__progress">
             {Array.from({ length: maxTurns }, (_, i) => (
-              <span key={i} className={i < currentMoveNum ? 'gp-pip gp-pip--done' : 'gp-pip'} />
+              <span key={i} className={i < Math.min(currentMoveNum, maxTurns) ? 'gp-pip gp-pip--done' : 'gp-pip'} />
             ))}
           </div>
         </div>
@@ -311,19 +307,20 @@ export default function Play() {
           </div>
           <div className="cw-avatar cw-avatar--opp">{initials(opponentName)}</div>
         </div>
-      </header>
 
-      {/* Settings buttons */}
-      <div className="gp-settings">
-        <button className="cw-btn cw-btn--ghost cw-btn--sm cw-btn--icon" title="Toggle theme" onClick={toggleTheme}>☾</button>
-        <button
-          className="cw-btn cw-btn--danger cw-btn--sm"
-          onClick={handleResign}
-          disabled={gameOver}
-        >
-          Resign
-        </button>
-      </div>
+        {/* Settings buttons — inside header grid to avoid absolute overlap */}
+        <div className="gp-settings">
+          <button className="cw-btn cw-btn--ghost cw-btn--sm cw-btn--icon" title="Toggle theme" onClick={toggleTheme}>☾</button>
+          <button className="cw-btn cw-btn--ghost cw-btn--sm cw-btn--icon" title="Flip board" onClick={() => setBoardFlipped(f => !f)}>⟲</button>
+          <button
+            className="cw-btn cw-btn--danger cw-btn--sm"
+            onClick={handleResign}
+            disabled={gameOver}
+          >
+            Resign
+          </button>
+        </div>
+      </header>
 
       {/* Turn pill + friction chip */}
       <div className="gp-state">
@@ -348,9 +345,12 @@ export default function Play() {
         {visibleFEN ? (
           <Chessboard options={{
             position: visibleFEN,
-            boardOrientation: playerColor || 'white',
+            boardOrientation: boardFlipped
+              ? (playerColor === 'white' ? 'black' : 'white')
+              : (playerColor || 'white'),
             onPieceDrop: handleDrop,
             allowDragging: isMyTurn && !gameOver,
+            boardStyle: { width: 'min(520px, calc(100vh - 300px))', height: 'auto' },
           }} />
         ) : (
           <div style={{ color: 'var(--fg-3)', fontSize: 14 }}>Setting up board…</div>
