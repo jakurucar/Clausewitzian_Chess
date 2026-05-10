@@ -76,3 +76,8 @@ mockup-*.png
 # Vite build output (added for frontend rewrite)
 dist/
 *.stackdump
+
+# Design handoff working files — commit when project is done
+docs/design_handoff/
+docs/design_handoff_new/
+docs/*.zip

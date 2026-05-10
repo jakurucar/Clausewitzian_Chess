@@ -78,6 +78,8 @@
 **What to test:** Player can drag a piece from its square and drop it on a valid target. Piece moves. Dragging an invalid move snaps back.  
 **E2E approach:** Playwright `dragAndDrop` or `drag` + `drop` on the board squares. Note: react-chessboard v5 renders `data-square` on the square div and `data-piece` on the piece div as separate elements (memory note from Session 11: use `[data-square="e2"] [data-piece]` not `[data-square="e2"][data-piece]`).
 
+**Also unblocks king-capture test (Session 4 partial):** `tests/e2e/king-capture.spec.ts` was written in Session 4 — the skeleton, game-over assertions, and a smoke test are all complete, but the main king-capture test is `test.skip` because no drag infrastructure existed at the time. Once T-08 establishes the drag helper (`dragPiece(page, from, to)`), complete the skipped test by adding a 14-move interleaved sequence (7 white + 7 black) that walks the white king to e8 for capture. The `dragPiece` helper stub already exists in `king-capture.spec.ts`.
+
 ### T-09 — Gap Audit
 **Purpose:** Step 1 of this session — audit ALL existing tests to find gaps before writing new ones. The list above (T-01–T-08) was derived from the manual review, but the audit may surface additional gaps.  
 **How:** Three agents independently read all test files and the review findings; compare what's tested vs what the game actually does; produce a merged, prioritized gap list.  
@@ -91,6 +93,7 @@
 - `tests/e2e/login-lobby.spec.ts` (7 tests)
 - `tests/e2e/setup.spec.ts` (5 tests)
 - `tests/e2e/game-play.spec.ts` (7 tests)
+- `tests/e2e/king-capture.spec.ts` (1 passing smoke test, 1 skipped — see T-08 note above)
 
 ---
 
@@ -101,3 +104,4 @@
 - T-02 "both win" edge case: re-read `docs/game-design.md` to confirm if this is a valid game state or if VCs are always different between players.
 - Steps 3–5 (full game flows) use `/hierarchy` — worth spawning sub-subagents for game scripting vs assertion logic, as they're distinct concerns.
 - The session is large (11 steps). The gap audit (step 1) may reveal that some planned tests are lower priority — if session runs long, deprioritize T-07 (individual piece logic) before deprioritizing T-02–T-04.
+- `tests/e2e/king-capture.spec.ts` already exists from Session 4 — don't re-write it. Just complete the `test.skip` once drag infra (T-08) is in place.
