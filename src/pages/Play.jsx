@@ -66,6 +66,15 @@ export default function Play() {
 
   const [showVC, setShowVC] = useState(false);
   const [boardFlipped, setBoardFlipped] = useState(false);
+  const [turnKey, setTurnKey] = useState(0);
+  const prevIsMyTurnRef = useRef(false);
+
+  useEffect(() => {
+    if (isMyTurn && !prevIsMyTurnRef.current) {
+      setTurnKey(k => k + 1);
+    }
+    prevIsMyTurnRef.current = isMyTurn;
+  }, [isMyTurn]);
 
   useGameEvents(rulesRef, pendingMoveRef);
 
@@ -142,6 +151,8 @@ export default function Play() {
         MATERIAL: newScores.vcMaterial,
         PIECES: newScores.vcPieces,
       },
+      actualFEN: fen,
+      myVisibleFEN: getVisibleFEN(fen, playerColor, currentCaps),
     });
 
     const currentVC = useGameStore.getState().victoryCondition;
@@ -222,6 +233,8 @@ export default function Play() {
         KINGCAPTURE: newScores.vcKing, THREECHECK: newScores.vcChecks,
         MATERIAL: newScores.vcMaterial, PIECES: newScores.vcPieces,
       },
+      actualFEN: fen,
+      myVisibleFEN: getVisibleFEN(fen, playerColor, currentCaps),
     });
 
     setIsMyTurn(false);
@@ -324,7 +337,10 @@ export default function Play() {
 
       {/* Turn pill + friction chip */}
       <div className="gp-state">
-        <span className={`cw-turn cw-turn--${isMyTurn ? 'your' : 'their'}`}>
+        <span
+          key={isMyTurn ? turnKey : 0}
+          className={`cw-turn cw-turn--${isMyTurn ? 'your' : 'their'}${isMyTurn ? ' cw-turn--flash' : ''}`}
+        >
           <span className="cw-turn__dot" />
           {isMyTurn ? 'Your move' : `${opponentName ?? "Opponent"}'s move`}
         </span>

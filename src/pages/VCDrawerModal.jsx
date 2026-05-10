@@ -61,14 +61,15 @@ export default function VCDrawerModal({ victoryCondition, scores, onClose }) {
                 gridTemplateColumns: 'auto 1fr auto',
                 gap: 14,
                 alignItems: 'center',
-                padding: '12px 14px',
+                padding: vc.active ? '16px 18px' : '12px 14px',
                 borderRadius: 'var(--r-md)',
                 background: vc.done ? 'rgba(127,208,149,0.08)' : vc.active ? 'var(--violet-soft)' : 'rgba(255,255,255,0.02)',
-                border: '1px solid ' + (vc.done ? 'rgba(127,208,149,0.25)' : vc.active ? 'rgba(167,139,250,0.25)' : 'var(--line)'),
+                border: '1px solid ' + (vc.done ? 'rgba(127,208,149,0.25)' : vc.active ? 'rgba(167,139,250,0.5)' : 'var(--line)'),
+                opacity: (!vc.active && !vc.done) ? 0.7 : 1,
               }}
             >
               <div style={{
-                width: 32, height: 32, borderRadius: 8,
+                width: vc.active ? 36 : 32, height: vc.active ? 36 : 32, borderRadius: 8,
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
                 fontSize: 14, fontWeight: 700, fontFamily: 'var(--font-mono)',
                 background: vc.done ? 'var(--sage)' : vc.active ? 'var(--violet)' : 'var(--violet-soft)',
@@ -78,7 +79,7 @@ export default function VCDrawerModal({ victoryCondition, scores, onClose }) {
               </div>
               <div>
                 <div style={{
-                  fontSize: 13, fontWeight: 600,
+                  fontSize: vc.active ? 14 : 13, fontWeight: 600,
                   color: vc.active ? 'var(--violet)' : 'var(--fg)',
                   display: 'flex', alignItems: 'center', gap: 6,
                 }}>

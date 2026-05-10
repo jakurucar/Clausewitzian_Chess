@@ -19,13 +19,13 @@ export const SEED = {
  * Fills the login form and waits until the browser has navigated to /lobby.
  *
  * Selector rationale (confirmed against Login.jsx):
- *   - input: `input[placeholder="callsign"]`  — the only <input> on the page
+ *   - input: `input[placeholder="what do we call you?"]`  — the only <input> on the page
  *   - button: `button[type="submit"]`          — the Join button
  */
 export async function loginAs(page: Page, name: string): Promise<void> {
   await page.goto('/login');
-  await page.waitForSelector('input[placeholder="callsign"]', { timeout: 8_000 });
-  await page.fill('input[placeholder="callsign"]', name);
+  await page.waitForSelector('input[placeholder="what do we call you?"]', { timeout: 8_000 });
+  await page.fill('input[placeholder="what do we call you?"]', name);
   await page.click('button[type="submit"]');
   await page.waitForURL('**/lobby', { timeout: 8_000 });
 }

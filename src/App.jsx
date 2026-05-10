@@ -3,6 +3,7 @@ import Login from './pages/Login';
 import Lobby from './pages/Lobby';
 import Setup from './pages/Setup';
 import Play from './pages/Play';
+import Spectator from './pages/Spectator';
 import { useConnectionStore } from './store/connectionStore';
 import socket from './socket';
 
@@ -33,6 +34,7 @@ export default function App() {
         <Route path="/lobby" element={<Lobby />} />
         <Route path="/setup" element={<Setup />} />
         <Route path="/play" element={<Play />} />
+        <Route path="/spectator" element={<Spectator />} />
         <Route path="/" element={<Navigate to="/login" replace />} />
       </Routes>
     </BrowserRouter>

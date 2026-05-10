@@ -173,7 +173,15 @@ io.on('connection', function (socket) {
         let game = {
             id: generateGameId(),
             board: null,
-            users: { white: whiteId, black: blackId }
+            users: { white: whiteId, black: blackId },
+            startedAt: Date.now(),
+            moveCount: 0,
+            settings: {
+                matchSettings: { maxTurns: 20, maxBudget: 42 },
+                pieceCapabilities: null,
+                marks: {},
+                readyFlags: { white: false, black: false }
+            }
         };
 
         socket.gameId = game.id;
@@ -288,10 +296,122 @@ io.on('connection', function (socket) {
         socket.to(msg.gameId).emit('adminupdate', msg);
     });
 
+    // Returns 'white' or 'black' for userId in the given game, or null if not found.
+    function getPlayerColor(gameId, userId) {
+        const game = activeGames[gameId];
+        if (!game) return null;
+        if (game.users.white === userId) return 'white';
+        if (game.users.black === userId) return 'black';
+        return null;
+    }
+
+    // Builds and returns the settingsState broadcast payload for a game.
+    function buildSettingsState(gameId) {
+        const { matchSettings, pieceCapabilities, marks, readyFlags } = activeGames[gameId].settings;
+        return {
+            matchSettings,
+            pieceCapabilities,
+            marks,
+            readyFlags,
+            contested: {}
+        };
+    }
+
+    // A player changed a settings value — mark sender ok, mark other neutral, clear ready flags.
+    socket.on('settingsUpdate', function (msg) {
+        const { userId, gameId, path, value } = msg;
+        if (!activeGames[gameId]) return;
+
+        const senderColor = getPlayerColor(gameId, userId);
+        if (!senderColor) return;
+        const otherColor = senderColor === 'white' ? 'black' : 'white';
+
+        const settings = activeGames[gameId].settings;
+
+        // Apply the value at the dotted path. Only top-level keys are supported for MVP
+        // (e.g. 'matchSettings', 'pieceCapabilities'). Nested dot-paths (e.g. 'match.turns')
+        // are stored in marks but the value update must be handled by the caller supplying
+        // the appropriate top-level object. For MVP the frontend sends full objects.
+        const topKey = path.split('.')[0];
+        if (topKey === 'matchSettings' || topKey === 'pieceCapabilities') {
+            settings[topKey] = value;
+        }
+
+        if (!settings.marks[path]) {
+            settings.marks[path] = { white: 'neutral', black: 'neutral' };
+        }
+        settings.marks[path][senderColor] = 'ok';
+        settings.marks[path][otherColor] = 'neutral';
+
+        settings.readyFlags.white = false;
+        settings.readyFlags.black = false;
+
+        io.to(gameId).emit('settingsState', buildSettingsState(gameId));
+    });
+
+    // A player indicated they accept all current settings.
+    socket.on('settingsReadyUp', function (msg) {
+        const { userId, gameId } = msg;
+        if (!activeGames[gameId]) return;
+
+        const senderColor = getPlayerColor(gameId, userId);
+        if (!senderColor) return;
+
+        const settings = activeGames[gameId].settings;
+
+        // Mark all tracked paths ok for sender
+        Object.keys(settings.marks).forEach((path) => {
+            settings.marks[path][senderColor] = 'ok';
+        });
+        settings.readyFlags[senderColor] = true;
+
+        // Both ready: broadcast state only — existing readyup event still starts the game
+        io.to(gameId).emit('settingsState', buildSettingsState(gameId));
+    });
+
+    // A player resets one setting (path provided) or all settings (no path).
+    socket.on('settingsReset', function (msg) {
+        const { userId, gameId, path } = msg;
+        if (!activeGames[gameId]) return;
+
+        const settings = activeGames[gameId].settings;
+
+        if (path) {
+            // Reset a single top-level key to its default value
+            const topKey = path.split('.')[0];
+            if (topKey === 'matchSettings') {
+                settings.matchSettings = { maxTurns: 20, maxBudget: 42 };
+            } else if (topKey === 'pieceCapabilities') {
+                settings.pieceCapabilities = null;
+            }
+            delete settings.marks[path];
+        } else {
+            // Full reset
+            settings.matchSettings = { maxTurns: 20, maxBudget: 42 };
+            settings.pieceCapabilities = null;
+            settings.marks = {};
+            settings.readyFlags = { white: false, black: false };
+        }
+
+        io.to(gameId).emit('settingsState', buildSettingsState(gameId));
+    });
+
     // A user moves a piece
     socket.on('move', function (msg) {
         socket.broadcast.emit('move', msg);
-        activeGames[msg.gameId].board = msg.board;
+        if (activeGames[msg.gameId]) {
+            activeGames[msg.gameId].board = msg.board;
+            activeGames[msg.gameId].moveCount = (activeGames[msg.gameId].moveCount || 0) + 1;
+            // Broadcast updated game summary to all lobby users so the sidebar stays live
+            const g = activeGames[msg.gameId];
+            Object.values(lobbyUsers).forEach((s) => {
+                s.emit('gameupdate', {
+                    gameId: g.id,
+                    moveCount: g.moveCount,
+                    maxTurns: g.settings.matchSettings.maxTurns,
+                });
+            });
+        }
         console.log("Move Complete: ", msg);
         persistToMongoDB('moves', msg);
     });
@@ -304,6 +424,67 @@ io.on('connection', function (socket) {
     socket.on('sendscores', function (msg) {
         socket.broadcast.emit('sendscores', msg);
         console.log("sendscores: ", msg);
+
+        // Store per-player visible FEN for spectator broadcasts when provided.
+        if (msg.actualFEN && msg.myVisibleFEN && msg.gameId && activeGames[msg.gameId]) {
+            const game = activeGames[msg.gameId];
+            if (!game.spectatorViews) {
+                game.spectatorViews = {};
+            }
+            game.spectatorViews.truth = msg.actualFEN;
+            const viewKey = msg.pColor === 'white' ? 'whiteView' : 'blackView';
+            game.spectatorViews[viewKey] = msg.myVisibleFEN;
+
+            const spectatorPayload = {
+                gameId: msg.gameId,
+                truth: game.spectatorViews.truth,
+                whiteView: game.spectatorViews.whiteView || null,
+                blackView: game.spectatorViews.blackView || null,
+                moveCount: game.moveCount,
+                users: game.users,
+            };
+            io.to('spectator:' + msg.gameId).emit('spectatorState', spectatorPayload);
+        }
+    });
+
+    // Spectator subscribes to a specific game (or all games if no gameId).
+    socket.on('spectatorJoin', function (msg) {
+        const gameId = msg && msg.gameId;
+        if (gameId) {
+            socket.join('spectator:' + gameId);
+            // Send current state immediately if the game exists.
+            if (activeGames[gameId]) {
+                const game = activeGames[gameId];
+                const views = game.spectatorViews || {};
+                socket.emit('spectatorState', {
+                    gameId,
+                    truth: views.truth || null,
+                    whiteView: views.whiteView || null,
+                    blackView: views.blackView || null,
+                    moveCount: game.moveCount,
+                    users: game.users,
+                });
+            }
+        }
+        // Always send the current active games list so the match rail populates.
+        const gameList = Object.values(activeGames).map((g) => ({
+            id: g.id,
+            users: g.users,
+            moveCount: g.moveCount,
+            maxTurns: g.settings.matchSettings.maxTurns,
+            startedAt: g.startedAt,
+        }));
+        socket.emit('activeGamesList', gameList);
+        console.log('spectatorJoin: ' + (gameId || 'all'));
+    });
+
+    // Spectator unsubscribes from a game room.
+    socket.on('spectatorLeave', function (msg) {
+        const gameId = msg && msg.gameId;
+        if (gameId) {
+            socket.leave('spectator:' + gameId);
+            console.log('spectatorLeave: ' + gameId);
+        }
     });
 
     socket.on('kingcapture', function (msg) {

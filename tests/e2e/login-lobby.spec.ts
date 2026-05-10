@@ -37,10 +37,10 @@ test('Alice can send an invite to Bob — Bob sees InviteModal', async ({ alice,
   await alice.getByRole('listitem').filter({ hasText: 'Bob' }).getByRole('button', { name: 'Invite' }).click();
 
   // Alice's lobby shows "awaiting response" banner
-  await expect(alice.getByText(/Awaiting response from/)).toBeVisible();
+  await expect(alice.getByText(/Waiting on/)).toBeVisible();
 
   // Bob sees the InviteModal with Alice's name and Accept/Decline buttons
-  await expect(bob.getByText(/Alice.*challenged you/)).toBeVisible();
+  await expect(bob.getByText(/has invited you to play/)).toBeVisible();
   await expect(bob.getByRole('button', { name: 'Accept' })).toBeVisible();
   await expect(bob.getByRole('button', { name: 'Decline' })).toBeVisible();
 });
@@ -66,7 +66,7 @@ test('Bob declines invite — Alice sees denial, invite state clears', async ({ 
   await bob.getByRole('button', { name: 'Decline' }).click();
 
   // Alice's "awaiting" banner should disappear
-  await expect(alice.getByText(/Awaiting response from/)).not.toBeVisible();
+  await expect(alice.getByText(/Waiting on/)).not.toBeVisible();
   // Alice's Invite button for Bob should be re-enabled (invite state back to 'none')
   await expect(
     alice.getByRole('listitem').filter({ hasText: 'Bob' }).getByRole('button', { name: 'Invite' }),
@@ -83,10 +83,10 @@ test('Alice rescinds invite — Bob\'s modal closes and Alice\'s state clears', 
   // Verify modal is open before rescinding
   await expect(bob.getByRole('button', { name: 'Accept' })).toBeVisible();
 
-  await alice.getByRole('button', { name: 'Rescind' }).click();
+  await alice.locator('.lb-quick').getByRole('button', { name: 'Cancel invite' }).click();
 
   // Alice's banner gone
-  await expect(alice.getByText(/Awaiting response from/)).not.toBeVisible();
+  await expect(alice.getByText(/Waiting on/)).not.toBeVisible();
   // Bob's modal gone
   await expect(bob.getByRole('button', { name: 'Accept' })).not.toBeVisible();
 });

@@ -131,29 +131,35 @@ test('S-04: placing a second king is rejected', async ({ alice, bob }) => {
 test('S-05: budget enforces pieceCapabilities — custom pawn value reflected in budget', async ({ alice, bob }) => {
   await reachSetup(alice, bob);
 
-  // Open Piece Config modal
-  await alice.getByRole('button', { name: 'Piece Config' }).click();
-  // Modal title is an h2 with text "Piece Config"
-  await expect(alice.locator('h2:has-text("Piece Config")')).toBeVisible();
+  // Open Piece capabilities modal (button renamed from 'Piece Config' to 'Pieces' in Session 2)
+  await alice.getByRole('button', { name: 'Pieces' }).click();
+  await expect(alice.getByText("army's senses")).toBeVisible();
 
-  // PieceConfigModal renders a table: rows K Q R B N P.
-  // Pawn is the last row (index 5). Each row has 8 inputs; Value is the last (index 7).
-  // Locate the Pawn row by its label text, then get the last number input in that row.
-  const pawnRow = alice.locator('tr').filter({ hasText: 'Pawn' });
-  const valueInput = pawnRow.locator('input[type="number"]').last();
-  await valueInput.fill('5');
+  // Select Pawn in the left rail
+  await alice.getByText('Pawn').first().click();
 
-  // Submit with Apply button
-  await alice.getByRole('button', { name: 'Apply' }).click();
-  // Modal should close
-  await expect(alice.locator('h2:has-text("Piece Config")')).not.toBeVisible();
+  // Set Point cost (last range slider in the right panel) to 5.
+  // Use the native value setter + input event to trigger React's onChange handler.
+  const pointCostSlider = alice.locator('input[type="range"]').last();
+  await pointCostSlider.evaluate((el: HTMLInputElement) => {
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!;
+    setter.call(el, '5');
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  });
 
-  // Now place a pawn and verify budget increased by exactly 5
+  // Wait for the settingsUpdate → settingsState socket round-trip to update the store
+  await alice.waitForTimeout(400);
+
+  // Close the modal
+  await alice.getByRole('button', { name: 'Close' }).click();
+  await expect(alice.getByText("army's senses")).not.toBeVisible();
+
+  // Place a pawn and verify budget increased by exactly 5
   const budgetLabel = alice.locator('text=/\\d+ \\/ \\d+ pts/');
   const beforeText = await budgetLabel.textContent();
   const beforeSpent = parseInt(beforeText!.split('/')[0].trim(), 10);
 
-  // Detect pawn symbol and square from Alice's color
   const spare3 = alice.locator('[data-testid="spare-panel"]');
   const isWhite3 = await spare3.locator('button:has-text("♔")').count() > 0;
   const pawnSym3 = isWhite3 ? '♙' : '♟';

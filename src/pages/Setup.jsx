@@ -26,7 +26,7 @@ function toggleTheme() {
 export default function Setup() {
   const navigate = useNavigate();
   const { playerName, gameId, playerColor } = useConnectionStore();
-  const { maxBudget, maxTurns, meReady, setMeReady, setSetupFEN } = useGameStore();
+  const { maxBudget, maxTurns, meReady, setMeReady, setSetupFEN, opponentReady } = useGameStore();
 
   const [position, setPosition] = useState({});
   const [selectedPiece, setSelectedPiece] = useState(null);
@@ -74,20 +74,24 @@ export default function Setup() {
     if (!playerColor) return {};
     const sqStyles = {};
     for (let rank = 1; rank <= 8; rank++) {
+      // Opponent's back two ranks — muted, non-interactive indicator ("they'll place here")
       const isOpponentZone = playerColor === 'white' ? rank >= 7 : rank <= 2;
       if (isOpponentZone) {
         'abcdefgh'.split('').forEach((f) => {
-          sqStyles[`${f}${rank}`] = { backgroundColor: 'rgba(124,58,237,0.12)' };
+          sqStyles[`${f}${rank}`] = { backgroundColor: 'rgba(255,255,255,0.04)' };
         });
       }
+      // Player's own back two ranks — subtle violet tint always visible; brighter when placing
       const mine = playerColor === 'white' ? rank <= 2 : rank >= 7;
       if (mine) {
         'abcdefgh'.split('').forEach((f) => {
           const sq = `${f}${rank}`;
           if (position[sq]) {
-            sqStyles[sq] = { ...(sqStyles[sq] ?? {}), cursor: 'pointer' };
+            sqStyles[sq] = { backgroundColor: 'rgba(167,139,250,0.12)', cursor: 'pointer' };
           } else if (selectedPiece) {
-            sqStyles[sq] = { backgroundColor: 'rgba(167,139,250,0.18)', cursor: 'pointer' };
+            sqStyles[sq] = { backgroundColor: 'rgba(167,139,250,0.22)', cursor: 'pointer' };
+          } else {
+            sqStyles[sq] = { backgroundColor: 'rgba(167,139,250,0.12)' };
           }
         });
       }
@@ -215,6 +219,11 @@ export default function Setup() {
             {meReady ? 'Waiting for opponent…' : 'Start game →'}
           </button>
         </div>
+        {!meReady && opponentReady && (
+          <span className="cw-eyebrow" style={{ color: 'var(--violet)', fontSize: 11 }}>
+            Opponent is ready — waiting for you
+          </span>
+        )}
       </header>
 
       <div className="su-body">

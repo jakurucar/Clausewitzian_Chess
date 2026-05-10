@@ -83,9 +83,9 @@ test('each player sees their own fog view — boards are not identical', async (
 test('play page renders Friction panel and Scores panel', async ({ alice, bob }) => {
   await loginAndSetup(alice, bob);
 
-  await expect(alice.getByRole('heading', { name: 'Friction' })).toBeVisible();
-  await expect(alice.getByRole('heading', { name: 'Scores' })).toBeVisible();
-  await expect(alice.getByRole('button', { name: 'Pass' })).toBeVisible();
+  await expect(alice.locator('.cw-friction')).toBeVisible();
+  await expect(alice.locator('.gp-captures')).toBeVisible();
+  await expect(alice.getByRole('button', { name: 'Pass turn' })).toBeVisible();
   await expect(alice.getByRole('button', { name: 'Resign' })).toBeVisible();
 });
 
@@ -95,15 +95,15 @@ test('Pass button: white passes → turn transfers to black', async ({ alice, bo
   await loginAndSetup(alice, bob);
 
   // White goes first — detect who has white (Pass enabled = your turn)
-  const alicePassEnabled = await alice.getByRole('button', { name: 'Pass' }).isEnabled();
+  const alicePassEnabled = await alice.getByRole('button', { name: 'Pass turn' }).isEnabled();
   const [first, second] = alicePassEnabled ? [alice, bob] : [bob, alice];
 
-  await expect(first.getByRole('button', { name: 'Pass' })).toBeEnabled();
-  await first.getByRole('button', { name: 'Pass' }).click();
+  await expect(first.getByRole('button', { name: 'Pass turn' })).toBeEnabled();
+  await first.getByRole('button', { name: 'Pass turn' }).click();
 
   // After first player passes, it is second player's turn
-  await expect(first.getByRole('button', { name: 'Pass' })).toBeDisabled();
-  await expect(second.getByRole('button', { name: 'Pass' })).toBeEnabled();
+  await expect(first.getByRole('button', { name: 'Pass turn' })).toBeDisabled();
+  await expect(second.getByRole('button', { name: 'Pass turn' })).toBeEnabled();
 });
 
 // ─── maxTurns → game-over modal ──────────────────────────────────────────────
@@ -115,24 +115,24 @@ test('game ends at maxTurns — game-over modal appears with scores', async ({ a
   // maxTurns defaults to 20 — that's 10 rounds of pass × 2 players.
   // We wait for the modal to appear; the loop terminates early once it does.
   for (let i = 0; i < 50; i++) {
-    const aliceModal = alice.locator('text=Game Over');
+    const aliceModal = alice.locator('.mo-card');
     if (await aliceModal.count() > 0) break;
 
     // Determine whose turn it is and have them pass
-    const aliceCanPass = await alice.getByRole('button', { name: 'Pass' }).isEnabled();
+    const aliceCanPass = await alice.getByRole('button', { name: 'Pass turn' }).isEnabled();
     if (aliceCanPass) {
-      await alice.getByRole('button', { name: 'Pass' }).click();
+      await alice.getByRole('button', { name: 'Pass turn' }).click();
     } else {
-      const bobCanPass = await bob.getByRole('button', { name: 'Pass' }).isEnabled();
-      if (bobCanPass) await bob.getByRole('button', { name: 'Pass' }).click();
+      const bobCanPass = await bob.getByRole('button', { name: 'Pass turn' }).isEnabled();
+      if (bobCanPass) await bob.getByRole('button', { name: 'Pass turn' }).click();
     }
     // Small wait for socket round-trip
     await alice.waitForTimeout(300);
   }
 
   // Both players should see the Game Over modal
-  await expect(alice.locator('text=Game Over')).toBeVisible({ timeout: 10_000 });
-  await expect(bob.locator('text=Game Over')).toBeVisible({ timeout: 10_000 });
+  await expect(alice.locator('.mo-card')).toBeVisible({ timeout: 10_000 });
+  await expect(bob.locator('.mo-card')).toBeVisible({ timeout: 10_000 });
 
   // Scores section should be present in the modal
   await expect(alice.locator('text=Your Scores')).toBeVisible();
@@ -152,7 +152,7 @@ test('P-13: Alice resigns — Alice sees "You resigned.", Bob sees "Opponent res
   await expect(bob.locator('text=resigned')).toBeVisible({ timeout: 8_000 });
 
   // P-02: Bob's Victory Condition label is shown in the modal
-  await expect(bob.locator('text=VC:').first()).toBeVisible();
+  await expect(bob.locator('text=Victory condition:').first()).toBeVisible();
 });
 
 test('P-02: resign modal shows Bob\'s VC alongside Alice\'s VC', async ({ alice, bob }) => {
@@ -161,12 +161,12 @@ test('P-02: resign modal shows Bob\'s VC alongside Alice\'s VC', async ({ alice,
   await alice.getByRole('button', { name: 'Resign' }).click();
 
   // Game Over modal appears on both sides
-  await expect(alice.locator('text=Game Over')).toBeVisible({ timeout: 8_000 });
-  await expect(bob.locator('text=Game Over')).toBeVisible({ timeout: 8_000 });
+  await expect(alice.locator('.mo-card')).toBeVisible({ timeout: 8_000 });
+  await expect(bob.locator('.mo-card')).toBeVisible({ timeout: 8_000 });
 
   // Both modals show a VC: line — confirming P-02 (opponent VC not suppressed)
-  const aliceVCLines = await alice.locator('text=/VC:/').count();
-  const bobVCLines = await bob.locator('text=/VC:/').count();
+  const aliceVCLines = await alice.locator('text=/Victory condition:/').count();
+  const bobVCLines = await bob.locator('text=/Victory condition:/').count();
   expect(aliceVCLines).toBeGreaterThanOrEqual(1);
   expect(bobVCLines).toBeGreaterThanOrEqual(1);
 });
@@ -178,12 +178,12 @@ test('L-05: Back to Lobby returns both players to /lobby with clean invite state
 
   // End the game quickly via resign
   await alice.getByRole('button', { name: 'Resign' }).click();
-  await expect(alice.locator('text=Game Over')).toBeVisible({ timeout: 8_000 });
-  await expect(bob.locator('text=Game Over')).toBeVisible({ timeout: 8_000 });
+  await expect(alice.locator('.mo-card')).toBeVisible({ timeout: 8_000 });
+  await expect(bob.locator('.mo-card')).toBeVisible({ timeout: 8_000 });
 
   // Both click Back to Lobby
-  await alice.getByRole('button', { name: 'Back to Lobby' }).click();
-  await bob.getByRole('button', { name: 'Back to Lobby' }).click();
+  await alice.getByRole('button', { name: 'Back to lobby' }).click();
+  await bob.getByRole('button', { name: 'Back to lobby' }).click();
 
   await Promise.all([
     alice.waitForURL('/lobby'),
@@ -191,8 +191,8 @@ test('L-05: Back to Lobby returns both players to /lobby with clean invite state
   ]);
 
   // L-05: invite state is clean — neither player should see a banner or modal
-  await expect(alice.getByText(/Awaiting response from/)).not.toBeVisible();
-  await expect(bob.getByText(/Awaiting response from/)).not.toBeVisible();
+  await expect(alice.getByText(/Waiting on/)).not.toBeVisible();
+  await expect(bob.getByText(/Waiting on/)).not.toBeVisible();
   await expect(alice.getByRole('button', { name: 'Accept' })).not.toBeVisible();
   await expect(bob.getByRole('button', { name: 'Accept' })).not.toBeVisible();
 

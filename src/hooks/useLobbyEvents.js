@@ -10,7 +10,7 @@ export function useLobbyEvents() {
   const {
     addPlayer, removePlayer, setPlayers,
     setInviteState, setPendingInvite, setSentInviteTo,
-    addActiveGame,
+    addActiveGame, updateActiveGame, removeActiveGame,
   } = useLobbyStore();
 
   useEffect(() => {
@@ -81,8 +81,14 @@ export function useLobbyEvents() {
     }
 
     // L-14: track games that start so the Active Games column stays current
-    function onGameAdd(game) {
-      addActiveGame(game);
+    // Server sends { gameId, gameState } — unwrap gameState as the canonical game object
+    function onGameAdd({ gameState }) {
+      if (gameState) addActiveGame(gameState);
+    }
+
+    // Live move-count updates from the server — patch the matching game in the store
+    function onGameUpdate({ gameId, moveCount, maxTurns }) {
+      updateActiveGame(gameId, { moveCount, maxTurns });
     }
 
     socket.on('login', onLoginUpdate);
@@ -98,6 +104,7 @@ export function useLobbyEvents() {
     socket.on('inviterescinded', onInviteRescinded);
     socket.on('joingame', onJoinGame);
     socket.on('gameadd', onGameAdd);
+    socket.on('gameupdate', onGameUpdate);
 
     return () => {
       socket.off('login', onLoginUpdate);
@@ -110,12 +117,13 @@ export function useLobbyEvents() {
       socket.off('inviterescinded', onInviteRescinded);
       socket.off('joingame', onJoinGame);
       socket.off('gameadd', onGameAdd);
+      socket.off('gameupdate', onGameUpdate);
     };
   }, [
     addPlayer, removePlayer, setPlayers,
     setInviteState, setPendingInvite, setSentInviteTo,
     playerName, setOpponentName, setGameId, setPlayerColor, setPhase,
-    addActiveGame,
+    addActiveGame, updateActiveGame, removeActiveGame,
     navigate,
   ]);
 }
