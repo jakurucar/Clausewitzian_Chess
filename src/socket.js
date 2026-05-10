@@ -12,8 +12,9 @@ const socket = io({
 
 // L-08: on reconnect, re-authenticate if we have a stored playerName and the
 // user is not on the login page (i.e. they refreshed mid-session).
+// sessionStorage is tab-scoped, so this reads the correct player's name (B-10).
 socket.on('reconnect', () => {
-  const storedName = localStorage.getItem('playerName');
+  const storedName = sessionStorage.getItem('playerName');
   if (storedName && window.location.pathname !== '/login') {
     socket.emit('login', storedName);
   }

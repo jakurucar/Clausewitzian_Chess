@@ -197,6 +197,14 @@ export default function PieceConfigModal({ onClose }) {
     setMeReady(false);
   }
 
+  useEffect(() => {
+    function onKeyDown(e) {
+      if (e.key === 'Escape') onClose();
+    }
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
   const myMark  = playerColor ? marks.pieceCapabilities[playerColor]      ?? 'neutral' : 'neutral';
   const opMark  = playerColor ? marks.pieceCapabilities[playerColor === 'white' ? 'black' : 'white'] ?? 'neutral' : 'neutral';
   const bothReady = meReady && opReady;
@@ -210,8 +218,8 @@ export default function PieceConfigModal({ onClose }) {
     : row;
 
   return (
-    <div className={styles.overlay}>
-      <div className={styles.modal}>
+    <div className={styles.overlay} onClick={onClose}>
+      <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
         {/* ── Header ── */}
         <div className={styles.header}>
           <div className={styles.headerLeft}>
@@ -252,6 +260,8 @@ export default function PieceConfigModal({ onClose }) {
               </span>
             </div>
           </div>
+
+          <button className={styles.closeBtn} onClick={onClose} aria-label="Close">×</button>
         </div>
 
         {/* ── Body ── */}

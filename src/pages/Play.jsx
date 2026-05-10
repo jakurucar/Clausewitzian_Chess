@@ -158,6 +158,22 @@ export default function Play() {
     const currentVC = useGameStore.getState().victoryCondition;
     if (currentVC === 'King Capture' && newScores.vcKing) {
       socket.emit('kingcapture', { userID: playerName, gameId, pColor: playerColor, condition: currentVC });
+      // King capture ends the game immediately for the capturing player. chess.js
+      // won't report game_over() (pseudo-legal mode, king still on board in FEN), so
+      // we set state directly here rather than relying on the game_over() branch below.
+      setGameOver(true);
+      setGameEndReason('king_capture');
+      socket.emit('comparescores', {
+        userID: playerName, gameId, pColor: playerColor,
+        scores: {
+          KINGCAPTURE: newScores.vcKing,
+          THREECHECK: newScores.vcChecks,
+          MATERIAL: newScores.vcMaterial,
+          PIECES: newScores.vcPieces,
+          Condition: currentVC,
+        },
+      });
+      setSentScores(true);
     }
 
     setIsMyTurn(false);
@@ -301,7 +317,7 @@ export default function Play() {
         <div className="gp-center">
           <span className="cw-mark">
             <span className="cw-mark__glyph">♞</span>
-            Clausewitzian
+            <a href="https://en.wikipedia.org/wiki/Carl_von_Clausewitz" target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', textDecoration: 'none' }}>Clausewitzian Chess</a>
           </span>
           <div className="gp-center__turn">
             Turn <span className="type-italic-display">{Math.min(currentMoveNum, maxTurns)}</span> of {maxTurns}

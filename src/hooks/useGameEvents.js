@@ -109,6 +109,14 @@ export function useGameEvents(rulesRef, pendingMoveRef) {
       if (msg.gameId !== gameId) return;
       useGameStore.getState().setDualKingCapture(true);
       if (rulesRef.current) rulesRef.current.set_max_move_number('Inf');
+      // Opponent captured our king — game is over for us too. gameOver=true opens the
+      // modal; the board lock (allowDragging=false) follows from gameOver being true,
+      // so the set_max_move_number('Inf') above can't extend play. comparescores is
+      // emitted by the capturing player via executeMove; we set opponentScores when it
+      // arrives via onCompareScores. Until then the modal shows "Waiting for opponent
+      // scores…" which is a valid render state (not a crash).
+      useGameStore.getState().setGameEndReason('king_capture');
+      useGameStore.getState().setGameOver(true);
     }
 
     function onResign(msg) {

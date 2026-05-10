@@ -151,8 +151,8 @@ test('S-05: budget enforces pieceCapabilities — custom pawn value reflected in
   // Wait for the settingsUpdate → settingsState socket round-trip to update the store
   await alice.waitForTimeout(400);
 
-  // Close the modal
-  await alice.getByRole('button', { name: 'Close' }).click();
+  // Close the modal — use the footer cancel button, not the × icon (both match 'Close' by role)
+  await alice.getByRole('button', { name: 'Close' }).last().click();
   await expect(alice.getByText("army's senses")).not.toBeVisible();
 
   // Place a pawn and verify budget increased by exactly 5

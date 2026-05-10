@@ -11,18 +11,20 @@ export const useConnectionStore = create((set) => ({
 
   setConnected: (v) => set({ connected: v }),
   setPlayerName: (name) => {
-    // L-08: persist so F5 reload can re-authenticate
+    // L-08: persist so F5 reload can re-authenticate.
+    // sessionStorage (not localStorage) keeps each browser tab isolated —
+    // two players on the same machine won't overwrite each other (B-10).
     if (name) {
-      localStorage.setItem('playerName', name);
+      sessionStorage.setItem('playerName', name);
     } else {
-      localStorage.removeItem('playerName');
+      sessionStorage.removeItem('playerName');
     }
     set({ playerName: name });
   },
   setOpponentName: (name) => set({ opponentName: name }),
   setPhase: (phase) => {
     // L-08: clear stored name when returning to login so stale credentials don't linger
-    if (phase === 'login') localStorage.removeItem('playerName');
+    if (phase === 'login') sessionStorage.removeItem('playerName');
     set({ phase });
   },
   setGameId: (id) => set({ gameId: id }),

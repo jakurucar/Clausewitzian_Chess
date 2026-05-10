@@ -50,7 +50,7 @@ export default function Login() {
       <header className="lg-header">
         <span className="cw-mark">
           <span className="cw-mark__glyph">♞</span>
-          Clausewitzian
+          <a href="https://en.wikipedia.org/wiki/Carl_von_Clausewitz" target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', textDecoration: 'none' }}>Clausewitzian Chess</a>
         </span>
         <nav className="lg-nav">
           <span className="cw-pill cw-pill--success">
@@ -134,7 +134,8 @@ export default function Login() {
           </form>
 
           <div className="lg-foot">
-            <span>MIT / DARPA research variant</span>
+            <span>MIT LL / DARPA research variant</span>
+            <a href="https://github.com/jakurucar/Clausewitzian_Chess" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--fg-3)', marginLeft: 8 }}>GitHub</a>
           </div>
         </div>
       </main>

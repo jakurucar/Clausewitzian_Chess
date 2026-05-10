@@ -189,7 +189,7 @@ export default function Setup() {
       <header className="su-header">
         <span className="cw-mark">
           <span className="cw-mark__glyph">♞</span>
-          Clausewitzian
+          <a href="https://en.wikipedia.org/wiki/Carl_von_Clausewitz" target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', textDecoration: 'none' }}>Clausewitzian Chess</a>
         </span>
 
         <div className="su-steps">

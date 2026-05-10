@@ -7,11 +7,13 @@ import Spectator from './pages/Spectator';
 import { useConnectionStore } from './store/connectionStore';
 import socket from './socket';
 
-// L-08: restore playerName from localStorage before first render so pages like
+// L-08: restore playerName from sessionStorage before first render so pages like
 // Lobby don't see null during the same frame. Zustand stores are usable outside
 // React components, so this runs synchronously at module load time.
+// sessionStorage is tab-scoped — two players on the same browser won't clobber
+// each other when one hits the back button (B-10).
 (function restoreSession() {
-  const stored = localStorage.getItem('playerName');
+  const stored = sessionStorage.getItem('playerName');
   if (!stored) return;
 
   const { setPlayerName, setPhase } = useConnectionStore.getState();

@@ -13,6 +13,8 @@
   font-family: var(--font-body);
   background: var(--bg);
 }
+/* Login page needs to scroll on short viewports — override clip */
+.cw-page.lg-page { overflow-y: auto; overflow-x: hidden; }
 .cw-page__aurora {
   position: absolute; inset: 0; pointer-events: none;
   background:
@@ -295,11 +297,18 @@
 .cw-fg-3 { color: var(--fg-3); }
 
 /* ── Login screen ──────────────────────────────────────────── */
-.lg-page { display: flex; flex-direction: column; }
+.lg-page {
+  display: flex; flex-direction: column;
+  min-height: 100vh;
+  overflow-y: auto;
+  /* override .cw-page overflow:hidden so tall viewports can scroll */
+  overflow-x: hidden;
+}
 .lg-header {
   position: relative; z-index: 2;
   display: flex; justify-content: space-between; align-items: center;
   padding: 24px 32px;
+  flex-shrink: 0;
 }
 .lg-nav {
   display: flex; gap: 24px;
@@ -311,8 +320,8 @@
   display: grid;
   grid-template-columns: 1.05fr 0.95fr;
   gap: 64px;
-  padding: 20px 80px 40px;
-  align-items: center;
+  padding: 20px 80px 48px;
+  align-items: start;
 }
 .lg-hero { display: flex; flex-direction: column; gap: 28px; }
 .lg-hero__h1 {

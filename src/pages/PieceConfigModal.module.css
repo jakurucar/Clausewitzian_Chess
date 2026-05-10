@@ -35,6 +35,21 @@
 
 .headerLeft { flex: 1; min-width: 0; }
 
+.closeBtn {
+  background: none;
+  border: 1px solid var(--line-2);
+  border-radius: 6px;
+  color: var(--fg-3);
+  font-size: 20px;
+  line-height: 1;
+  width: 32px; height: 32px;
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: color 120ms, border-color 120ms;
+}
+.closeBtn:hover { color: var(--fg); border-color: var(--line); }
+
 .eyebrow {
   display: block;
   font-size: 10px; font-weight: 700;

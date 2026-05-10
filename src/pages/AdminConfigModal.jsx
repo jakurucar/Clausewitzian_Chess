@@ -139,9 +139,17 @@ export default function AdminConfigModal({ onClose }) {
     socket.emit('settingsReset', { userId: playerName, gameId });
   }
 
+  useEffect(() => {
+    function onKeyDown(e) {
+      if (e.key === 'Escape') onClose();
+    }
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
   return (
-    <div className={styles.overlay}>
-      <div className={styles.frame}>
+    <div className={styles.overlay} onClick={onClose}>
+      <div className={styles.frame} onClick={(e) => e.stopPropagation()}>
         {/* Header */}
         <div className={styles.header}>
           <div className={styles.headerTitle}>
@@ -150,6 +158,8 @@ export default function AdminConfigModal({ onClose }) {
               Choose your <em className={styles.titleAccent}>tempo</em>
             </h2>
           </div>
+
+          <button className={styles.closeBtn} onClick={onClose} aria-label="Close">×</button>
 
           {/* My chip */}
           <div className={`${styles.playerChip} ${myReady ? styles.chipReady : ''}`}>

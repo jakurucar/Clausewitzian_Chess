@@ -56,6 +56,7 @@ let lobbyUsers = {};
 let users = {};
 let activeGames = {};
 let pendingInvites = {};
+let quickMatchQueue = new Set(); // userId strings
 
 // Set up route to dashboard path
 app.get('/dashboard/', function (req, res) {
@@ -121,6 +122,8 @@ io.on('connection', function (socket) {
 
             handleGameCleanupWithDroppedPlayer(gameId, userId, otherUser);
         }
+
+        quickMatchQueue.delete(userId);
 
         // If this user was in the lobby, delete their lobby socket
         if(lobbyUsers[socket.userId]) {
@@ -233,12 +236,15 @@ io.on('connection', function (socket) {
        //   the event handler for calling directly... or we can just send this on to the sender, and make
        //   them emit invite as happened before
         delete pendingInvites[socket.userId];
+        quickMatchQueue.delete(socket.userId);
+        quickMatchQueue.delete(inviter);
         if (!lobbyUsers[inviter]) return;
         lobbyUsers[inviter].emit('inviteaccepted', socket.userId);
     });
 
     socket.on('invitedenied', function(inviter) {
         delete pendingInvites[socket.userId];
+        quickMatchQueue.delete(socket.userId);
         if (!lobbyUsers[inviter]) return;
         lobbyUsers[inviter].emit('invitedenied', socket.userId);
     });
@@ -246,8 +252,36 @@ io.on('connection', function (socket) {
     // L-02: parameter was named 'inviter' but receives the invitee's userId; renamed to 'invitee'
     socket.on('inviterescinded', function(invitee) {
         delete pendingInvites[invitee];
+        quickMatchQueue.delete(invitee);
         if (!lobbyUsers[invitee]) return;
         lobbyUsers[invitee].emit('inviterescinded', socket.userId);
+    });
+
+    socket.on('quickmatch', function () {
+        const userId = socket.userId;
+        if (!lobbyUsers[userId]) return;
+        if (quickMatchQueue.has(userId)) return;
+
+        const candidates = [...quickMatchQueue].filter(id => id !== userId);
+        if (candidates.length === 0) {
+            quickMatchQueue.add(userId);
+            socket.emit('quickmatchQueued');
+            return;
+        }
+
+        const matched = candidates[Math.floor(Math.random() * candidates.length)];
+        quickMatchQueue.delete(matched);
+
+        const matchedSocket = lobbyUsers[matched];
+        if (!matchedSocket) {
+            // Matched player disappeared between queue add and now — queue requester instead
+            quickMatchQueue.add(userId);
+            socket.emit('quickmatchQueued');
+            return;
+        }
+
+        pendingInvites[matched] = userId;
+        matchedSocket.emit('invitereceived', userId);
     });
 
     socket.on('readyup', function (msg) {
@@ -265,6 +299,7 @@ io.on('connection', function (socket) {
     });
 
     socket.on('tolobby', function (msg) {
+        quickMatchQueue.delete(msg.userId);
         deleteActiveAndUserGamesSafely(msg.gameId);
         doLobbyRejoin(socket, msg.userId);
     });

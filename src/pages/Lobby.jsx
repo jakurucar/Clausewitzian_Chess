@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 
 function toggleTheme() {
@@ -14,13 +15,17 @@ import InviteModal from './InviteModal';
 export default function Lobby() {
   const navigate = useNavigate();
   const { playerName, setPlayerName, setPhase } = useConnectionStore();
-  const { players, activeGames, inviteState, sentInviteTo, setSentInviteTo, setInviteState } = useLobbyStore();
+  const { players, activeGames, inviteState, sentInviteTo, setSentInviteTo, setInviteState, searching, setSearching } = useLobbyStore();
 
   useLobbyEvents();
+
+  const [search, setSearch] = useState('');
+  const [gameFilter, setGameFilter] = useState('all');
 
   if (!playerName) return <Navigate to="/login" replace />;
 
   const others = players.filter((p) => p !== playerName);
+  const filtered = others.filter((p) => p.toLowerCase().includes(search.toLowerCase()));
 
   function sendInvite(targetId) {
     socket.emit('sendinvite', targetId);
@@ -32,6 +37,21 @@ export default function Lobby() {
     socket.emit('inviterescinded', sentInviteTo);
     setInviteState('none');
     setSentInviteTo(null);
+  }
+
+  function startQuickMatch() {
+    socket.emit('quickmatch');
+    // Optimistically mark as searching — server will confirm with 'quickmatchQueued'
+    // or immediately match us (in which case 'invitereceived' fires and clears this).
+    setSearching(true);
+  }
+
+  function cancelQuickMatch() {
+    // No server-side cancel handler yet — just clear local state.
+    // The server will remove us from the queue on disconnect or 'tolobby'.
+    // Known limitation: if another player matches us between cancel and disconnect,
+    // we'll receive 'invitereceived' — the modal will appear and the player can deny it.
+    setSearching(false);
   }
 
   function logout() {
@@ -52,7 +72,7 @@ export default function Lobby() {
       <header className="lb-header">
         <span className="cw-mark">
           <span className="cw-mark__glyph">♞</span>
-          Clausewitzian
+          <a href="https://en.wikipedia.org/wiki/Carl_von_Clausewitz" target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', textDecoration: 'none' }}>Clausewitzian Chess</a>
           <span className="cw-pill" style={{ marginLeft: 8, fontSize: 11 }}>Lobby</span>
         </span>
         <div className="lb-user">
@@ -64,7 +84,7 @@ export default function Lobby() {
 
       <main className="lb-main">
         <section className="lb-hero">
-          {/* Quick-match card — TODO: emit 'quickmatch' when backend supports it */}
+          {/* Quick-match card */}
           <div className="lb-quick">
             <span className="cw-eyebrow">Quick match</span>
             <h2 className="lb-quick__h">Find an opponent.</h2>
@@ -73,13 +93,30 @@ export default function Lobby() {
               random victory conditions, full fog.
             </p>
             <div className="lb-quick__row">
-              <button
-                className="cw-btn cw-btn--primary cw-btn--lg"
-                disabled
-                title="Quick match coming soon"
-              >
-                Find a match
-              </button>
+              {searching ? (
+                <>
+                  <button
+                    className="cw-btn cw-btn--primary cw-btn--lg"
+                    disabled
+                  >
+                    Searching…
+                  </button>
+                  <button
+                    className="cw-btn cw-btn--ghost cw-btn--sm"
+                    onClick={cancelQuickMatch}
+                  >
+                    Cancel
+                  </button>
+                </>
+              ) : (
+                <button
+                  className="cw-btn cw-btn--primary cw-btn--lg"
+                  disabled={inviteState !== 'none'}
+                  onClick={startQuickMatch}
+                >
+                  Find a match
+                </button>
+              )}
               <span className="lb-quick__count">
                 {others.length} {others.length === 1 ? 'other' : 'others'} online
               </span>
@@ -110,11 +147,24 @@ export default function Lobby() {
               )}
             </div>
 
+            {others.length > 0 && (
+              <input
+                className="cw-input"
+                type="text"
+                placeholder="Search players…"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                style={{ marginBottom: 10, width: '100%' }}
+              />
+            )}
+
             {others.length === 0 ? (
               <p className="lb-empty">Nobody else is here yet. Share the link to get a game going.</p>
+            ) : search && filtered.length === 0 ? (
+              <p className="lb-empty">No players matching "{search}"</p>
             ) : (
               <div className="lb-players" role="list">
-                {others.map((id) => (
+                {filtered.map((id) => (
                   <div key={id} role="listitem" className={`lb-player${sentInviteTo === id ? ' lb-player--invited' : ''}`}>
                     <div className="cw-avatar cw-avatar--sm">{initials(id)}</div>
                     <div>
@@ -152,8 +202,24 @@ export default function Lobby() {
             )}
           </div>
 
+          <div style={{ display: 'flex', gap: 6, margin: '10px 0' }}>
+            <button
+              className={`cw-btn cw-btn--sm${gameFilter === 'all' ? ' cw-btn--primary' : ' cw-btn--ghost'}`}
+              onClick={() => setGameFilter('all')}
+            >
+              All
+            </button>
+            <button
+              className={`cw-btn cw-btn--sm${gameFilter === 'spectatable' ? ' cw-btn--primary' : ' cw-btn--ghost'}`}
+              onClick={() => setGameFilter('spectatable')}
+              title="Spectatable filter coming soon"
+            >
+              Spectatable <span style={{ fontSize: 10, color: 'var(--fg-3)', fontWeight: 400 }}>(coming soon)</span>
+            </button>
+          </div>
+
           {activeGames.length === 0 ? (
-            <p className="lb-empty">No games running yet.</p>
+            <p className="lb-empty">No games in progress.</p>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               {activeGames.map((g) => {

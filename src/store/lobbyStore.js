@@ -6,6 +6,7 @@ export const useLobbyStore = create((set) => ({
   inviteState: 'none',    // 'none' | 'sent' | 'received'
   pendingInvite: null,    // { from: string } when inviteState === 'received'
   sentInviteTo: null,     // userId we invited when inviteState === 'sent'
+  searching: false,       // true while in quick-match queue, waiting for a match
 
   setPlayers: (players) => set({ players }),
   addPlayer: (userId) => set((s) => ({
@@ -31,4 +32,5 @@ export const useLobbyStore = create((set) => ({
   setInviteState: (state) => set({ inviteState: state }),
   setPendingInvite: (invite) => set({ pendingInvite: invite }),
   setSentInviteTo: (userId) => set({ sentInviteTo: userId }),
+  setSearching: (val) => set({ searching: val }),
 }));

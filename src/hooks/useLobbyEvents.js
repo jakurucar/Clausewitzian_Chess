@@ -11,6 +11,7 @@ export function useLobbyEvents() {
     addPlayer, removePlayer, setPlayers,
     setInviteState, setPendingInvite, setSentInviteTo,
     addActiveGame, updateActiveGame, removeActiveGame,
+    setSearching,
   } = useLobbyStore();
 
   useEffect(() => {
@@ -43,7 +44,15 @@ export function useLobbyEvents() {
       }
     }
 
+    function onQuickMatchQueued() {
+      // Server confirmed we're in the queue — Lobby.jsx already set searching=true on click,
+      // but this ack is the authoritative signal (handles cases where the emit was lost).
+      setSearching(true);
+    }
+
     function onInviteReceived(fromUser) {
+      // A match was found (quick-match or manual) — clear queue state before showing modal.
+      setSearching(false);
       setInviteState('received');
       setPendingInvite({ from: fromUser });
     }
@@ -98,6 +107,7 @@ export function useLobbyEvents() {
     if (playerName) socket.emit('lobby', playerName);
     socket.on('leavelobby', onLeaveLobby);
     socket.on('logout', onLeaveLobby);
+    socket.on('quickmatchQueued', onQuickMatchQueued);
     socket.on('invitereceived', onInviteReceived);
     socket.on('inviteaccepted', onInviteAccepted);
     socket.on('invitedenied', onInviteDenied);
@@ -111,6 +121,7 @@ export function useLobbyEvents() {
       socket.off('joinlobby', onJoinLobby);
       socket.off('leavelobby', onLeaveLobby);
       socket.off('logout', onLeaveLobby);
+      socket.off('quickmatchQueued', onQuickMatchQueued);
       socket.off('invitereceived', onInviteReceived);
       socket.off('inviteaccepted', onInviteAccepted);
       socket.off('invitedenied', onInviteDenied);
@@ -122,6 +133,7 @@ export function useLobbyEvents() {
   }, [
     addPlayer, removePlayer, setPlayers,
     setInviteState, setPendingInvite, setSentInviteTo,
+    setSearching,
     playerName, setOpponentName, setGameId, setPlayerColor, setPhase,
     addActiveGame, updateActiveGame, removeActiveGame,
     navigate,
