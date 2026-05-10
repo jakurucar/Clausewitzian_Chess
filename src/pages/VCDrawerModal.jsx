@@ -46,7 +46,7 @@ export default function VCDrawerModal({ victoryCondition, scores, onClose }) {
           <div>
             <span className="cw-eyebrow">Victory conditions · secret</span>
             <h2 className="mo-card__title" style={{ marginTop: 4, fontSize: 22 }}>
-              Your <em>four paths</em> to winning
+              Four paths. Yours is <em>one of them.</em>
             </h2>
           </div>
           <button className="cw-btn cw-btn--ghost cw-btn--sm cw-btn--icon" onClick={onClose}>×</button>

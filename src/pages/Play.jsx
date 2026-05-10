@@ -334,7 +334,7 @@ export default function Play() {
             <span className="cw-friction__label">Friction</span>
             <span className="cw-friction__glyph">{fpChar}</span>
             <span>
-              Your <strong>{currentFrictionPiece}s</strong> cannot move this turn
+              Your <strong>{currentFrictionPiece}s</strong> won't cooperate this turn.
             </span>
           </span>
         )}
@@ -377,7 +377,7 @@ export default function Play() {
           </div>
         </div>
         <div className="gp-lastmove">
-          <span className="cw-mono cw-fg-3">vc:</span>
+          <span className="cw-mono cw-fg-3">Victory condition:</span>
           <span className="cw-mono">{victoryCondition ?? '—'}</span>
         </div>
         <div className="gp-cap" style={{ textAlign: 'right' }}>
@@ -392,8 +392,7 @@ export default function Play() {
       <div className="gp-bottom">
         <button className="cw-drawer-btn" onClick={() => setShowVC(true)}>
           <span className="cw-drawer-btn__icon">◆</span>
-          Your victory conditions
-          <span className="cw-drawer-btn__badge">4</span>
+          Your victory condition
         </button>
         <div style={{ display: 'flex', gap: 8 }}>
           <span style={{ fontSize: 12, color: 'var(--fg-3)', fontFamily: 'var(--font-mono)', alignSelf: 'center' }}>

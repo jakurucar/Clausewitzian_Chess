@@ -80,7 +80,7 @@ export default function GameOverModal() {
               : result
                 ? (won
                   ? <><em>{result.myOutcome}</em></>
-                  : <>Opponent claimed victory.</>)
+                  : <>Your opponent reached their objective.</>)
                 : 'Waiting for opponent scores…'}
           </h2>
           {gameEndReason && gameEndReason !== 'resign' && (
@@ -105,7 +105,7 @@ export default function GameOverModal() {
             </div>
             {victoryCondition && (
               <div style={{ fontSize: 11, color: 'var(--violet)', marginTop: 6, fontStyle: 'italic' }}>
-                VC: {victoryCondition}
+                Victory condition: {victoryCondition}
               </div>
             )}
           </div>
@@ -120,7 +120,7 @@ export default function GameOverModal() {
               </div>
               {opponentScores.Condition && (
                 <div style={{ fontSize: 11, color: 'var(--fg-3)', marginTop: 6, fontStyle: 'italic' }}>
-                  VC: {opponentScores.Condition}
+                  Victory condition: {opponentScores.Condition}
                 </div>
               )}
             </div>

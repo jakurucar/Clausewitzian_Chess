@@ -62,28 +62,34 @@ export default function Login() {
 
       <main className="lg-main">
         <div className="lg-hero">
-          <span className="cw-eyebrow">A chess variant for the patient mind</span>
+          <span className="cw-eyebrow">Chess played with imperfect and uncertain information.</span>
           <h1 className="lg-hero__h1">
-            Chess with <em>fog,</em><br />
-            and a goal known<br />
-            only to <em>you.</em>
+            You chose your pieces <em>before the fog fell.</em><br />
+            Your pieces don't always cooperate.<br />
+            Only you know what winning looks like.
           </h1>
           <p className="lg-hero__sub">
-            Three rules bend chess into something new. The board hides what you cannot
-            see. One piece-class refuses to move. Your win condition is yours alone.
+            Before play begins, you compose your force within a point budget. Once the game
+            starts, the board conceals what your pieces can't see, a random class of pieces
+            refuses to move each turn, and each player is working toward a secret victory
+            condition their opponent will never know.
           </p>
           <div className="lg-rules">
             <div className="lg-rule">
               <span className="lg-rule__num">i.</span>
-              <span><strong>Fog.</strong> You see only the squares your pieces can see.</span>
+              <span><strong>Fog.</strong> You see only the squares your pieces can see. The rest of the board is dark.</span>
             </div>
             <div className="lg-rule">
               <span className="lg-rule__num">ii.</span>
-              <span><strong>Friction.</strong> Each turn, one class of piece refuses to move.</span>
+              <span><strong>Friction.</strong> Each turn, one class of piece refuses to move. Your bishops might be grounded, your knights frozen — you can't always act where you planned.</span>
             </div>
             <div className="lg-rule">
               <span className="lg-rule__num">iii.</span>
-              <span><strong>Fates.</strong> Your victory condition is drawn at random. So is theirs.</span>
+              <span><strong>Victory conditions.</strong> Each player draws a secret objective at game start. You don't know theirs. They don't know yours. You can both win, or neither of you can.</span>
+            </div>
+            <div className="lg-rule">
+              <span className="lg-rule__num">iv.</span>
+              <span><strong>Force composition.</strong> Before the fog descends, you build your army within a point budget. The pieces you choose shape what you can see, what you can threaten, and what friction can take from you.</span>
             </div>
           </div>
         </div>
@@ -106,11 +112,11 @@ export default function Login() {
 
           <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div>
-              <label className="cw-label">Your handle</label>
+              <label className="cw-label">Your name</label>
               <input
                 className={`cw-input${loginError ? ' cw-input--error' : ''}`}
                 type="text"
-                placeholder="callsign"
+                placeholder="what do we call you?"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 maxLength={30}
@@ -128,7 +134,6 @@ export default function Login() {
           </form>
 
           <div className="lg-foot">
-            <span>Fog · Friction · Fates</span>
             <span>MIT / DARPA research variant</span>
           </div>
         </div>

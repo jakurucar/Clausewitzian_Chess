@@ -32,12 +32,12 @@ export default function InviteModal() {
           </div>
         </div>
         <p className="mo-card__body">
-          Standard rules. Twenty turns, random victory conditions, full fog of war.
-          The match begins as soon as you both confirm.
+          Standard rules. Twenty turns, random victory conditions, full fog.
+          You can propose rule changes during setup before the game begins.
         </p>
         <div className="mo-card__actions">
           <button className="cw-btn cw-btn--ghost" onClick={decline}>Decline</button>
-          <button className="cw-btn cw-btn--primary" onClick={accept}>Accept the challenge</button>
+          <button className="cw-btn cw-btn--primary" onClick={accept}>Accept</button>
         </div>
       </div>
     </div>

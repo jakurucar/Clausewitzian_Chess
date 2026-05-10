@@ -33,10 +33,10 @@ export default function AdminConfigModal({ onClose }) {
   return (
     <div className={styles.overlay}>
       <div className={styles.modal}>
-        <h2 className={styles.title}>Admin Config</h2>
+        <h2 className={styles.title}>Game settings</h2>
         <form onSubmit={handleSubmit} className={styles.form}>
           <label className={styles.label}>
-            Max Turns
+            Turn limit
             <input
               className={styles.input}
               type="number"
@@ -46,7 +46,7 @@ export default function AdminConfigModal({ onClose }) {
             />
           </label>
           <label className={styles.label}>
-            Max Budget
+            Point budget
             <input
               className={styles.input}
               type="number"

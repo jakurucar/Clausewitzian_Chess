@@ -51,20 +51,20 @@ export default function PieceConfigModal({ onClose }) {
   return (
     <div className={styles.overlay}>
       <div className={styles.modal}>
-        <h2 className={styles.title}>Piece Config</h2>
+        <h2 className={styles.title}>Piece capabilities</h2>
         <form onSubmit={handleSubmit}>
           <div className={styles.tableWrap}>
             <table className={styles.table}>
               <thead>
                 <tr>
                   <th>Piece</th>
-                  <th>View</th>
-                  <th>Sight</th>
-                  <th>Jam</th>
-                  <th>Threat↑</th>
-                  <th>Threat↓</th>
+                  <th>View range</th>
+                  <th>Sight strength</th>
+                  <th>Jamming</th>
+                  <th>Reveals attackers</th>
+                  <th>Reveals targets</th>
                   <th>Friction</th>
-                  <th>Value</th>
+                  <th>Point value</th>
                 </tr>
               </thead>
               <tbody>

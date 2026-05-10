@@ -223,7 +223,7 @@ export default function Setup() {
             <span className="cw-pill cw-pill--cream" style={{ fontSize: 11 }}>
               You · {playerColor === 'white' ? 'White' : 'Black'}
             </span>
-            <span>Place pieces in your back two ranks. Click a piece below, then click a square.</span>
+            <span>Place your pieces in the back two rows. Select a piece below, then click a square to place it.</span>
           </div>
 
           <Chessboard options={{
@@ -239,7 +239,7 @@ export default function Setup() {
           {/* Spare panel — data-testid preserved for E2E tests */}
           <div className="su-tray" data-testid="spare-panel">
             <div className="su-tray__h">
-              <span className="cw-eyebrow" style={{ color: 'var(--fg-3)' }}>Spare pieces · click to select</span>
+              <span className="cw-eyebrow" style={{ color: 'var(--fg-3)' }}>Your pieces · click to select</span>
               <span style={{ fontSize: 11, color: 'var(--fg-3)', fontFamily: 'var(--font-mono)' }}>
                 {pieceCount} placed
               </span>
@@ -265,7 +265,7 @@ export default function Setup() {
 
             <div className="su-budget">
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
-                <span style={{ color: 'var(--fg-2)' }}>Budget used</span>
+                <span style={{ color: 'var(--fg-2)' }}>Points used</span>
                 <span style={{ fontFamily: 'var(--font-mono)', color: budgetOver ? 'var(--claret)' : 'var(--cream)' }}>
                   {budget} / {maxBudget} pts
                 </span>
@@ -279,7 +279,7 @@ export default function Setup() {
             </div>
 
             {!hasKing && pieceCount > 0 && (
-              <p style={{ fontSize: 12, color: 'var(--brass)', margin: 0 }}>Place a King to enable Start.</p>
+              <p style={{ fontSize: 12, color: 'var(--brass)', margin: 0 }}>You need a King to start.</p>
             )}
             {kingCapMessage && (
               <p style={{ fontSize: 12, color: 'var(--claret)', margin: 0 }}>{kingCapMessage}</p>
@@ -297,9 +297,9 @@ export default function Setup() {
             before setup begins so players can see their VCs during placement. */}
         <aside className="su-side">
           <div>
-            <h3 className="su-side__h">Your victory conditions</h3>
+            <h3 className="su-side__h">Victory conditions</h3>
             <p style={{ margin: 0, fontSize: 12, color: 'var(--fg-2)', lineHeight: 1.5 }}>
-              You drew four. Hidden from your opponent. Plan your placement around them.
+              Each player draws one secret victory condition when the game begins. These are the four possibilities — plan your placement with all of them in mind.
             </p>
           </div>
           <div className="su-vc">
@@ -319,7 +319,7 @@ export default function Setup() {
             <div className="su-vc__desc">End with more pieces on the board than your opponent.</div>
           </div>
           <p style={{ fontSize: 11, color: 'var(--fg-3)', marginTop: 8 }}>
-            Max {maxTurns} turns · {maxBudget}pt budget
+            {maxTurns} turns · {maxBudget} point budget
           </p>
         </aside>
       </div>
