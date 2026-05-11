@@ -122,11 +122,12 @@ export default function Setup() {
 
     const occupant = position[square];
     if (occupant) {
-      if (!isMyZone(square)) return;
+      // Lift the piece: remove from board and select it so it can be placed elsewhere.
       const newPos = { ...position };
       delete newPos[square];
       setPosition(newPos);
-      setSelectedPiece(null);
+      setSelectedPiece(occupant);
+      setKingCapMessage(null);
       return;
     }
 
@@ -187,17 +188,6 @@ export default function Setup() {
     const squareEl = el?.closest('[data-square]');
     if (!squareEl) return;
     handleDrop(squareEl.getAttribute('data-square'), piece);
-  }
-
-  function handlePieceDrop({ sourceSquare, targetSquare, piece }) {
-    if (sourceSquare === targetSquare) return true;
-    if (!isMyZone(targetSquare)) return true; // reject — piece snaps back
-    const newPos = { ...position };
-    delete newPos[sourceSquare];
-    newPos[targetSquare] = piece;
-    setPosition(newPos);
-    setKingCapMessage(null);
-    return true;
   }
 
   const kingCode = `${colorPrefix}K`;
@@ -278,7 +268,7 @@ export default function Setup() {
             <span className="cw-pill cw-pill--cream" style={{ fontSize: 11 }}>
               You · {playerColor === 'white' ? 'White' : 'Black'}
             </span>
-            <span>Place your pieces in the back two rows. Click a piece below then click a square, or drag pieces directly onto the board.</span>
+            <span>Place pieces in your zone. Drag from the tray or click a piece then click a square. Click a placed piece to pick it up and move it.</span>
           </div>
 
           <div style={{ display: 'flex', gap: 10, alignItems: 'stretch' }}>
@@ -287,9 +277,8 @@ export default function Setup() {
                 position: boardPosition,
                 onSquareClick: ({ square }) => handleSquareClick(square),
                 onPieceClick: handlePieceClick,
-                onPieceDrop: handlePieceDrop,
                 boardOrientation,
-                allowDragging: true,
+                allowDragging: false,
                 squareStyles: customSquareStylesAll,
                 boardStyle: { width: 'min(480px, calc(100vh - 220px))', height: 'auto' },
               }} />

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, useNavigate } from 'react-router-dom';
 import { Chessboard } from 'react-chessboard';
 import socket from '../socket';
 
@@ -232,6 +232,7 @@ function MatchRow({ game, isFeatured, onClick }) {
 }
 
 export default function Spectator() {
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [activeGames, setActiveGames] = useState([]);
   const [featuredGameId, setFeaturedGameId] = useState(searchParams.get('gameId') ?? null);
@@ -320,6 +321,10 @@ export default function Spectator() {
     };
   }, []);
 
+  const refresh = useCallback(() => {
+    socket.emit('spectatorJoin', { gameId: null });
+  }, []);
+
   const selectGame = useCallback((gameId) => {
     if (gameId === featuredGameIdRef.current) return;
 
@@ -357,8 +362,18 @@ export default function Spectator() {
             The <em style={{ color: 'var(--violet)' }}>headline</em> match
           </h1>
         </div>
-        <div style={{ display: 'flex', gap: 24, position: 'relative' }}>
+        <div style={{ display: 'flex', gap: 12, alignItems: 'center', position: 'relative' }}>
           <Stat label="Live games" value={activeGames.length} />
+          <button
+            className="cw-btn cw-btn--ghost cw-btn--sm cw-btn--icon"
+            onClick={refresh}
+            title="Refresh game list"
+            style={{ marginLeft: 8 }}
+          >↻</button>
+          <button
+            className="cw-btn cw-btn--ghost cw-btn--sm"
+            onClick={() => navigate('/lobby')}
+          >← Lobby</button>
         </div>
       </div>
 
