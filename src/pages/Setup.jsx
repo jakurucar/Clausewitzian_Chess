@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Chessboard } from 'react-chessboard';
 import socket from '../socket';
@@ -189,6 +189,33 @@ export default function Setup() {
     handleDrop(squareEl.getAttribute('data-square'), piece);
   }
 
+  // Track whether a board-piece drag landed on a square (vs. off-board).
+  const boardDropHandledRef = useRef(false);
+
+  function handlePieceDrop({ sourceSquare, targetSquare, piece }) {
+    boardDropHandledRef.current = true;
+    if (sourceSquare === targetSquare) return true;
+    if (!isMyZone(targetSquare)) return true; // reject; piece snaps back
+    // Move within zone — remove from source, place at target.
+    const newPos = { ...position };
+    delete newPos[sourceSquare];
+    newPos[targetSquare] = piece;
+    setPosition(newPos);
+    setKingCapMessage(null);
+    return true;
+  }
+
+  function handlePieceDragEnd(_piece, sourceSquare) {
+    if (!boardDropHandledRef.current) {
+      // Dropped off the board — remove the piece.
+      const newPos = { ...position };
+      delete newPos[sourceSquare];
+      setPosition(newPos);
+      setKingCapMessage(null);
+    }
+    boardDropHandledRef.current = false;
+  }
+
   const kingCode = `${colorPrefix}K`;
   const hasKing = Object.values(position).includes(kingCode);
   const canStart = hasKing && budget <= maxBudget && !meReady;
@@ -275,8 +302,10 @@ export default function Setup() {
               position: boardPosition,
               onSquareClick: ({ square }) => handleSquareClick(square),
               onPieceClick: handlePieceClick,
+              onPieceDrop: handlePieceDrop,
+              onPieceDragEnd: handlePieceDragEnd,
               boardOrientation,
-              allowDragging: false,
+              allowDragging: true,
               squareStyles: customSquareStylesAll,
               boardStyle: { width: 'min(480px, calc(100vh - 220px))', height: 'auto' },
             }} />
