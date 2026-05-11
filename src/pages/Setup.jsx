@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Chessboard } from 'react-chessboard';
 import socket from '../socket';
@@ -6,8 +6,7 @@ import { useConnectionStore } from '../store/connectionStore';
 import { useGameStore } from '../store/gameStore';
 import { useSetupEvents } from '../hooks/useSetupEvents';
 import { PIECE_VALUES, positionToFEN, mergeFENs } from '../utils/fenUtils';
-import AdminConfigModal from './AdminConfigModal';
-import PieceConfigModal from './PieceConfigModal';
+import GameSettingsModal from './GameSettingsModal';
 
 const PIECE_SYMBOLS = {
   wK: '♔', wQ: '♕', wR: '♖', wB: '♗', wN: '♘', wP: '♙',
@@ -31,11 +30,26 @@ export default function Setup() {
   const [position, setPosition] = useState({});
   const [selectedPiece, setSelectedPiece] = useState(null);
   const [flipped, setFlipped] = useState(false);
-  const [showAdmin, setShowAdmin] = useState(false);
-  const [showPieceCfg, setShowPieceCfg] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const [settingsPending, setSettingsPending] = useState(false);
+  const [showStartWarning, setShowStartWarning] = useState(false);
   const [kingCapMessage, setKingCapMessage] = useState(null);
 
   useSetupEvents();
+
+  // Track whether any settings mark is neutral — drives the blinking button
+  useEffect(() => {
+    function onSettingsState(payload) {
+      const { marks } = payload;
+      if (!marks) return;
+      const isPending = Object.values(marks).some(
+        (m) => m.white === 'neutral' || m.black === 'neutral'
+      );
+      setSettingsPending(isPending);
+    }
+    socket.on('settingsState', onSettingsState);
+    return () => socket.off('settingsState', onSettingsState);
+  }, []);
 
   // S-05/S-15: reads pieceCapabilities from store at call time — not a hook
   function getPieceValueLive(pieceCode) {
@@ -194,8 +208,18 @@ export default function Setup() {
   const hasKing = Object.values(position).includes(kingCode);
   const canStart = hasKing && budget <= maxBudget && !meReady;
 
+  function handleQuit() {
+    socket.emit('tolobby', { userId: playerName, gameId });
+    useConnectionStore.getState().setPhase('lobby');
+    navigate('/lobby');
+  }
+
   function handleStart() {
     if (!canStart) return;
+    if (settingsPending) {
+      setShowStartWarning(true);
+      return;
+    }
     if (!socket.connected) {
       // eslint-disable-next-line no-console
       console.warn('Setup: socket disconnected — readyup not sent');
@@ -245,8 +269,13 @@ export default function Setup() {
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <button className="cw-btn cw-btn--ghost cw-btn--sm cw-btn--icon" title="Toggle theme" onClick={toggleTheme}>☾</button>
           <button className="cw-btn cw-btn--ghost cw-btn--sm" onClick={() => setFlipped((f) => !f)}>⟲ Flip</button>
-          <button className="cw-btn cw-btn--ghost cw-btn--sm" onClick={() => setShowAdmin(true)}>Admin</button>
-          <button className="cw-btn cw-btn--ghost cw-btn--sm" onClick={() => setShowPieceCfg(true)}>Pieces</button>
+          <button className="cw-btn cw-btn--ghost cw-btn--sm" onClick={handleQuit}>Quit Setup</button>
+          <button
+            className={`cw-btn cw-btn--ghost cw-btn--sm${settingsPending ? ' su-settings-btn--pending' : ''}`}
+            onClick={() => setShowSettings(true)}
+          >
+            Game Settings{settingsPending ? ' ·' : ''}
+          </button>
           <button
             className="cw-btn cw-btn--primary"
             onClick={handleStart}
@@ -411,8 +440,26 @@ export default function Setup() {
         </aside>
       </div>
 
-      {showAdmin && <AdminConfigModal onClose={() => setShowAdmin(false)} />}
-      {showPieceCfg && <PieceConfigModal onClose={() => setShowPieceCfg(false)} />}
+      {showSettings && <GameSettingsModal onClose={() => setShowSettings(false)} />}
+
+      {showStartWarning && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(8,4,16,0.78)', backdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 200 }}>
+          <div className="mo-card" style={{ maxWidth: 400, padding: 28 }}>
+            <p className="cw-eyebrow" style={{ color: 'var(--brass)', marginBottom: 8 }}>Unreviewed settings</p>
+            <p style={{ margin: '0 0 20px', fontSize: 14, color: 'var(--fg-2)', lineHeight: 1.6 }}>
+              Your opponent has proposed changes you haven't reviewed yet. Open Game Settings to accept or negotiate before starting.
+            </p>
+            <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+              <button className="cw-btn cw-btn--ghost cw-btn--sm" onClick={() => { setShowStartWarning(false); setShowSettings(true); }}>
+                Review settings
+              </button>
+              <button className="cw-btn cw-btn--ghost cw-btn--sm" onClick={() => setShowStartWarning(false)}>
+                Dismiss
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

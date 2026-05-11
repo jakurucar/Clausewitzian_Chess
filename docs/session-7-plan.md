@@ -7,6 +7,12 @@
 
 ---
 
+## Known Broken Tests (fix before or during Session 7)
+
+- **S-05** (`tests/e2e/setup.spec.ts:131`) — looks for a `'Pieces'` button that opened `PieceConfigModal`; that modal was deleted in Session 6 and merged into `GameSettingsModal`. Selector needs to be updated to open `GameSettingsModal` and navigate to the Pieces tab. Fails with timeout (browser closes before button is found).
+
+---
+
 ## Plan Table
 
 | Step # | Task | Agent Structure | Description | # Agents | JK? |

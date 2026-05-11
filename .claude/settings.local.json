@@ -53,7 +53,17 @@
       "Bash(curl -s http://localhost:5174)",
       "Bash(sed -i 's/| 2 | Seed non-determinism | pending |/| 2 | Seed non-determinism | done | TEST_COLOR, _frictionRandom, VITE_TEST_VC — 197 tests pass |/' ~/.claude/memory/orchy-warm-humming-cray-20260506-1015.md)",
       "Bash(sed -i 's/Current step: 2/Current step: 3/' ~/.claude/memory/orchy-warm-humming-cray-20260506-1015.md)",
-      "mcp__playwright__browser_tabs"
+      "mcp__playwright__browser_tabs",
+      "Bash(unzip -l \"Clausewitzian Chess Design System.zip\")",
+      "Bash(unzip *)",
+      "Bash(curl -s http://localhost:3000/)",
+      "Bash(xargs -I {} sh -c 'echo \"=== {} ===\" && head -25 \"{}\"')",
+      "Bash(/c/ProgramData/anaconda3/python.exe -c ' *)",
+      "Read(//c/Users/jkuru/projects/clausewitzian-chess/**)",
+      "Bash(/c/ProgramData/anaconda3/python.exe ~/.claude/scripts/ap_db.py summary)",
+      "Bash(/c/ProgramData/anaconda3/python.exe ~/.claude/scripts/ap_db.py session_count)",
+      "Bash(/c/ProgramData/anaconda3/python.exe *)",
+      "Bash(/c/ProgramData/anaconda3/Scripts/conda.exe env *)"
     ]
   }
 }

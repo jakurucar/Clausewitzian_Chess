@@ -180,9 +180,10 @@ io.on('connection', function (socket) {
             startedAt: Date.now(),
             moveCount: 0,
             settings: {
-                matchSettings: { maxTurns: 20, maxBudget: 42 },
+                matchSettings: { maxTurns: 20, maxBudget: 42, fullFog: false },
                 pieceCapabilities: null,
                 marks: {},
+                markValues: {},
                 readyFlags: { white: false, black: false }
             }
         };
@@ -343,11 +344,15 @@ io.on('connection', function (socket) {
 
     // Builds and returns the settingsState broadcast payload for a game.
     function buildSettingsState(gameId) {
-        const { matchSettings, pieceCapabilities, marks, readyFlags } = activeGames[gameId].settings;
+        const s = activeGames[gameId].settings;
+        // Ensure markValues exists on game objects created before this field was added.
+        if (!s.markValues) s.markValues = {};
+        const { matchSettings, pieceCapabilities, marks, markValues, readyFlags } = s;
         return {
             matchSettings,
             pieceCapabilities,
             marks,
+            markValues,
             readyFlags,
             contested: {}
         };
@@ -363,6 +368,8 @@ io.on('connection', function (socket) {
         const otherColor = senderColor === 'white' ? 'black' : 'white';
 
         const settings = activeGames[gameId].settings;
+        // Guard against game objects created before markValues was added.
+        if (!settings.markValues) settings.markValues = {};
 
         // Apply the value at the dotted path. Only top-level keys are supported for MVP
         // (e.g. 'matchSettings', 'pieceCapabilities'). Nested dot-paths (e.g. 'match.turns')
@@ -378,6 +385,12 @@ io.on('connection', function (socket) {
         }
         settings.marks[path][senderColor] = 'ok';
         settings.marks[path][otherColor] = 'neutral';
+
+        // Track the value each side last explicitly accepted for "use theirs" / "split"
+        if (!settings.markValues[path]) {
+            settings.markValues[path] = {};
+        }
+        settings.markValues[path][senderColor] = value;
 
         settings.readyFlags.white = false;
         settings.readyFlags.black = false;
@@ -416,18 +429,113 @@ io.on('connection', function (socket) {
             // Reset a single top-level key to its default value
             const topKey = path.split('.')[0];
             if (topKey === 'matchSettings') {
-                settings.matchSettings = { maxTurns: 20, maxBudget: 42 };
+                settings.matchSettings = { maxTurns: 20, maxBudget: 42, fullFog: false };
             } else if (topKey === 'pieceCapabilities') {
                 settings.pieceCapabilities = null;
             }
             delete settings.marks[path];
+            delete settings.markValues[path];
         } else {
             // Full reset
-            settings.matchSettings = { maxTurns: 20, maxBudget: 42 };
+            settings.matchSettings = { maxTurns: 20, maxBudget: 42, fullFog: false };
             settings.pieceCapabilities = null;
             settings.marks = {};
+            settings.markValues = {};
             settings.readyFlags = { white: false, black: false };
         }
+
+        io.to(gameId).emit('settingsState', buildSettingsState(gameId));
+    });
+
+    // Default matchSettings shape — single source of truth for resets and useStandard.
+    const DEFAULT_MATCH_SETTINGS = { maxTurns: 20, maxBudget: 42, fullFog: false };
+
+    // Numeric fields in matchSettings that support split (midpoint) resolution.
+    const MATCH_SETTINGS_NUMERIC = new Set(['maxTurns', 'maxBudget']);
+
+    // A player resolves a contested setting via "use theirs", "split", or "use standard".
+    socket.on('settingsResolve', function (msg) {
+        const { userId, gameId, path, action } = msg;
+        if (!activeGames[gameId]) return;
+        if (!path || !action) return;
+
+        const senderColor = getPlayerColor(gameId, userId);
+        if (!senderColor) return;
+        const opponentColor = senderColor === 'white' ? 'black' : 'white';
+
+        const settings = activeGames[gameId].settings;
+        // Guard against game objects created before markValues was added.
+        if (!settings.markValues) settings.markValues = {};
+        const topKey = path.split('.')[0];
+
+        // Only top-level keys supported for MVP.
+        if (topKey !== 'matchSettings' && topKey !== 'pieceCapabilities') return;
+
+        if (action === 'useTheirs') {
+            const opponentValue = settings.markValues[path] && settings.markValues[path][opponentColor];
+            // Opponent has not made an explicit change — nothing to apply.
+            if (opponentValue === undefined) return;
+            settings[topKey] = opponentValue;
+
+        } else if (action === 'split') {
+            const myValue      = settings.markValues[path] && settings.markValues[path][senderColor];
+            const theirValue   = settings.markValues[path] && settings.markValues[path][opponentColor];
+            // Both sides must have a last-accepted value to split.
+            if (myValue === undefined || theirValue === undefined) return;
+
+            if (topKey === 'matchSettings') {
+                // Build a merged object: for numeric fields average, else keep sender's value.
+                const merged = Object.assign({}, settings.matchSettings);
+                const allKeys = new Set([...Object.keys(myValue), ...Object.keys(theirValue)]);
+                allKeys.forEach((k) => {
+                    if (MATCH_SETTINGS_NUMERIC.has(k) && myValue[k] !== undefined && theirValue[k] !== undefined) {
+                        merged[k] = Math.round((myValue[k] + theirValue[k]) / 2);
+                    }
+                    // Boolean or unknown fields: do not split — leave current value in place.
+                });
+                settings.matchSettings = merged;
+            } else if (topKey === 'pieceCapabilities') {
+                // Per-field split for pieceCapabilities: numeric sub-fields get midpoint.
+                const merged = Object.assign({}, settings.pieceCapabilities);
+                const allKeys = new Set([...Object.keys(myValue || {}), ...Object.keys(theirValue || {})]);
+                allKeys.forEach((k) => {
+                    const mv = myValue[k];
+                    const tv = theirValue[k];
+                    if (typeof mv === 'number' && typeof tv === 'number') {
+                        merged[k] = Math.round((mv + tv) / 2);
+                    }
+                    // Booleans and strings: skip — not meaningful to average.
+                });
+                settings.pieceCapabilities = merged;
+            }
+
+        } else if (action === 'useStandard') {
+            if (topKey === 'matchSettings') {
+                settings.matchSettings = Object.assign({}, DEFAULT_MATCH_SETTINGS);
+            } else if (topKey === 'pieceCapabilities') {
+                settings.pieceCapabilities = null;
+            }
+            delete settings.markValues[path];
+        } else {
+            // Unknown action — ignore.
+            return;
+        }
+
+        // After any resolve: sender accepts the result, opponent must re-confirm.
+        if (!settings.marks[path]) {
+            settings.marks[path] = { white: 'neutral', black: 'neutral' };
+        }
+        settings.marks[path][senderColor] = 'ok';
+        settings.marks[path][opponentColor] = 'neutral';
+
+        // Record the resolved value as the sender's last-accepted markValue.
+        if (!settings.markValues[path]) {
+            settings.markValues[path] = {};
+        }
+        settings.markValues[path][senderColor] = settings[topKey];
+
+        settings.readyFlags.white = false;
+        settings.readyFlags.black = false;
 
         io.to(gameId).emit('settingsState', buildSettingsState(gameId));
     });
