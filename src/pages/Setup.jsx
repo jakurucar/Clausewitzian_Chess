@@ -74,24 +74,24 @@ export default function Setup() {
     if (!playerColor) return {};
     const sqStyles = {};
     for (let rank = 1; rank <= 8; rank++) {
-      // Opponent's back two ranks — muted, non-interactive indicator ("they'll place here")
+      // Opponent's back two ranks — claret tint
       const isOpponentZone = playerColor === 'white' ? rank >= 7 : rank <= 2;
       if (isOpponentZone) {
         'abcdefgh'.split('').forEach((f) => {
-          sqStyles[`${f}${rank}`] = { backgroundColor: 'rgba(255,255,255,0.04)' };
+          sqStyles[`${f}${rank}`] = { backgroundColor: 'rgba(220,38,38,0.14)' };
         });
       }
-      // Player's own back two ranks — subtle violet tint always visible; brighter when placing
+      // Player's own back two ranks — violet tint, brighter when piece selected
       const mine = playerColor === 'white' ? rank <= 2 : rank >= 7;
       if (mine) {
         'abcdefgh'.split('').forEach((f) => {
           const sq = `${f}${rank}`;
           if (position[sq]) {
-            sqStyles[sq] = { backgroundColor: 'rgba(167,139,250,0.12)', cursor: 'pointer' };
+            sqStyles[sq] = { backgroundColor: 'rgba(167,139,250,0.28)', cursor: 'pointer' };
           } else if (selectedPiece) {
-            sqStyles[sq] = { backgroundColor: 'rgba(167,139,250,0.22)', cursor: 'pointer' };
+            sqStyles[sq] = { backgroundColor: 'rgba(167,139,250,0.38)', cursor: 'pointer' };
           } else {
-            sqStyles[sq] = { backgroundColor: 'rgba(167,139,250,0.12)' };
+            sqStyles[sq] = { backgroundColor: 'rgba(167,139,250,0.28)' };
           }
         });
       }
@@ -297,18 +297,53 @@ export default function Setup() {
             <span>Place your pieces in the back two rows. Click a piece below then click a square, or drag pieces directly onto the board.</span>
           </div>
 
-          <div onDragOver={(e) => e.preventDefault()} onDrop={handleBoardDrop}>
-            <Chessboard options={{
-              position: boardPosition,
-              onSquareClick: ({ square }) => handleSquareClick(square),
-              onPieceClick: handlePieceClick,
-              onPieceDrop: handlePieceDrop,
-              onPieceDragEnd: handlePieceDragEnd,
-              boardOrientation,
-              allowDragging: true,
-              squareStyles: customSquareStylesAll,
-              boardStyle: { width: 'min(480px, calc(100vh - 220px))', height: 'auto' },
-            }} />
+          <div style={{ display: 'flex', gap: 10, alignItems: 'stretch' }}>
+            <div onDragOver={(e) => e.preventDefault()} onDrop={handleBoardDrop}>
+              <Chessboard options={{
+                position: boardPosition,
+                onSquareClick: ({ square }) => handleSquareClick(square),
+                onPieceClick: handlePieceClick,
+                onPieceDrop: handlePieceDrop,
+                onPieceDragEnd: handlePieceDragEnd,
+                boardOrientation,
+                allowDragging: true,
+                squareStyles: customSquareStylesAll,
+                boardStyle: { width: 'min(480px, calc(100vh - 220px))', height: 'auto' },
+              }} />
+            </div>
+
+            {/* Zone labels — flex column aligned to board thirds */}
+            {(() => {
+              const myZoneAtBottom = boardOrientation === playerColor;
+              const myLabel = (
+                <div style={{
+                  flex: 2, display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  writingMode: 'vertical-rl', textOrientation: 'mixed',
+                  fontSize: 10, fontWeight: 600, letterSpacing: '0.10em',
+                  textTransform: 'uppercase', color: 'var(--violet)',
+                  background: 'rgba(167,139,250,0.08)',
+                  border: '1px solid rgba(167,139,250,0.25)',
+                  borderRadius: 6, padding: '6px 4px',
+                }}>Your pieces</div>
+              );
+              const oppLabel = (
+                <div style={{
+                  flex: 2, display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  writingMode: 'vertical-rl', textOrientation: 'mixed',
+                  fontSize: 10, fontWeight: 600, letterSpacing: '0.10em',
+                  textTransform: 'uppercase', color: 'var(--claret)',
+                  background: 'rgba(220,38,38,0.08)',
+                  border: '1px solid rgba(220,38,38,0.25)',
+                  borderRadius: 6, padding: '6px 4px',
+                }}>Opponent</div>
+              );
+              const spacer = <div style={{ flex: 4 }} />;
+              return (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4, width: 28 }}>
+                  {myZoneAtBottom ? <>{oppLabel}{spacer}{myLabel}</> : <>{myLabel}{spacer}{oppLabel}</>}
+                </div>
+              );
+            })()}
           </div>
 
           {/* Spare panel — data-testid preserved for E2E tests */}
