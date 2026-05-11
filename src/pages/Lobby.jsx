@@ -225,8 +225,6 @@ export default function Lobby() {
                 const maxTurns = g.settings?.matchSettings?.maxTurns ?? g.maxTurns ?? 20;
                 const moveCount = g.moveCount ?? 0;
                 const progress = Math.min(moveCount / maxTurns, 1);
-                const ageMs = g.startedAt ? Date.now() - g.startedAt : null;
-                const ageMins = ageMs != null ? Math.floor(ageMs / 60000) : null;
                 return (
                   <div
                     key={g.id}
@@ -239,9 +237,8 @@ export default function Lobby() {
                         ♔ {g.users?.white} <span style={{ color: 'var(--fg-3)' }}>vs</span> ♚ {g.users?.black}
                       </span>
                     </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--fg-3)', marginTop: 4 }}>
-                      <span>Turn {moveCount} / {maxTurns}</span>
-                      {ageMins != null && <span>{ageMins === 0 ? '< 1 min ago' : `${ageMins} min`}</span>}
+                    <div style={{ fontSize: 11, color: 'var(--fg-3)', marginTop: 4 }}>
+                      Turn {moveCount} / {maxTurns}
                     </div>
                     <div className="lb-progress" style={{ marginTop: 6 }}>
                       <div className="lb-progress__fill" style={{ width: `${progress * 100}%` }} />

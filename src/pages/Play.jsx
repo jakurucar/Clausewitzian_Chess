@@ -63,6 +63,7 @@ export default function Play() {
   const rulesRef = useRef(null);
   const vcInitialized = useRef(false);
   const pendingMoveRef = useRef(null);
+  const initialScoresSent = useRef(false);
 
   const [showVC, setShowVC] = useState(false);
   const [boardFlipped, setBoardFlipped] = useState(false);
@@ -123,6 +124,20 @@ export default function Play() {
       vcInitialized.current = true;
     }
     setIsMyTurn(rules.turn() === (playerColor === 'white' ? 'w' : 'b'));
+
+    // Emit initial board state so spectators see the position before any moves.
+    if (!initialScoresSent.current) {
+      initialScoresSent.current = true;
+      const initCaps = useGameStore.getState().pieceCapabilities || pieceCapabilitiesDefault;
+      socket.emit('sendscores', {
+        userID: playerName,
+        gameId,
+        pColor: playerColor,
+        scores: { KINGCAPTURE: 0, THREECHECK: 0, MATERIAL: 0, PIECES: 0 },
+        actualFEN,
+        myVisibleFEN: getVisibleFEN(actualFEN, playerColor, initCaps),
+      });
+    }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [actualFEN, playerColor]);
 

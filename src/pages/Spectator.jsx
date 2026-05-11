@@ -18,8 +18,7 @@ function Stat({ label, value }) {
   );
 }
 
-function BoardPanel({ fen, label, sublabel, accentColor }) {
-  const BOARD_SIZE = '240px';
+function BoardPanel({ fen, label, sublabel, accentColor, boardWidth = '100%' }) {
   return (
     <div style={{
       display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6,
@@ -38,14 +37,16 @@ function BoardPanel({ fen, label, sublabel, accentColor }) {
 
       {/* Board */}
       {fen ? (
-        <Chessboard options={{
-          position: fen,
-          allowDragging: false,
-          boardStyle: { width: BOARD_SIZE, height: 'auto' },
-        }} />
+        <div style={{ width: boardWidth, maxWidth: '100%' }}>
+          <Chessboard options={{
+            position: fen,
+            allowDragging: false,
+            boardStyle: { width: '100%', height: 'auto' },
+          }} />
+        </div>
       ) : (
         <div style={{
-          width: BOARD_SIZE, height: BOARD_SIZE,
+          width: boardWidth, aspectRatio: '1',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           background: 'rgba(167,139,250,0.05)',
           border: '1px dashed var(--line)',
@@ -153,7 +154,7 @@ function FeaturedCard({ game, spectatorState, gameEnded }) {
         </div>
       </div>
 
-      {/* Three boards — or match-ended notice */}
+      {/* Boards — or match-ended notice */}
       {gameEnded ? (
         <div style={{
           display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -164,25 +165,32 @@ function FeaturedCard({ game, spectatorState, gameEnded }) {
           This match has ended.
         </div>
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {/* Truth board — full width, primary view */}
           <BoardPanel
             fen={spectatorState?.truth ?? null}
             label="Ground truth"
-            sublabel="admin only"
+            sublabel="all pieces visible"
             accentColor="var(--violet)"
+            boardWidth="100%"
           />
-          <BoardPanel
-            fen={spectatorState?.whiteView ?? null}
-            label="White's view"
-            sublabel="fogged"
-            accentColor="var(--cream)"
-          />
-          <BoardPanel
-            fen={spectatorState?.blackView ?? null}
-            label="Black's view"
-            sublabel="fogged"
-            accentColor="var(--claret)"
-          />
+          {/* Player fog views — side by side */}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            <BoardPanel
+              fen={spectatorState?.whiteView ?? null}
+              label="White's view"
+              sublabel="fogged"
+              accentColor="var(--cream)"
+              boardWidth="100%"
+            />
+            <BoardPanel
+              fen={spectatorState?.blackView ?? null}
+              label="Black's view"
+              sublabel="fogged"
+              accentColor="var(--claret)"
+              boardWidth="100%"
+            />
+          </div>
         </div>
       )}
     </div>

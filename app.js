@@ -628,6 +628,11 @@ io.on('connection', function (socket) {
         });
         lobbyUsers[userId] = socket;
 
+        // Send any already-running games so the lobby sidebar is populated immediately.
+        Object.values(activeGames).forEach((g) => {
+            socket.emit('gameadd', { gameId: g.id, gameState: g });
+        });
+
         socket.broadcast.emit('joinlobby', socket.userId);
     }
 
