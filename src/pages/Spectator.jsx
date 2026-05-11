@@ -1,9 +1,8 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useRef, useState, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Chessboard } from 'react-chessboard';
 import socket from '../socket';
 
-const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
 function Stat({ label, value }) {
   return (
@@ -64,7 +63,7 @@ function BoardPanel({ fen, label, sublabel, accentColor }) {
   );
 }
 
-function FeaturedCard({ game, spectatorState }) {
+function FeaturedCard({ game, spectatorState, gameEnded }) {
   if (!game) {
     return (
       <div style={{
@@ -154,27 +153,38 @@ function FeaturedCard({ game, spectatorState }) {
         </div>
       </div>
 
-      {/* Three boards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
-        <BoardPanel
-          fen={spectatorState?.truth ?? null}
-          label="Ground truth"
-          sublabel="admin only"
-          accentColor="var(--violet)"
-        />
-        <BoardPanel
-          fen={spectatorState?.whiteView ?? null}
-          label="White's view"
-          sublabel="fogged"
-          accentColor="var(--cream)"
-        />
-        <BoardPanel
-          fen={spectatorState?.blackView ?? null}
-          label="Black's view"
-          sublabel="fogged"
-          accentColor="var(--claret)"
-        />
-      </div>
+      {/* Three boards — or match-ended notice */}
+      {gameEnded ? (
+        <div style={{
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          minHeight: 180,
+          fontSize: 14, color: 'var(--fg-3)', fontFamily: 'var(--font-body)',
+          border: '1px dashed var(--line)', borderRadius: 10,
+        }}>
+          This match has ended.
+        </div>
+      ) : (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
+          <BoardPanel
+            fen={spectatorState?.truth ?? null}
+            label="Ground truth"
+            sublabel="admin only"
+            accentColor="var(--violet)"
+          />
+          <BoardPanel
+            fen={spectatorState?.whiteView ?? null}
+            label="White's view"
+            sublabel="fogged"
+            accentColor="var(--cream)"
+          />
+          <BoardPanel
+            fen={spectatorState?.blackView ?? null}
+            label="Black's view"
+            sublabel="fogged"
+            accentColor="var(--claret)"
+          />
+        </div>
+      )}
     </div>
   );
 }
@@ -218,8 +228,15 @@ export default function Spectator() {
   const [activeGames, setActiveGames] = useState([]);
   const [featuredGameId, setFeaturedGameId] = useState(searchParams.get('gameId') ?? null);
   const [spectatorState, setSpectatorState] = useState(null);
+  const [gameEnded, setGameEnded] = useState(false);
+  const featuredGameIdRef = useRef(featuredGameId);
 
   const featuredGame = activeGames.find((g) => g.id === featuredGameId) ?? null;
+
+  // Keep ref in sync so socket handlers don't close over stale state.
+  useEffect(() => {
+    featuredGameIdRef.current = featuredGameId;
+  }, [featuredGameId]);
 
   // Deep-link: keep URL in sync with featured game.
   useEffect(() => {
@@ -237,13 +254,13 @@ export default function Spectator() {
     function onActiveGamesList(games) {
       setActiveGames(games);
       // Auto-feature the first game if none selected.
-      if (!featuredGameId && games.length > 0) {
+      if (!featuredGameIdRef.current && games.length > 0) {
         setFeaturedGameId(games[0].id);
       }
     }
 
     function onSpectatorState(state) {
-      if (state.gameId === featuredGameId) {
+      if (state.gameId === featuredGameIdRef.current) {
         setSpectatorState(state);
       }
     }
@@ -267,34 +284,44 @@ export default function Spectator() {
       });
     }
 
+    function onGameOver(msg) {
+      setActiveGames((prev) => prev.filter((g) => g.id !== msg.gameId));
+      if (featuredGameIdRef.current === msg.gameId) {
+        setSpectatorState(null);
+        setGameEnded(true);
+      }
+    }
+
     socket.on('activeGamesList', onActiveGamesList);
     socket.on('spectatorState', onSpectatorState);
     socket.on('gameupdate', onGameUpdate);
     socket.on('gameadd', onGameAdd);
+    socket.on('gameover', onGameOver);
 
-    socket.emit('spectatorJoin', { gameId: featuredGameId });
+    socket.emit('spectatorJoin', { gameId: featuredGameIdRef.current });
 
     return () => {
       socket.off('activeGamesList', onActiveGamesList);
       socket.off('spectatorState', onSpectatorState);
       socket.off('gameupdate', onGameUpdate);
       socket.off('gameadd', onGameAdd);
-      if (featuredGameId) {
-        socket.emit('spectatorLeave', { gameId: featuredGameId });
+      socket.off('gameover', onGameOver);
+      if (featuredGameIdRef.current) {
+        socket.emit('spectatorLeave', { gameId: featuredGameIdRef.current });
       }
     };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const selectGame = useCallback((gameId) => {
-    if (gameId === featuredGameId) return;
+    if (gameId === featuredGameIdRef.current) return;
 
     // Leave old room, join new one.
-    if (featuredGameId) socket.emit('spectatorLeave', { gameId: featuredGameId });
+    if (featuredGameIdRef.current) socket.emit('spectatorLeave', { gameId: featuredGameIdRef.current });
     setFeaturedGameId(gameId);
     setSpectatorState(null);
+    setGameEnded(false);
     socket.emit('spectatorJoin', { gameId });
-  }, [featuredGameId]);
+  }, []);
 
   const others = activeGames.filter((g) => g.id !== featuredGameId);
 
@@ -333,7 +360,7 @@ export default function Spectator() {
         flex: 1, minHeight: 0, position: 'relative',
       }}>
         {/* Featured */}
-        <FeaturedCard game={featuredGame} spectatorState={spectatorState} />
+        <FeaturedCard game={featuredGame} spectatorState={spectatorState} gameEnded={gameEnded} />
 
         {/* Right column: match list */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10, minHeight: 0 }}>

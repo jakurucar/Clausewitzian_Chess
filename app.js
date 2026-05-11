@@ -307,6 +307,7 @@ io.on('connection', function (socket) {
     // A game ending condition was met
     socket.on('gameover', function (msg) {
         socket.to(msg.gameId).emit('gameover', msg);
+        io.to('spectator:' + msg.gameId).emit('gameover', msg);
         if (!activeGames[msg.gameId]) return;
         activeGames[msg.gameId].board = msg.board;
         console.log("Game Over: ", msg);
@@ -445,6 +446,11 @@ io.on('connection', function (socket) {
                     moveCount: g.moveCount,
                     maxTurns: g.settings.matchSettings.maxTurns,
                 });
+            });
+            io.to('spectator:' + g.id).emit('gameupdate', {
+                gameId: g.id,
+                moveCount: g.moveCount,
+                maxTurns: g.settings.matchSettings.maxTurns,
             });
         }
         console.log("Move Complete: ", msg);

@@ -211,10 +211,9 @@ export default function Lobby() {
             </button>
             <button
               className={`cw-btn cw-btn--sm${gameFilter === 'spectatable' ? ' cw-btn--primary' : ' cw-btn--ghost'}`}
-              onClick={() => setGameFilter('spectatable')}
-              title="Spectatable filter coming soon"
+              onClick={() => { setGameFilter('spectatable'); navigate('/spectator'); }}
             >
-              Spectatable <span style={{ fontSize: 10, color: 'var(--fg-3)', fontWeight: 400 }}>(coming soon)</span>
+              Spectatable
             </button>
           </div>
 
@@ -229,7 +228,12 @@ export default function Lobby() {
                 const ageMs = g.startedAt ? Date.now() - g.startedAt : null;
                 const ageMins = ageMs != null ? Math.floor(ageMs / 60000) : null;
                 return (
-                  <div key={g.id} className="lb-game">
+                  <div
+                    key={g.id}
+                    className="lb-game"
+                    onClick={() => navigate(`/spectator?gameId=${g.id}`)}
+                    style={{ cursor: 'pointer' }}
+                  >
                     <div className="lb-game__row">
                       <span className="lb-game__pair">
                         ♔ {g.users?.white} <span style={{ color: 'var(--fg-3)' }}>vs</span> ♚ {g.users?.black}
