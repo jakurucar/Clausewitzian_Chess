@@ -327,7 +327,7 @@
 .lg-hero__h1 {
   font-family: var(--font-display);
   font-weight: 500;
-  font-size: 78px;
+  font-size: 48px;
   line-height: 1.0;
   letter-spacing: -0.035em;
   margin: 0; color: var(--fg);

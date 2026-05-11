@@ -154,6 +154,41 @@ export default function Setup() {
     handleSquareClick(square);
   }
 
+  function handleDrop(square, piece) {
+    if (!isMyZone(square)) return;
+
+    const typeChar = piece[1];
+    if (typeChar === 'K') {
+      const kingCode = `${colorPrefix}K`;
+      const existingKingSquare = Object.keys(position).find((sq) => position[sq] === kingCode);
+      if (existingKingSquare && existingKingSquare !== square) {
+        setKingCapMessage('Only one King allowed.');
+        return;
+      }
+    }
+    setKingCapMessage(null);
+
+    const cost = getPieceValueLive(piece);
+    const existingCost = position[square] ? getPieceValueLive(position[square]) : 0;
+    const newBudget = budget - existingCost + cost;
+    if (newBudget > maxBudget) return;
+
+    const newCount = position[square] ? pieceCount : pieceCount + 1;
+    if (newCount > 16) return;
+
+    setPosition({ ...position, [square]: piece });
+  }
+
+  function handleBoardDrop(e) {
+    e.preventDefault();
+    const piece = e.dataTransfer.getData('piece');
+    if (!piece) return;
+    const el = document.elementFromPoint(e.clientX, e.clientY);
+    const squareEl = el?.closest('[data-square]');
+    if (!squareEl) return;
+    handleDrop(squareEl.getAttribute('data-square'), piece);
+  }
+
   const kingCode = `${colorPrefix}K`;
   const hasKing = Object.values(position).includes(kingCode);
   const canStart = hasKing && budget <= maxBudget && !meReady;
@@ -232,18 +267,20 @@ export default function Setup() {
             <span className="cw-pill cw-pill--cream" style={{ fontSize: 11 }}>
               You · {playerColor === 'white' ? 'White' : 'Black'}
             </span>
-            <span>Place your pieces in the back two rows. Select a piece below, then click a square to place it.</span>
+            <span>Place your pieces in the back two rows. Click a piece below then click a square, or drag pieces directly onto the board.</span>
           </div>
 
-          <Chessboard options={{
-            position: boardPosition,
-            onSquareClick: ({ square }) => handleSquareClick(square),
-            onPieceClick: handlePieceClick,
-            boardOrientation,
-            allowDragging: false,
-            squareStyles: customSquareStylesAll,
-            boardStyle: { width: 'min(480px, calc(100vh - 220px))', height: 'auto' },
-          }} />
+          <div onDragOver={(e) => e.preventDefault()} onDrop={handleBoardDrop}>
+            <Chessboard options={{
+              position: boardPosition,
+              onSquareClick: ({ square }) => handleSquareClick(square),
+              onPieceClick: handlePieceClick,
+              boardOrientation,
+              allowDragging: false,
+              squareStyles: customSquareStylesAll,
+              boardStyle: { width: 'min(480px, calc(100vh - 220px))', height: 'auto' },
+            }} />
+          </div>
 
           {/* Spare panel — data-testid preserved for E2E tests */}
           <div className="su-tray" data-testid="spare-panel">
@@ -264,6 +301,11 @@ export default function Setup() {
                     className={`su-piece-slot${isSelected ? ' su-piece-slot--active' : ''}`}
                     onClick={() => setSelectedPiece(isSelected ? null : code)}
                     title={`${PIECE_NAMES[type]} (${cost} pts)`}
+                    draggable
+                    onDragStart={(e) => {
+                      e.dataTransfer.setData('piece', code);
+                      e.dataTransfer.effectAllowed = 'copy';
+                    }}
                   >
                     {PIECE_SYMBOLS[code]}
                     <span className="su-piece-slot__count">{cost}pt</span>
