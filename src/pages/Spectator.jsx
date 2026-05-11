@@ -166,29 +166,29 @@ function FeaturedCard({ game, spectatorState, gameEnded }) {
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {/* Truth board — full width, primary view */}
+          {/* Truth board — capped so the card fits the viewport */}
           <BoardPanel
             fen={spectatorState?.truth ?? null}
             label="Ground truth"
             sublabel="all pieces visible"
             accentColor="var(--violet)"
-            boardWidth="100%"
+            boardWidth="min(320px, 100%)"
           />
-          {/* Player fog views — side by side */}
+          {/* Player fog views — side by side, smaller */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
             <BoardPanel
               fen={spectatorState?.whiteView ?? null}
               label="White's view"
               sublabel="fogged"
               accentColor="var(--cream)"
-              boardWidth="100%"
+              boardWidth="min(160px, 100%)"
             />
             <BoardPanel
               fen={spectatorState?.blackView ?? null}
               label="Black's view"
               sublabel="fogged"
               accentColor="var(--claret)"
-              boardWidth="100%"
+              boardWidth="min(160px, 100%)"
             />
           </div>
         </div>

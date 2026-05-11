@@ -1,4 +1,4 @@
-import { useState, useMemo, useRef } from 'react';
+import { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Chessboard } from 'react-chessboard';
 import socket from '../socket';
@@ -189,31 +189,15 @@ export default function Setup() {
     handleDrop(squareEl.getAttribute('data-square'), piece);
   }
 
-  // Track whether a board-piece drag landed on a square (vs. off-board).
-  const boardDropHandledRef = useRef(false);
-
   function handlePieceDrop({ sourceSquare, targetSquare, piece }) {
-    boardDropHandledRef.current = true;
     if (sourceSquare === targetSquare) return true;
-    if (!isMyZone(targetSquare)) return true; // reject; piece snaps back
-    // Move within zone — remove from source, place at target.
+    if (!isMyZone(targetSquare)) return true; // reject — piece snaps back
     const newPos = { ...position };
     delete newPos[sourceSquare];
     newPos[targetSquare] = piece;
     setPosition(newPos);
     setKingCapMessage(null);
     return true;
-  }
-
-  function handlePieceDragEnd(_piece, sourceSquare) {
-    if (!boardDropHandledRef.current) {
-      // Dropped off the board — remove the piece.
-      const newPos = { ...position };
-      delete newPos[sourceSquare];
-      setPosition(newPos);
-      setKingCapMessage(null);
-    }
-    boardDropHandledRef.current = false;
   }
 
   const kingCode = `${colorPrefix}K`;
@@ -280,12 +264,12 @@ export default function Setup() {
           >
             {meReady ? 'Waiting for opponent…' : 'Start game →'}
           </button>
+          {!meReady && opponentReady && (
+            <span className="cw-eyebrow" style={{ color: 'var(--violet)', fontSize: 11, marginLeft: 8, borderLeft: '1px solid var(--line)', paddingLeft: 12 }}>
+              Opponent is ready
+            </span>
+          )}
         </div>
-        {!meReady && opponentReady && (
-          <span className="cw-eyebrow" style={{ color: 'var(--violet)', fontSize: 11 }}>
-            Opponent is ready — waiting for you
-          </span>
-        )}
       </header>
 
       <div className="su-body">
@@ -304,7 +288,6 @@ export default function Setup() {
                 onSquareClick: ({ square }) => handleSquareClick(square),
                 onPieceClick: handlePieceClick,
                 onPieceDrop: handlePieceDrop,
-                onPieceDragEnd: handlePieceDragEnd,
                 boardOrientation,
                 allowDragging: true,
                 squareStyles: customSquareStylesAll,
