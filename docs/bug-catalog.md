@@ -166,3 +166,16 @@ Manual playtest with two local browsers (Player A + Player B, then Player C adde
 - **T-01** — No E2E test for king capture → game-over flow (both players). Add to Session 7 scope.
 
 *Playtest by JK, 2026-05-10.*
+
+---
+
+## Session 5 Manual Testing — New Bugs (2026-05-10)
+
+Severity: **P0** = game-breaking | **P1** = significant wrong behavior | **P2** = minor
+
+| ID | Area | Issue | Severity | Notes |
+|----|------|-------|----------|-------|
+| B-13 | Game logic | King capture: captured king not removed from board visually; capturing player's VC points not credited | P1 | King is on a pseudo-legal square in FEN — chess.js can't remove it; checkScores may not be detecting the capture correctly |
+| B-14 | Game logic | MaxTurns not enforced: tested with maxTurns=4, white played past turn 4 without game ending; black stayed at turn 1 of 4 | P0 | Likely turn counting or game_over() check broken |
+| B-15 | Spectator | Game list doesn't auto-update when games end (resign or gameover) — stale entries persist | P2 | Workaround: ↻ refresh button added. Root cause: resign flow doesn't emit gameover to spectator rooms |
+| B-16 | Setup | Drag board piece off board snaps back instead of removing it | P2 | react-chessboard onPieceDragEnd fired before onPieceDrop — workaround: click piece to lift it, don't place it |
