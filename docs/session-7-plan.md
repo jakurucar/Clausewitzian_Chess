@@ -7,6 +7,16 @@
 
 ---
 
+## Session 8a Carry-Over
+
+Review `docs/research-testing-tooling.md` at the start of Session 7 and make the fog validation call before writing any tests:
+- **Add programmatic fog validation now** (+4 hrs): assert DOM-visible pieces match `getVisibleGrid()` output — baselines trustworthy from day one
+- **Defer**: ship baselines, track risk in bug-catalog, revisit later
+
+This decision gates Action 3 (fog rendering baselines) — do not merge baselines without making this call.
+
+---
+
 ## Known Broken Tests (fix before or during Session 7)
 
 - **S-05** (`tests/e2e/setup.spec.ts:131`) — looks for a `'Pieces'` button that opened `PieceConfigModal`; that modal was deleted in Session 6 and merged into `GameSettingsModal`. Selector needs to be updated to open `GameSettingsModal` and navigate to the Pieces tab. Fails with timeout (browser closes before button is found).
