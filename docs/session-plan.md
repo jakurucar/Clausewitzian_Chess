@@ -91,21 +91,27 @@
 
 ---
 
-## Post-MVP Roadmap
+## Remaining Sessions (updated 2026-05-11)
 
-Work after first playable game. No session plans yet — scope here for tracking.
+Sessions 1–6 and 8 are complete. Remaining:
 
-### State Persistence (pre-hosting requirement)
-`lobbyUsers`, `users`, and `activeGames` are currently in-memory and lost on every restart. This is acceptable for a local classroom demo but not for public hosting — a deploy or crash mid-game loses all active sessions. Must be addressed before going public. Likely MongoDB-backed or Redis. Add to goals explicitly before starting this work.
+| Session | Name | Goal |
+|---------|------|------|
+| 7 | Test expansion | S-05 fix + T-01–T-09 coverage; starts with R-02 fog validation call |
+| 9 | Legacy cleanup | Verify `public/` clean, Express serves `dist/` — likely no-op |
+| 10 | Security review | `/security-review` + GitHub Action audit |
+| 11 | Manual + auto bug hunt | Behavioral edge cases, Socket.io timing, exhaustive gameplay testing |
+| 12 | Quality gate | JK systematic review of everything before features begin |
 
-### Settings and Game Flow Revamp
-Admin config, piece config, and game setup are a known source of complexity and friction (noted by the original researchers too). Redesign before going public — first impressions from external testers are disproportionately shaped by onboarding friction.
+---
 
-### Dashboard Redesign + Spectator Mode
-Allow people to watch live games. Open design question: spectators see the full board (actual positions), one player's fog view, or both fog views side-by-side? Likely "full board" — most useful as a teaching tool. Design before implementing.
+## Post-MVP Features
 
-### Design Iteration
-Continue UI/UX iteration until satisfied. No fixed endpoint.
+After session 12, in rough priority order:
 
-### Public Hosting + Feedback Loop
-Deploy publicly, collect feedback from real users, iterate. State persistence and settings redesign should land before this stage to avoid noise feedback.
+1. **Host online** — requires state persistence (MongoDB or Redis for `lobbyUsers`/`users`/`activeGames`) before deploy
+2. **Lobby filters + multi-invite** — filter by player/VC/turn count, queue multiple invites
+3. **Built-in tutorial and help** — onboarding flow, fog/friction/VC explainers, help button
+4. **AI opponent** — custom TS evaluator (depth-3 minimax on visible FEN), Fairy-Stockfish hint layer; see `docs/research-chess-engines.md`
+5. **Feedback loop** — collect from real users, iterate
+6. **MCTS belief-state AI** — thesis-scale student contribution; see `docs/research-chess-engines.md`
