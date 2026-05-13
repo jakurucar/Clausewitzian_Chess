@@ -18,8 +18,10 @@
     "build": "tsc",
     "dev:client": "vite",
     "build:client": "vite build",
+    "build:e2e": "vite build --mode test",
     "test:e2e": "playwright test",
-    "test:e2e:ui": "playwright test --ui"
+    "test:e2e:ui": "playwright test --ui",
+    "test:e2e:headed": "playwright test --project=headed-drag"
   },
   "dependencies": {
     "chess.js": "1.4.0",

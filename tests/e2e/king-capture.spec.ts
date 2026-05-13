@@ -8,13 +8,13 @@
  * Test structure mirrors game-play.spec.ts: shared loginAndSetup helper,
  * workers: 1 / fullyParallel: false (playwright.config.ts).
  *
- * NOTE — Move sequence not yet implemented (see TODO below).
- * The setup, login, invite, and ready-up flow is fully wired; the assertions
- * are written and ready. What's missing is a helper that drives piece drags on
- * the play board to reach a king-capturable position.
+ * Move sequence drives moves via Play.jsx's `__onPieceDrop` window hook
+ * (exposed under `VITE_TEST_MODE`) rather than driving the drag UI. See
+ * `dragPiece` below for why; drag gesture testing is tracked separately
+ * (T-09).
  *
  * TEST_COLOR is pinned to 'inviter' by global-setup.ts, so Alice is always white.
- * VITE_TEST_VC is pinned to '0' → 'King Capture' victory condition.
+ * VITE_TEST_VC is pinned to '0' → 'King Capture' victory condition (build-time).
  */
 import { expect, Page } from '@playwright/test';
 import { test, loginAs } from './fixtures';
@@ -69,49 +69,40 @@ async function placePieces(page: Page): Promise<void> {
 }
 
 /**
- * Drag a piece from one square to another using Playwright's mouse API.
+ * Drop a piece from one square to another by invoking Play.jsx's
+ * `__onPieceDrop` window hook (exposed under `VITE_TEST_MODE`).
  *
- * react-chessboard v5 renders board squares as [data-square] divs and pieces
- * as [data-piece] children. A drag requires: mousedown on the source square's
- * piece child → mousemove to the target square → mouseup on the target.
+ * NOTE — This bypasses the drag UI. Drag-and-drop *gesture* testing is a
+ * separate open item (T-09). Several pointer-based approaches were tried:
+ *   - `page.mouse.{down,move,up}`: ~1-in-5 success against dnd-kit in
+ *     headless Chromium; flaky.
+ *   - `fromEl.dragTo(toEl)`: synthesizes HTML5 drag events, which dnd-kit
+ *     ignores. Does not work.
+ *   - `dispatchEvent('pointerdown'/'pointermove'/'pointerup')`: intermittent.
+ *   - CDP `Input.dispatchMouseEvent`: reliable for empty destinations, but
+ *     consistently fails when the destination square already holds a piece
+ *     (e.g. king-captures-king). The black king sprite at e8 disrupts
+ *     dnd-kit's `pointerWithin` collision detection so `event.over` is null
+ *     at drop time — `onPieceDrop` receives `targetSquare: null` and the
+ *     move is rejected. Confirmed: CDP succeeds on 6/7 moves (e1→e7) but
+ *     fails 100% on the e7→e8 capture move.
  *
- * The board must be visible and it must be the dragging player's turn.
+ * The `__onPieceDrop` hook calls the same `handleDrop` that real drags do,
+ * so the entire post-drop flow (rules engine → socket emit → modal render)
+ * is exercised — only the gesture itself is short-circuited. This is what
+ * matters for the B-11 regression test (king-capture → both modals open).
  */
-async function dragPiece(page: Page, from: string, to: string): Promise<void> {
-  const fromLocator = page.locator(`[data-square="${from}"]`);
-  const toLocator   = page.locator(`[data-square="${to}"]`);
-
-  const fromBox = await fromLocator.boundingBox();
-  const toBox   = await toLocator.boundingBox();
-
-  if (!fromBox || !toBox) {
-    throw new Error(`dragPiece: could not get bounding box for "${from}" or "${to}"`);
-  }
-
-  const fromX = fromBox.x + fromBox.width  / 2;
-  const fromY = fromBox.y + fromBox.height / 2;
-  const toX   = toBox.x   + toBox.width    / 2;
-  const toY   = toBox.y   + toBox.height   / 2;
-
-  await page.mouse.move(fromX, fromY);
-  await page.mouse.down();
-  // Playwright recommends intermediate steps for reliable drag-and-drop
-  await page.mouse.move(toX, toY, { steps: 10 });
-  await page.mouse.up();
-
-  // Allow one socket round-trip (move → opponent receives) to settle
-  await page.waitForTimeout(300);
-}
-
-/**
- * Wait for the active player's Pass button to be enabled, then determine
- * which page currently holds the turn.
- */
-async function whoseTurn(alice: Page, bob: Page): Promise<{ active: Page; waiting: Page }> {
-  const aliceEnabled = await alice.getByRole('button', { name: 'Pass turn' }).isEnabled();
-  return aliceEnabled
-    ? { active: alice, waiting: bob }
-    : { active: bob,   waiting: alice };
+async function dragPiece(page: Page, from: string, to: string): Promise<boolean> {
+  return await page.evaluate(
+    ([f, t]) => {
+      const fn = (window as unknown as {
+        __onPieceDrop?: (f: string, t: string) => boolean;
+      }).__onPieceDrop;
+      if (!fn) throw new Error('__onPieceDrop hook missing — was VITE_TEST_MODE set at build time?');
+      return fn(f, t);
+    },
+    [from, to] as const,
+  );
 }
 
 // ─── King capture → game-over (B-11 regression) ──────────────────────────────
@@ -120,56 +111,76 @@ test.describe('King capture → game-over modal (B-11)', () => {
   /**
    * Full king-capture flow.
    *
-   * TODO: implement the move sequence.
+   * Walks the white king from e1 → e8, capturing the black king on the final
+   * move. Black passes between each white move to keep turns alternating.
    *
-   * The test is wired end-to-end: both players are in /play, assertions are
-   * ready. What's needed is a sequence of dragPiece() calls that result in one
-   * player's king landing on the square occupied by the opponent's king.
-   *
-   * Constraints:
-   *  - Alice = white (TEST_COLOR=inviter), Bob = black (both pinned by global-setup)
-   *  - VC is always 'King Capture' (VITE_TEST_VC=0)
+   * Constraints (pinned by global-setup.ts):
+   *  - Alice = white, Bob = black
+   *  - VC = King Capture
    *  - Starting position: King e1 + Pawns a2 b2 c2 vs King e8 + Pawns a7 b7 c7
-   *  - Moves are pseudo-legal (no check/checkmate enforcement) — the king can
-   *    walk directly into and through enemy territory
-   *  - White moves first; turns must alternate (check whoseTurn() each step)
-   *
-   * Suggested route (un-optimised, needs verification against actual board):
-   *   White: Ke1→e2, Ke2→e3, Ke3→e4, Ke4→e5, Ke5→e6, Ke6→e7, Ke7→e8 (captures king)
-   *   Black must pass or move pawns between white's moves (7 black turns needed)
-   *
-   * Use `whoseTurn(alice, bob)` to detect whose turn it is before each drag,
-   * then call `dragPiece(active, from, to)`.
-   *
-   * Once moves are implemented, remove the test.skip() call below and delete
-   * this TODO block.
+   *  - Moves are pseudo-legal — king walks through check unhindered
    */
-  test.skip('king capture ends the game — both players see the game-over modal', async ({ alice, bob }) => {
+  // NOTE — This test exercises the king-capture → game-over modal flow
+  // (the B-11 regression). It uses Play.jsx's `__onPieceDrop` window hook to
+  // bypass the drag-and-drop UI; see `dragPiece` above for the rationale.
+  // Drag gesture testing is tracked separately (T-09).
+  test('king capture ends the game — both players see the game-over modal', async ({ alice, bob }) => {
+    // Friction (random per turn) can block the white king — we pass and retry
+    // when that happens, so the full sequence can take ~10-15 turns.
+    test.setTimeout(60_000);
+
     await loginAndSetup(alice, bob);
 
-    // ── Move sequence goes here ──────────────────────────────────────────────
-    // Example structure (replace with verified squares):
-    //
-    //   for (const [from, to] of whiteMoves) {
-    //     const { active } = await whoseTurn(alice, bob);
-    //     await dragPiece(active, from, to);
-    //   }
-    //
-    // The loop must interleave white and black moves. Both players need to
-    // move — not just the attacker — or the server will reject out-of-turn moves.
-    //
-    // Sequence sketch:
-    //   White Ke1→e2 | Black pass (or Ka8→a7)
-    //   White Ke2→e3 | Black pass
-    //   White Ke3→e4 | Black pass
-    //   White Ke4→e5 | Black pass
-    //   White Ke5→e6 | Black pass
-    //   White Ke6→e7 | Black pass
-    //   White Ke7→e8 (king capture)
-    //
-    // Note: "Pass turn" button is a React button, not a drag. Use:
-    //   await active.getByRole('button', { name: 'Pass turn' }).click();
-    // ── ─────────────────────────────────────────────────────────────────────
+    // ── Move sequence ────────────────────────────────────────────────────────
+    // White marches the king up the e-file. Each turn:
+    //   - if it's alice's turn and the king-move drop is accepted → advance
+    //     to next square (friction-on-king returns false from handleDrop;
+    //     pass instead to advance friction)
+    //   - if it's bob's turn → pass.
+    const whiteKingPath: Array<[string, string]> = [
+      ['e1', 'e2'],
+      ['e2', 'e3'],
+      ['e3', 'e4'],
+      ['e4', 'e5'],
+      ['e5', 'e6'],
+      ['e6', 'e7'],
+      ['e7', 'e8'], // captures black king
+    ];
+
+    const alicePass = alice.getByRole('button', { name: 'Pass turn' });
+    const bobPass   = bob.getByRole('button', { name: 'Pass turn' });
+
+    let pathIdx = 0;
+    const MAX_ITERS = 25;
+
+    for (let iter = 0; iter < MAX_ITERS && pathIdx < whiteKingPath.length; iter++) {
+      // Wait for Alice's turn — Pass enabled on Alice = her turn.
+      await expect(alicePass).toBeEnabled({ timeout: 5_000 });
+
+      const [from, to] = whiteKingPath[pathIdx];
+      const moved = await dragPiece(alice, from, to);
+
+      if (moved) {
+        pathIdx++;
+        if (pathIdx === whiteKingPath.length) break; // king-capture: no more turns
+      } else {
+        // Drop rejected — friction on king this turn. Pass instead.
+        await alicePass.click();
+        await expect(alicePass).toBeDisabled({ timeout: 3_000 });
+      }
+
+      // Bob's turn — wait for his pass to enable, then pass.
+      await expect(bobPass).toBeEnabled({ timeout: 8_000 });
+      await bobPass.click();
+
+      // Allow server / sockets to settle before the next iteration. Without
+      // this the rapid-fire pace can desync alice/bob's turn state.
+      await alice.waitForTimeout(250);
+    }
+
+    if (pathIdx < whiteKingPath.length) {
+      throw new Error(`King-capture sequence did not complete within ${MAX_ITERS} iters (stuck at step ${pathIdx})`);
+    }
 
     // ── Assertions ───────────────────────────────────────────────────────────
 

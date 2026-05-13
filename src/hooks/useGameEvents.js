@@ -57,9 +57,20 @@ export function useGameEvents(rulesRef, pendingMoveRef) {
       useGameStore.getState().setActualFEN(fen);
       useGameStore.getState().setVisibleFEN(getVisibleFEN(fen, playerColor, caps));
       advanceFriction();
+      // Mirror Play.jsx's executeMove/handlePass: keep gameStore.moveNumber in
+      // sync with rulesRef so receiver-side reads see the same value as sender.
+      useGameStore.getState().setMoveNumber(rulesRef.current.get_move_number());
       // Only return turn to local player if the game hasn't ended (P-06/P-15).
       if (!rulesRef.current.game_over()) {
         useGameStore.getState().setIsMyTurn(true);
+      } else {
+        // Game ended on opponent's move via max_turns. The capturing-player path
+        // (kingcapture) sets its own reason; this branch covers the symmetric
+        // max_turns case so the receiver's modal displays "Maximum turns reached."
+        // alongside the comparescores that follows.
+        if (!useGameStore.getState().gameEndReason) {
+          useGameStore.getState().setGameEndReason('max_turns');
+        }
       }
     }
 
@@ -76,6 +87,14 @@ export function useGameEvents(rulesRef, pendingMoveRef) {
 
       useGameStore.getState().setOpponentScores(msg.scores);
       useGameStore.getState().setGameOver(true);
+      // Default game-end reason to 'max_turns' when receiving comparescores
+      // without a prior reason — resign and king_capture paths set their own
+      // reasons before this fires. Receiver-side flows lacked this previously,
+      // leaving the modal's reason-line empty when the opponent's last move
+      // (a pass) triggered game_over.
+      if (!useGameStore.getState().gameEndReason) {
+        useGameStore.getState().setGameEndReason('max_turns');
+      }
 
       const { sentScores } = useGameStore.getState();
       if (!sentScores) {

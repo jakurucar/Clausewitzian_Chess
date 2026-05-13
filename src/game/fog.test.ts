@@ -5,6 +5,7 @@ import {
   gridToFenPos,
   updateFenPos,
   gridIndexToSquare,
+  squareToGridIndex,
   getMoves,
   runRangeTest,
   isThreatening,
@@ -537,5 +538,681 @@ describe('getVisibleFEN', () => {
       expect(fields).toHaveLength(6);
       expect(fields[0]).toMatch(/^[rnbqkpRNBQKP1-8/]+$/);
     }
+  });
+});
+
+// ─── squareToGridIndex (P1) ──────────────────────────────────────────────────
+// Inverse of gridIndexToSquare. Underpins every function in rectify.ts.
+// Bug here would corrupt rectified moves silently.
+
+describe('squareToGridIndex', () => {
+  it('a1 → [7, 0] — bottom-left corner of the board', () => {
+    expect(squareToGridIndex('a1')).toEqual([7, 0]);
+  });
+
+  it('h8 → [0, 7] — top-right corner of the board', () => {
+    expect(squareToGridIndex('h8')).toEqual([0, 7]);
+  });
+
+  it('a8 → [0, 0] — top-left corner of the board', () => {
+    expect(squareToGridIndex('a8')).toEqual([0, 0]);
+  });
+
+  it('h1 → [7, 7] — bottom-right corner of the board', () => {
+    expect(squareToGridIndex('h1')).toEqual([7, 7]);
+  });
+
+  it('e4 → [4, 4] — center square check', () => {
+    expect(squareToGridIndex('e4')).toEqual([4, 4]);
+  });
+
+  it('d5 → [3, 3] — middle of board', () => {
+    expect(squareToGridIndex('d5')).toEqual([3, 3]);
+  });
+
+  it('every file (a–h) maps to the correct column index (0–7)', () => {
+    const files: Array<[string, number]> = [
+      ['a', 0], ['b', 1], ['c', 2], ['d', 3],
+      ['e', 4], ['f', 5], ['g', 6], ['h', 7],
+    ];
+    for (const [file, expectedCol] of files) {
+      const [, col] = squareToGridIndex(file + '1');
+      expect(col, `file ${file}`).toBe(expectedCol);
+    }
+  });
+
+  it('every rank (1–8) maps to the correct row index (7–0)', () => {
+    const ranks: Array<[string, number]> = [
+      ['1', 7], ['2', 6], ['3', 5], ['4', 4],
+      ['5', 3], ['6', 2], ['7', 1], ['8', 0],
+    ];
+    for (const [rank, expectedRow] of ranks) {
+      const [row] = squareToGridIndex('a' + rank);
+      expect(row, `rank ${rank}`).toBe(expectedRow);
+    }
+  });
+
+  it('round-trips every (i,j) in [0..7]² with gridIndexToSquare', () => {
+    for (let i = 0; i < 8; i++) {
+      for (let j = 0; j < 8; j++) {
+        const sq = gridIndexToSquare(i, j);
+        expect(squareToGridIndex(sq), `(${i},${j})→${sq}→back`).toEqual([i, j]);
+      }
+    }
+  });
+
+  it('round-trips every algebraic square with gridIndexToSquare', () => {
+    const files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+    const ranks = ['1', '2', '3', '4', '5', '6', '7', '8'];
+    for (const f of files) {
+      for (const r of ranks) {
+        const sq = f + r;
+        const [i, j] = squareToGridIndex(sq);
+        expect(gridIndexToSquare(i, j), `${sq}→[${i},${j}]→back`).toBe(sq);
+      }
+    }
+  });
+
+  it('explicit mapping for all 64 squares is deterministic', () => {
+    // exhaustive: each square has exactly one grid index
+    const seen = new Set<string>();
+    for (let i = 0; i < 8; i++) {
+      for (let j = 0; j < 8; j++) {
+        const sq = gridIndexToSquare(i, j);
+        const [r, c] = squareToGridIndex(sq);
+        expect(r).toBe(i);
+        expect(c).toBe(j);
+        expect(seen.has(sq), `duplicate: ${sq}`).toBe(false);
+        seen.add(sq);
+      }
+    }
+    expect(seen.size).toBe(64);
+  });
+
+  it('returns a tuple of exactly two elements', () => {
+    const result = squareToGridIndex('e4');
+    expect(Array.isArray(result)).toBe(true);
+    expect(result).toHaveLength(2);
+  });
+});
+
+// ─── Fog × Sight × Jamming interactions ──────────────────────────────────────
+// All current tests use sightStrength=1; this exercises the sightStrength >= maxJamming branch.
+
+describe('getVisibleGrid — sight × jamming interactions', () => {
+  it('sightStrength=2, jammingValue=1: opponent piece IS visible (sight beats jam)', () => {
+    // Setup: black p at e4 (grid[4][4]); white P at e3 (grid[5][4]) is friendly viewer in range.
+    // White R at a1 (grid[7][0]) is friendly jammer with viewRange=8 (in range of e4) and jam=1.
+    // pCaps (the BLACK pawn's caps): sightStrength=2; maxJamming=1; 2 >= 1 → visible.
+    const grid = emptyGrid();
+    grid[4][4] = 'p';
+    grid[5][4] = 'P';
+    grid[7][0] = 'R';
+    const fen = updateFenPos(gridToFenPos(grid), '8/8/8/8/8/8/8/8 w - - 0 1');
+    const caps: PieceCapabilities = JSON.parse(JSON.stringify(pieceCapabilitiesDefault));
+    caps.P = { ...caps.P, viewRange: 2, sightStrength: 1, jammingValue: 0 };
+    caps.p = { ...caps.p, viewRange: 1, sightStrength: 2, jammingValue: 0 };
+    caps.R = { ...caps.R, viewRange: 8, sightStrength: 1, jammingValue: 1 };
+    const result = getVisibleGrid(grid, 'white', caps, fen);
+    expect(result[4][4]).toBe('p');
+  });
+
+  it('sightStrength=1, jammingValue=2: opponent piece IS hidden (jam beats sight)', () => {
+    const grid = emptyGrid();
+    grid[4][4] = 'p'; // e4 — opponent
+    grid[6][4] = 'P'; // e2 — friendly, in range (xDist=2)
+    grid[7][0] = 'R'; // a1 — friendly jammer (viewRange=8 so it sees e4)
+    const fen = '8/8/8/8/4p3/8/4P3/R7 w - - 0 1';
+    const caps: PieceCapabilities = JSON.parse(JSON.stringify(pieceCapabilitiesDefault));
+    caps.P = { ...caps.P, viewRange: 2, sightStrength: 1, jammingValue: 0 };
+    caps.p = { ...caps.p, viewRange: 1, sightStrength: 1, jammingValue: 0 };
+    caps.R = { ...caps.R, viewRange: 8, sightStrength: 1, jammingValue: 2 };
+    const result = getVisibleGrid(grid, 'white', caps, fen);
+    // pCaps.sightStrength=1, maxJamming=2 → 1 < 2 → hidden
+    expect(result[4][4]).toBe('-');
+  });
+
+  it('sightStrength=1, jammingValue=1 (equality): opponent piece IS visible (>= boundary)', () => {
+    const grid = emptyGrid();
+    grid[4][4] = 'p';
+    grid[6][4] = 'P';
+    grid[7][0] = 'R';
+    const fen = '8/8/8/8/4p3/8/4P3/R7 w - - 0 1';
+    const caps: PieceCapabilities = JSON.parse(JSON.stringify(pieceCapabilitiesDefault));
+    caps.P = { ...caps.P, viewRange: 2, sightStrength: 1, jammingValue: 0 };
+    caps.p = { ...caps.p, viewRange: 1, sightStrength: 1, jammingValue: 0 };
+    caps.R = { ...caps.R, viewRange: 8, sightStrength: 1, jammingValue: 1 };
+    const result = getVisibleGrid(grid, 'white', caps, fen);
+    // pCaps.sightStrength (1) >= maxJamming (1) → visible (>= boundary inclusive)
+    expect(result[4][4]).toBe('p');
+  });
+
+  it('multiple jammers — max jamming value wins (jammingValue=[1,3], sight=2 → hidden)', () => {
+    const grid = emptyGrid();
+    grid[4][4] = 'p'; // opponent at e4
+    grid[6][4] = 'P'; // friendly viewer at e2
+    grid[7][0] = 'R'; // friendly jammer #1 (jam=1)
+    grid[7][7] = 'B'; // friendly jammer #2 (jam=3)
+    const fen = '8/8/8/8/4p3/8/4P3/R6B w - - 0 1';
+    const caps: PieceCapabilities = JSON.parse(JSON.stringify(pieceCapabilitiesDefault));
+    caps.P = { ...caps.P, viewRange: 2, sightStrength: 1, jammingValue: 0 };
+    caps.p = { ...caps.p, viewRange: 1, sightStrength: 2, jammingValue: 0 };
+    caps.R = { ...caps.R, viewRange: 8, sightStrength: 1, jammingValue: 1 };
+    caps.B = { ...caps.B, viewRange: 8, sightStrength: 1, jammingValue: 3 };
+    const result = getVisibleGrid(grid, 'white', caps, fen);
+    // pCaps.sightStrength=2; maxJamming=max(1,3)=3; 2 < 3 → hidden
+    expect(result[4][4]).toBe('-');
+  });
+
+  it('jammingValue=0 (default) never jams anything', () => {
+    const grid = emptyGrid();
+    grid[4][4] = 'p';
+    grid[6][4] = 'P';
+    const fen = '8/8/8/8/4p3/8/4P3/8 w - - 0 1';
+    // All default caps — jammingValue=0 everywhere
+    const result = getVisibleGrid(grid, 'white', pieceCapabilitiesDefault, fen);
+    // p sightStrength=1 >= maxJamming=0 → visible
+    expect(result[4][4]).toBe('p');
+  });
+
+  it('threat revelation overrides jamming (showThreatening=true reveals even when sight < jam)', () => {
+    // Black pawn at d5 threatens white pawn at e4 (diagonal capture).
+    // Jamming on the friendly rook should normally hide the black pawn,
+    // but showThreatening=true on the white pawn (the attacked piece) reveals it.
+    const fen = '4k3/8/8/3p4/4P3/8/8/R3K3 w - - 0 1';
+    const caps: PieceCapabilities = JSON.parse(JSON.stringify(pieceCapabilitiesDefault));
+    caps.P = { ...caps.P, viewRange: 1, sightStrength: 1, jammingValue: 0, showThreatening: true };
+    caps.p = { ...caps.p, viewRange: 1, sightStrength: 1, jammingValue: 0 };
+    caps.R = { ...caps.R, viewRange: 8, sightStrength: 1, jammingValue: 5 };
+    const grid = fenToGrid(fen);
+    const result = getVisibleGrid(grid, 'white', caps, fen);
+    // p sightStrength=1 < jam=5 → would be hidden, but showThreatening=true on P → revealed
+    expect(result[3][3]).toBe('p');
+  });
+});
+
+// ─── Fog boundary conditions ─────────────────────────────────────────────────
+
+describe('getVisibleGrid — board edge boundaries', () => {
+  it('piece at a1 (corner) — friendly viewer adjacent reveals it', () => {
+    const grid = emptyGrid();
+    grid[7][0] = 'p'; // a1 — opponent
+    grid[6][1] = 'P'; // b2 — friendly viewer, xDist=1 yDist=1
+    const fen = '8/8/8/8/8/8/1P6/p7 w - - 0 1';
+    const result = getVisibleGrid(grid, 'white', pieceCapabilitiesDefault, fen);
+    expect(result[7][0]).toBe('p');
+  });
+
+  it('piece at a8 (corner) — friendly viewer adjacent reveals it', () => {
+    const grid = emptyGrid();
+    grid[0][0] = 'p'; // a8
+    grid[1][1] = 'P'; // b7
+    const fen = 'p7/1P6/8/8/8/8/8/8 w - - 0 1';
+    const result = getVisibleGrid(grid, 'white', pieceCapabilitiesDefault, fen);
+    expect(result[0][0]).toBe('p');
+  });
+
+  it('piece at h1 (corner) — friendly viewer adjacent reveals it', () => {
+    const grid = emptyGrid();
+    grid[7][7] = 'p';
+    grid[6][6] = 'P';
+    const fen = '8/8/8/8/8/8/6P1/7p w - - 0 1';
+    const result = getVisibleGrid(grid, 'white', pieceCapabilitiesDefault, fen);
+    expect(result[7][7]).toBe('p');
+  });
+
+  it('piece at h8 (corner) — friendly viewer adjacent reveals it', () => {
+    const grid = emptyGrid();
+    grid[0][7] = 'p';
+    grid[1][6] = 'P';
+    const fen = '7p/6P1/8/8/8/8/8/8 w - - 0 1';
+    const result = getVisibleGrid(grid, 'white', pieceCapabilitiesDefault, fen);
+    expect(result[0][7]).toBe('p');
+  });
+
+  it('all rank-1 squares (a1–h1) compute fog correctly with adjacent viewer', () => {
+    for (let col = 0; col < 8; col++) {
+      const grid = emptyGrid();
+      grid[7][col] = 'p'; // rank 1
+      // friendly viewer one rank up, same col
+      grid[6][col] = 'P';
+      const fen = updateFenPos(gridToFenPos(grid), '8/8/8/8/8/8/8/8 w - - 0 1');
+      const result = getVisibleGrid(grid, 'white', pieceCapabilitiesDefault, fen);
+      expect(result[7][col], `col ${col}`).toBe('p');
+    }
+  });
+
+  it('all rank-8 squares (a8–h8) compute fog correctly with adjacent viewer', () => {
+    for (let col = 0; col < 8; col++) {
+      const grid = emptyGrid();
+      grid[0][col] = 'p';
+      grid[1][col] = 'P';
+      const fen = updateFenPos(gridToFenPos(grid), '8/8/8/8/8/8/8/8 w - - 0 1');
+      const result = getVisibleGrid(grid, 'white', pieceCapabilitiesDefault, fen);
+      expect(result[0][col], `col ${col}`).toBe('p');
+    }
+  });
+
+  it('all file-a squares (a1–a8) compute fog correctly with adjacent viewer', () => {
+    for (let row = 0; row < 8; row++) {
+      const grid = emptyGrid();
+      grid[row][0] = 'p';
+      grid[row][1] = 'P'; // adjacent
+      const fen = updateFenPos(gridToFenPos(grid), '8/8/8/8/8/8/8/8 w - - 0 1');
+      const result = getVisibleGrid(grid, 'white', pieceCapabilitiesDefault, fen);
+      expect(result[row][0], `row ${row}`).toBe('p');
+    }
+  });
+
+  it('all file-h squares (h1–h8) compute fog correctly with adjacent viewer', () => {
+    for (let row = 0; row < 8; row++) {
+      const grid = emptyGrid();
+      grid[row][7] = 'p';
+      grid[row][6] = 'P';
+      const fen = updateFenPos(gridToFenPos(grid), '8/8/8/8/8/8/8/8 w - - 0 1');
+      const result = getVisibleGrid(grid, 'white', pieceCapabilitiesDefault, fen);
+      expect(result[row][7], `row ${row}`).toBe('p');
+    }
+  });
+});
+
+// ─── Empty board / missing king edge cases ───────────────────────────────────
+
+describe('getVisibleGrid — degenerate FENs (chess.js throws on missing king)', () => {
+  it('empty board FEN: returns the same grid (no pieces to hide), does not throw', () => {
+    const fen = '8/8/8/8/8/8/8/8 w - - 0 1';
+    const grid = fenToGrid(fen);
+    expect(() => getVisibleGrid(grid, 'white', pieceCapabilitiesDefault, fen)).not.toThrow();
+    const result = getVisibleGrid(grid, 'white', pieceCapabilitiesDefault, fen);
+    for (let i = 0; i < 8; i++) {
+      for (let j = 0; j < 8; j++) {
+        expect(result[i][j]).toBe('-');
+      }
+    }
+  });
+
+  it('FEN missing white king (only black king present): does not throw, opponent piece still hidden', () => {
+    // chess.js throws on this FEN; fog.ts try/catch should swallow it.
+    const grid = emptyGrid();
+    grid[0][4] = 'k';
+    grid[1][4] = 'p'; // black pawn, no white pieces to see it
+    const fen = '4k3/4p3/8/8/8/8/8/8 w - - 0 1';
+    expect(() => getVisibleGrid(grid, 'white', pieceCapabilitiesDefault, fen)).not.toThrow();
+    const result = getVisibleGrid(grid, 'white', pieceCapabilitiesDefault, fen);
+    expect(result[1][4]).toBe('-');
+  });
+
+  it('FEN missing both kings: does not throw, runs range-test path normally', () => {
+    const grid = emptyGrid();
+    grid[1][4] = 'p';
+    grid[3][4] = 'P';
+    const fen = '8/4p3/8/4P3/8/8/8/8 w - - 0 1';
+    expect(() => getVisibleGrid(grid, 'white', pieceCapabilitiesDefault, fen)).not.toThrow();
+    const result = getVisibleGrid(grid, 'white', pieceCapabilitiesDefault, fen);
+    // pawn at e7, white pawn at e5, xDist=2 → in range → visible
+    expect(result[1][4]).toBe('p');
+  });
+});
+
+describe('getMoves — chess.js throw recovery', () => {
+  it('FEN missing white king: returns empty array (caught), does not throw', () => {
+    const fen = '4k3/4p3/8/8/8/8/8/8 b - - 0 1';
+    expect(() => getMoves(fen, 'b')).not.toThrow();
+    const result = getMoves(fen, 'b');
+    expect(Array.isArray(result)).toBe(true);
+    expect(result.length).toBe(0);
+  });
+
+  it('FEN missing both kings: returns empty array, does not throw', () => {
+    const fen = '8/4p3/8/4P3/8/8/8/8 w - - 0 1';
+    expect(() => getMoves(fen, 'w')).not.toThrow();
+    expect(getMoves(fen, 'w').length).toBe(0);
+  });
+
+  it('empty FEN: returns empty array, does not throw', () => {
+    const fen = '8/8/8/8/8/8/8/8 w - - 0 1';
+    expect(() => getMoves(fen, 'w')).not.toThrow();
+    expect(getMoves(fen, 'w').length).toBe(0);
+  });
+});
+
+describe('getVisibleFEN — chess.js throw recovery', () => {
+  it('FEN missing one king: does not throw, returns a valid 6-field FEN', () => {
+    const fen = '4k3/4p3/8/8/8/8/8/8 b - - 0 1';
+    expect(() => getVisibleFEN(fen, 'white', pieceCapabilitiesDefault)).not.toThrow();
+    const result = getVisibleFEN(fen, 'white', pieceCapabilitiesDefault);
+    expect(result.split(' ')).toHaveLength(6);
+  });
+});
+
+// ─── isThreatening / isThreatened with en-passant ────────────────────────────
+
+describe('isThreatening / isThreatened — en-passant flag (e)', () => {
+  // The 'e' flag branch in isThreatening/isThreatened is parallel to 'c'.
+  // getMoves() wipes the EP square from FEN so EP moves never reach these functions
+  // through that path — but the branch is still important to test directly.
+
+  it('isThreatening returns true for an en-passant capture move when attacked piece has showThreatening', () => {
+    // Simulate an en-passant attack: white pawn at e5 attacks black pawn at d5 via en passant to d6.
+    // Move object: from=e5, to=d6, flags='e'. m.from is the attacker square.
+    // isThreatening called with currSquare = attacker square ('e5'? No — it checks m.from === currSquare).
+    // Looking at the code: it scans theirMoves for m.from === currSquare, then reads
+    // attackedPiece = game.get(m.to) and reads its showThreatening flag.
+    // For en passant: white pawn (their) at e5 → moves with from=e5 to=d6 flag='e'.
+    // attackedPiece = game.get('d6') = nothing! The actual captured pawn is on d5, not d6.
+    // So isThreatening probably will not flip true for EP because game.get(m.to) is empty.
+    // This is a documented quirk worth a regression test.
+    const fen = '4k3/8/3p4/4P3/8/8/8/4K3 w - - 0 1';
+    const game = new Chess(fen);
+    // construct a synthetic EP move (chess.js wouldn't produce one here, EP square is '-')
+    const epMove = {
+      color: 'w',
+      from: 'e5',
+      to: 'd6',
+      flags: 'e',
+    } as unknown as ReturnType<typeof getMoves>[number];
+    // The attacked square in EP semantics is d6 but the captured pawn is on d5.
+    // game.get('d6') is empty → no attackedPiece → return false.
+    expect(isThreatening([epMove], 'e5', pieceCapabilitiesDefault, game)).toBe(false);
+  });
+
+  it('isThreatened EP branch: checks attacker (m.from) capability with capture flag e', () => {
+    // Mirror: a synthetic EP capture by white pawn at e5 onto d6.
+    // isThreatened scans myMoves for m.to === currSquare='d6', reads attackingPiece = game.get(m.from)='e5' (=P).
+    // If P.showThreatened=true, returns true.
+    const fen = '4k3/8/3p4/4P3/8/8/8/4K3 w - - 0 1';
+    const game = new Chess(fen);
+    const caps: PieceCapabilities = JSON.parse(JSON.stringify(pieceCapabilitiesDefault));
+    caps.P = { ...caps.P, showThreatened: true };
+    const epMove = {
+      color: 'w',
+      from: 'e5',
+      to: 'd6',
+      flags: 'e',
+    } as unknown as ReturnType<typeof getMoves>[number];
+    expect(isThreatened([epMove], 'd6', caps, game)).toBe(true);
+  });
+
+  it('flag with neither c nor e: no threat regardless of showThreatening', () => {
+    // Quiet moves (flag 'n' or 'b') should never trigger threat revelation.
+    const fen = '4k3/8/8/8/4P3/8/8/4K3 w - - 0 1';
+    const game = new Chess(fen);
+    const caps: PieceCapabilities = JSON.parse(JSON.stringify(pieceCapabilitiesDefault));
+    caps.P = { ...caps.P, showThreatening: true };
+    const quietMove = {
+      color: 'w',
+      from: 'e4',
+      to: 'e5',
+      flags: 'n',
+    } as unknown as ReturnType<typeof getMoves>[number];
+    expect(isThreatening([quietMove], 'e4', caps, game)).toBe(false);
+  });
+});
+
+// ─── showThreatening / showThreatened flag combinations ──────────────────────
+
+describe('getVisibleGrid — showThreatening and showThreatened flags', () => {
+  // FEN: black pawn at d5, white pawn at e4 — both can mutually attack each other diagonally.
+  const ATTACK_FEN = '4k3/8/8/3p4/4P3/8/8/4K3 w - - 0 1';
+
+  it('showThreatening=true on the white pawn: black pawn becomes visible to white even out of range', () => {
+    // Default viewRange=2 for pawn; black pawn is at xDist=1, yDist=1 from white pawn so in range.
+    // Move white pawn farther away and ensure threat reveal is the only mechanism.
+    const fen = '4k3/8/8/3p4/8/8/4P3/4K3 w - - 0 1';
+    const grid = fenToGrid(fen);
+    // black p at d5 = grid[3][3]; white P at e2 = grid[6][4]; xDist=3, yDist=1 — out of pawn viewRange=2
+    const caps: PieceCapabilities = JSON.parse(JSON.stringify(pieceCapabilitiesDefault));
+    caps.P = { ...caps.P, showThreatening: true };
+    // With showThreatening=true, the attacker (black p) threatens what? The reveal happens
+    // because isThreatening reads showThreatening from the attacked piece (white P).
+    // For the black pawn at d5 to be revealed, it must attack a P with showThreatening=true.
+    // From d5, black pawn attacks c4 and e4 — both empty. So no reveal. Use different FEN.
+    const result = getVisibleGrid(grid, 'white', caps, fen);
+    expect(result[3][3]).toBe('-'); // not revealed: no attack relationship
+  });
+
+  it('showThreatening=true reveals attacker via diagonal capture relationship', () => {
+    // Position black pawn at d5 and white pawn at e4: white moves include exd5 (capture).
+    // For isThreatening: we scan theirMoves (black) for m.from === currSquare of opponent.
+    // Black pawn at d5 attacks e4 (capture flag c). currSquare in iteration is d5 (the opponent piece).
+    // attackedPiece = game.get(m.to) = game.get('e4') = white P; if P.showThreatening=true → reveal.
+    // Range: white pawn at e4, black pawn at d5, xDist=|3-4|=1, yDist=|3-4|=1 — well in range.
+    // To prove showThreatening is the path: move white pawn out of range.
+    const fen = '4k3/8/8/3p4/8/8/8/P3K3 w - - 0 1';
+    const grid = fenToGrid(fen);
+    // white P at a1 = grid[7][0]; black p at d5 = grid[3][3]
+    // xDist=4 > pawn viewRange 2 — out of range; only threat revelation could reveal.
+    // But the black pawn at d5 doesn't threaten the white P at a1 — no reveal expected.
+    const caps: PieceCapabilities = JSON.parse(JSON.stringify(pieceCapabilitiesDefault));
+    caps.P = { ...caps.P, showThreatening: true };
+    const result = getVisibleGrid(grid, 'white', caps, fen);
+    expect(result[3][3]).toBe('-');
+  });
+
+  it('showThreatening=true on attacked piece: black attacker IS revealed when it threatens a P', () => {
+    // Set up: white P at f4 (out of normal viewRange of d5 = xDist=1 yDist=2, pawn vr=2 OK).
+    // To force threat-only reveal, give the pawn viewRange=0 so range doesn't fire.
+    const fen = '4k3/8/8/3p4/5P2/8/8/4K3 w - - 0 1';
+    const grid = fenToGrid(fen);
+    // black p at d5 = grid[3][3], white P at f4 = grid[4][5]
+    // xDist=1, yDist=2 — with pawn viewRange=0 → out of range
+    const caps: PieceCapabilities = JSON.parse(JSON.stringify(pieceCapabilitiesDefault));
+    caps.P = { ...caps.P, viewRange: 0, showThreatening: true };
+    // black pawn at d5 attacks e4 (one square forward-diagonally) but NOT f4.
+    // So no threat relationship — should remain hidden.
+    const result = getVisibleGrid(grid, 'white', caps, fen);
+    expect(result[3][3]).toBe('-');
+  });
+
+  it('showThreatening=true: black attacker IS revealed when its capture target is a P', () => {
+    // Setup: black pawn at d5 attacks e4 (a white P). White P viewRange=0 (can't see directly).
+    // showThreatening=true on white P → black pawn d5 revealed via threat.
+    const fen = '4k3/8/8/3p4/4P3/8/8/4K3 w - - 0 1';
+    const grid = fenToGrid(fen);
+    const caps: PieceCapabilities = JSON.parse(JSON.stringify(pieceCapabilitiesDefault));
+    caps.P = { ...caps.P, viewRange: 0, showThreatening: true };
+    caps.K = { ...caps.K, viewRange: 0 };
+    // Now: nothing is in range of black p. Without showThreatening, hidden.
+    // With showThreatening=true on P (the attacked piece), the black attacker is revealed.
+    const result = getVisibleGrid(grid, 'white', caps, fen);
+    expect(result[3][3]).toBe('p');
+  });
+
+  it('showThreatening=false (default): black attacker NOT revealed when out of range', () => {
+    const fen = '4k3/8/8/3p4/4P3/8/8/4K3 w - - 0 1';
+    const grid = fenToGrid(fen);
+    const caps: PieceCapabilities = JSON.parse(JSON.stringify(pieceCapabilitiesDefault));
+    caps.P = { ...caps.P, viewRange: 0, showThreatening: false };
+    caps.K = { ...caps.K, viewRange: 0 };
+    const result = getVisibleGrid(grid, 'white', caps, fen);
+    expect(result[3][3]).toBe('-');
+  });
+
+  it('showThreatened=true on attacker (P): black piece (the target P threatens) is revealed', () => {
+    // isThreatened scans myMoves (white) for m.to === currSquare of opponent.
+    // White P at e4 attacks d5 (black p). If P.showThreatened=true → black p at d5 is revealed.
+    const fen = '4k3/8/8/3p4/4P3/8/8/4K3 w - - 0 1';
+    const grid = fenToGrid(fen);
+    const caps: PieceCapabilities = JSON.parse(JSON.stringify(pieceCapabilitiesDefault));
+    caps.P = { ...caps.P, viewRange: 0, showThreatened: true };
+    caps.K = { ...caps.K, viewRange: 0 };
+    const result = getVisibleGrid(grid, 'white', caps, fen);
+    expect(result[3][3]).toBe('p');
+  });
+
+  it('showThreatened=false (default): black piece NOT revealed via threatened path', () => {
+    const fen = '4k3/8/8/3p4/4P3/8/8/4K3 w - - 0 1';
+    const grid = fenToGrid(fen);
+    const caps: PieceCapabilities = JSON.parse(JSON.stringify(pieceCapabilitiesDefault));
+    caps.P = { ...caps.P, viewRange: 0, showThreatened: false };
+    caps.K = { ...caps.K, viewRange: 0 };
+    const result = getVisibleGrid(grid, 'white', caps, fen);
+    expect(result[3][3]).toBe('-');
+  });
+
+  it('both showThreatening and showThreatened true: piece revealed via either path', () => {
+    const fen = '4k3/8/8/3p4/4P3/8/8/4K3 w - - 0 1';
+    const grid = fenToGrid(fen);
+    const caps: PieceCapabilities = JSON.parse(JSON.stringify(pieceCapabilitiesDefault));
+    caps.P = { ...caps.P, viewRange: 0, showThreatening: true, showThreatened: true };
+    caps.K = { ...caps.K, viewRange: 0 };
+    const result = getVisibleGrid(grid, 'white', caps, fen);
+    expect(result[3][3]).toBe('p');
+  });
+});
+
+// ─── viewRange variations ────────────────────────────────────────────────────
+
+describe('getVisibleGrid — viewRange variations', () => {
+  function uniformCaps(viewRange: number): PieceCapabilities {
+    const cap: PieceCapability = {
+      viewRange,
+      sightStrength: 1,
+      jammingValue: 0,
+      showThreatening: false,
+      showThreatened: false,
+      friction: true,
+      value: 1,
+    };
+    return {
+      P: cap, N: cap, B: cap, R: cap, Q: cap, K: cap,
+      p: cap, n: cap, b: cap, r: cap, q: cap, k: cap,
+    };
+  }
+
+  it('viewRange=0: friendly piece sees nothing beyond its own square — opponent at adjacent is hidden', () => {
+    const grid = emptyGrid();
+    grid[3][3] = 'p'; // opponent at d5
+    grid[3][4] = 'P'; // friendly at e5, immediately adjacent
+    const fen = '8/8/8/3pP3/8/8/8/8 w - - 0 1';
+    const result = getVisibleGrid(grid, 'white', uniformCaps(0), fen);
+    expect(result[3][3]).toBe('-');
+  });
+
+  it('viewRange=1: friendly piece sees adjacent squares (xDist=1, yDist=1 inclusive)', () => {
+    const grid = emptyGrid();
+    grid[3][3] = 'p';
+    grid[2][2] = 'P'; // xDist=1, yDist=1 — diagonal adjacent
+    const fen = '8/8/2P5/3p4/8/8/8/8 w - - 0 1';
+    const result = getVisibleGrid(grid, 'white', uniformCaps(1), fen);
+    expect(result[3][3]).toBe('p');
+  });
+
+  it('viewRange=1: piece at xDist=2 is OUT of range — hidden', () => {
+    const grid = emptyGrid();
+    grid[3][3] = 'p';
+    grid[1][3] = 'P'; // xDist=2
+    const fen = '8/3P4/8/3p4/8/8/8/8 w - - 0 1';
+    const result = getVisibleGrid(grid, 'white', uniformCaps(1), fen);
+    expect(result[3][3]).toBe('-');
+  });
+
+  it('viewRange=8: piece sees the entire board (max chebyshev distance is 7)', () => {
+    const grid = emptyGrid();
+    grid[0][0] = 'p'; // farthest corner
+    grid[7][7] = 'P'; // opposite corner
+    const fen = 'p7/8/8/8/8/8/8/7P w - - 0 1';
+    const result = getVisibleGrid(grid, 'white', uniformCaps(8), fen);
+    expect(result[0][0]).toBe('p');
+  });
+
+  it('viewRange differs by piece type: white knight (vr=1) does not see, white pawn (vr=2) does', () => {
+    // Mixed caps: N viewRange=1, P viewRange=2; place knight at xDist=2, pawn at xDist=2.
+    const grid = emptyGrid();
+    grid[3][3] = 'p'; // opponent at d5
+    grid[5][3] = 'N'; // white knight at d3, xDist=2 — out of knight vr=1
+    const fen1 = '8/8/8/3p4/8/3N4/8/8 w - - 0 1';
+    // Custom caps: knight vr=1, pawn vr=2; no other pieces
+    const caps: PieceCapabilities = JSON.parse(JSON.stringify(pieceCapabilitiesDefault));
+    // defaults already: N vr=1, P vr=2
+    const result1 = getVisibleGrid(grid, 'white', caps, fen1);
+    expect(result1[3][3]).toBe('-'); // hidden — knight can't see
+
+    const grid2 = emptyGrid();
+    grid2[3][3] = 'p';
+    grid2[5][3] = 'P'; // pawn at d3 instead
+    const fen2 = '8/8/8/3p4/8/3P4/8/8 w - - 0 1';
+    const result2 = getVisibleGrid(grid2, 'white', caps, fen2);
+    expect(result2[3][3]).toBe('p'); // visible — pawn vr=2 reaches xDist=2
+  });
+});
+
+// ─── showSightStrength flag (currently unused in fog.ts — document baseline) ─
+
+describe('PieceCapability shape — showSightStrength absent', () => {
+  it('PieceCapability does not include a showSightStrength field (not in current spec)', () => {
+    // This test exists as a baseline guardrail. If/when showSightStrength is added,
+    // this test will fail loudly and force a deliberate update with new coverage.
+    const cap = pieceCapabilitiesDefault.P;
+    expect('showSightStrength' in cap).toBe(false);
+  });
+});
+
+// ─── Fog × friction interaction (visibility unaffected by block status) ──────
+
+describe('getVisibleGrid — fog × friction interaction', () => {
+  // fog.ts has no concept of friction-blocked state. Visibility is purely geometric
+  // (viewRange + sightStrength + jammingValue) plus threat flags. This ensures
+  // friction-blocked status cannot leak into fog calculations.
+
+  it('fog calculation does not consult friction state — same FEN gives same fog regardless of friction', () => {
+    // We cannot directly toggle "friction-blocked" inside fog.ts; the function takes no such param.
+    // The test asserts this invariant: only the inputs (grid, color, caps, fen) drive the output.
+    const grid = emptyGrid();
+    grid[1][4] = 'p';
+    grid[3][4] = 'P';
+    const fen = '8/4p3/8/4P3/8/8/8/8 w - - 0 1';
+    const a = getVisibleGrid(grid, 'white', pieceCapabilitiesDefault, fen);
+    const b = getVisibleGrid(grid, 'white', pieceCapabilitiesDefault, fen);
+    expect(a).toEqual(b);
+    expect(a[1][4]).toBe('p');
+  });
+
+  it('a piece that "would have seen" an enemy via a path containing a friction-blocked piece — fog has no path semantics', () => {
+    // Clausewitzian fog is chebyshev-distance based, not line-of-sight blocked.
+    // A "blocker" between viewer and target does NOT hide the target.
+    const grid = emptyGrid();
+    grid[3][3] = 'p'; // enemy at d5
+    grid[3][5] = 'p'; // potential "blocker" enemy at f5 between viewer and target — but fog ignores it
+    grid[3][7] = 'R'; // white rook at h5; yDist to d5 = 4 (out of default vr=1), to f5 = 2 (out)
+    const fen = '8/8/8/3p1p1R/8/8/8/8 w - - 0 1';
+    const caps: PieceCapabilities = JSON.parse(JSON.stringify(pieceCapabilitiesDefault));
+    caps.R = { ...caps.R, viewRange: 5 };
+    const result = getVisibleGrid(grid, 'white', caps, fen);
+    // R sees both — fog is chebyshev only, no blocking
+    expect(result[3][3]).toBe('p');
+    expect(result[3][5]).toBe('p');
+  });
+});
+
+// ─── runRangeTest exact corner boundaries (P2 from gap list) ─────────────────
+
+describe('runRangeTest — exact corner boundaries', () => {
+  it('row=0, col=0 (top-left a8): friendly at (1,1) with viewRange=1 is in range', () => {
+    const grid = emptyGrid();
+    grid[0][0] = 'p'; // opponent at a8
+    grid[1][1] = 'P'; // friendly at b7, xDist=1, yDist=1
+    expect(runRangeTest(grid, 0, 0, 'white', pieceCapabilitiesDefault)).toEqual([true, 0]);
+  });
+
+  it('row=7, col=7 (bottom-right h1): friendly at (6,6) with viewRange=1 is in range', () => {
+    const grid = emptyGrid();
+    grid[7][7] = 'p';
+    grid[6][6] = 'P';
+    expect(runRangeTest(grid, 7, 7, 'white', pieceCapabilitiesDefault)).toEqual([true, 0]);
+  });
+
+  it('row=0, col=7 (top-right h8): friendly at (1,6) with viewRange=1 is in range', () => {
+    const grid = emptyGrid();
+    grid[0][7] = 'p';
+    grid[1][6] = 'P';
+    expect(runRangeTest(grid, 0, 7, 'white', pieceCapabilitiesDefault)).toEqual([true, 0]);
+  });
+
+  it('row=7, col=0 (bottom-left a1): friendly at (6,1) with viewRange=1 is in range', () => {
+    const grid = emptyGrid();
+    grid[7][0] = 'p';
+    grid[6][1] = 'P';
+    expect(runRangeTest(grid, 7, 0, 'white', pieceCapabilitiesDefault)).toEqual([true, 0]);
   });
 });

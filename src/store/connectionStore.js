@@ -31,3 +31,8 @@ export const useConnectionStore = create((set) => ({
   setPlayerColor: (color) => set({ playerColor: color }),
   setLoginError: (msg) => set({ loginError: msg }),
 }));
+
+// Expose for E2E test control — see comment in gameStore.js. Gated to test builds.
+if (typeof window !== 'undefined' && import.meta.env.VITE_TEST_MODE) {
+  window.__connectionStore = useConnectionStore;
+}

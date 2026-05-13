@@ -95,22 +95,22 @@ io.on('connection', function (socket) {
 
         console.log(util.format("Got disconnect on user %s: %s", userId, reason));
         persistToMongoDB('disconnect', { userID: userId, reason: reason });
-        let gameId;
-        if(socket.gameId) {
-            gameId = socket.gameId;
-        } else {
-            if(users[userId] && users[userId].games) {
-                Object.keys(users[userId].games).forEach( (game) => {
-                    gameId = game;
-                    return;
-                }, this);
-            }
+        // ADV-A8: clean up EVERY active game the user is in, not just the first
+        // or last one. The previous implementation used forEach with `return`,
+        // which only skips a single iteration — so when a user was in multiple
+        // games, only one was cleaned up and the rest leaked in `activeGames`.
+        let gameIds = [];
+        if (socket.gameId) {
+            gameIds.push(socket.gameId);
+        } else if (users[userId] && users[userId].games) {
+            gameIds = Object.keys(users[userId].games);
         }
 
-        if(gameId && activeGames[gameId]) {
+        for (const gameId of gameIds) {
+            if (!activeGames[gameId]) continue;
             console.log(util.format("\tThey were in active game %s", gameId));
 
-            let otherUser = (activeGames[gameId].users.black === userId) ?
+            const otherUser = (activeGames[gameId].users.black === userId) ?
                 activeGames[gameId].users.white : activeGames[gameId].users.black;
 
             io.to(gameId).emit('opponentdropped', {
@@ -132,10 +132,11 @@ io.on('connection', function (socket) {
 
         delete users[socket.userId];
 
-        // Broadcast to all other users that this user (and game if they were in one) has dropped/logged out
+        // Broadcast to all other users that this user (and game if they were in one) has dropped/logged out.
+        // For backward compatibility include the first cleaned-up gameId in the payload.
         socket.broadcast.emit('logout', {
             userId: socket.userId,
-            gameId: gameId
+            gameId: gameIds[0]
         });
 
     });

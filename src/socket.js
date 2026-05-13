@@ -20,8 +20,9 @@ socket.on('reconnect', () => {
   }
 });
 
-// Expose socket for E2E test control in dev mode only
-if (import.meta.env && import.meta.env.DEV) {
+// Expose socket for E2E test control. Gated to test builds only — production
+// builds with VITE_TEST_MODE unset will have this block stripped by Vite.
+if (import.meta.env.VITE_TEST_MODE) {
   window.__socket = socket;
 }
 

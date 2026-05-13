@@ -85,8 +85,21 @@ export default function Play() {
   useEffect(() => {
     if (!actualFEN) return;
     if (!playerColor) return;
+    // After a king capture the FEN is missing one king. chess.js 1.x throws
+    // on FENs without both kings, so don't try to re-init the rules engine —
+    // the game is already over and the modal is rendering.
+    if (gameOver) return;
 
-    const rules = new ClausewitzianRules(actualFEN);
+    let rules;
+    try {
+      rules = new ClausewitzianRules(actualFEN);
+    } catch {
+      // FEN unparseable (e.g. king-capture FEN arriving for the receiving
+      // player before their gameOver flag has been set). Bail out — the
+      // game-over event will fire on the same render cycle and the modal
+      // will render on the next re-render.
+      return;
+    }
     rules.set_max_move_number(maxTurns);
     rules.set_move_number(useGameStore.getState().moveNumber);
     rulesRef.current = rules;
@@ -211,6 +224,16 @@ export default function Play() {
     }
   }, [gameId, playerName, playerColor, setActualFEN, setVisibleFEN, setScores,
     setIsMyTurn, setGameOver, setGameEndReason, setSentScores]);
+
+  // Test-only escape hatch — exposed under VITE_TEST_MODE so Playwright can
+  // bypass dnd-kit when its pointer-collision detection misses a drop target
+  // (notably: dropping onto a square already occupied by an opponent piece,
+  // which is required by the king-capture E2E flow). NOT for production use.
+  if (import.meta.env.VITE_TEST_MODE) {
+    window.__onPieceDrop = (from, to) =>
+      // eslint-disable-next-line no-use-before-define
+      handleDrop({ sourceSquare: from, targetSquare: to });
+  }
 
   function handleDrop({ sourceSquare: from, targetSquare: to }) {
     if (!isMyTurn || gameOver || !rulesRef.current) return false;

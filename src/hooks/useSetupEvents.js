@@ -53,13 +53,27 @@ export function useSetupEvents() {
       useGameStore.getState().setMaxBudget(msg.maxBudget);
     }
 
+    // Propagate Game Settings changes to the gameStore even when the modal is
+    // closed, so the spare-panel budget cap and turn count stay in sync for
+    // both players regardless of who is editing.
+    function onSettingsState(payload) {
+      const { matchSettings, pieceCapabilities: pc } = payload || {};
+      if (matchSettings) {
+        if (matchSettings.maxTurns  != null) useGameStore.getState().setMaxTurns(matchSettings.maxTurns);
+        if (matchSettings.maxBudget != null) useGameStore.getState().setMaxBudget(matchSettings.maxBudget);
+      }
+      if (pc) useGameStore.getState().setPieceCapabilities(pc);
+    }
+
     socket.on('readyup', onReadyUp);
     socket.on('configupdate', onConfigUpdate);
     socket.on('adminupdate', onAdminUpdate);
+    socket.on('settingsState', onSettingsState);
     return () => {
       socket.off('readyup', onReadyUp);
       socket.off('configupdate', onConfigUpdate);
       socket.off('adminupdate', onAdminUpdate);
+      socket.off('settingsState', onSettingsState);
     };
   }, [playerName, gameId, navigate]);
 }

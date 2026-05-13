@@ -49,3 +49,10 @@ export const useGameStore = create((set) => ({
   setMaxBudget: (v) => set({ maxBudget: v }),
   setMaxTurns: (v) => set({ maxTurns: v }),
 }));
+
+// Expose for E2E test control — allows tests to override store state directly,
+// e.g. setting `victoryCondition` to test VCs other than the one baked in via
+// VITE_TEST_VC at build time. Gated to test builds — stripped from production.
+if (typeof window !== 'undefined' && import.meta.env.VITE_TEST_MODE) {
+  window.__gameStore = useGameStore;
+}
