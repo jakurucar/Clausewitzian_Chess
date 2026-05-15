@@ -81,3 +81,7 @@ dist/
 docs/design_handoff/
 docs/design_handoff_new/
 docs/*.zip
+
+# Chess engine binaries (dev tools — not shipped)
+tools/*.exe
+tools/*.bin

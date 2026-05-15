@@ -911,3 +911,25 @@ describe('rectify: pieceType parameter is currently inert in relax* helpers', ()
     expect(gameA.move.mock.calls).toEqual(gameB.move.mock.calls);
   });
 });
+
+// ─── Fog × rectify integration ────────────────────────────────────────────────
+// Rectify operates on real board state regardless of fog visibility.
+// A piece hidden from the moving player still physically blocks the path
+// and causes the expected snapback behavior.
+
+describe('fog × rectify — hidden blocker still causes rectification', () => {
+  it('fog-hidden pawn on diagonal path causes move to redirect to square before blocker', () => {
+    // White bishop on a1 tries a1→d4 (up-right diagonal through b2, c3, d4).
+    // Black pawn on c3 is physically present but would be hidden in white's fog.
+    // Rectify walks the diagonal, finds c3 occupied, backs up to b2, makes that move.
+    const execute = vi.fn();
+    const game = mockGame(
+      { c3: { type: 'p', color: 'b' } },
+      new Set(['b2']),
+    );
+    const result = relaxIllegalDiagonalMove('a1', 'd4', 'ur', 'b', game, execute);
+    expect(game.move).toHaveBeenCalledWith({ from: 'a1', to: 'b2' });
+    expect(execute).toHaveBeenCalledWith({ from: 'a1', to: 'b2' });
+    expect(result).toBe(false);
+  });
+});

@@ -182,6 +182,15 @@ describe('isFrictionBlocked', () => {
     const game = mockGame({ type: 'b', color: 'w' });
     expect(isFrictionBlocked('e4', 'white', capsWithFriction, game)).toBe(false);
   });
+  it('returns false when pieceCapabilities is missing the piece entry (null guard line 73)', () => {
+    const fs = createFrictionState();
+    fs.setCurrentFrictionPiece('Rook');
+    const partialCaps = { ...capsWithFriction } as Partial<typeof capsWithFriction> & Record<string, unknown>;
+    delete (partialCaps as Record<string, unknown>)['R'];
+    // White rook: sourceType = 'R', caps['R'] is undefined → fpCap falsy → returns false
+    const game = mockGame({ type: 'r', color: 'w' });
+    expect(fs.isFrictionBlocked('e4', 'white', partialCaps as Parameters<typeof fs.isFrictionBlocked>[2], game)).toBe(false);
+  });
 });
 
 // ─── resetFriction ────────────────────────────────────────────────────────────
@@ -524,5 +533,107 @@ describe('ADV-D2: createFrictionState() provides isolated instances', () => {
     // Isolated instance is unaffected
     expect(instance.getCurrentFrictionPiece()).toBe('Pawn');
     resetFriction();
+  });
+});
+
+// ─── resetFriction ────────────────────────────────────────────────────────────
+
+describe('resetFriction()', () => {
+  afterEach(() => { resetFriction(); resetFrictionRandom(); });
+
+  it('resets currentFrictionPiece to "Pawn" after being set to "Knight"', () => {
+    setCurrentFrictionPiece('Knight');
+    expect(getCurrentFrictionPiece()).toBe('Knight');
+    resetFriction();
+    expect(getCurrentFrictionPiece()).toBe('Pawn');
+  });
+
+  it('resets nextFrictionPiece to "Pawn" after being set to "Queen"', () => {
+    setNextFrictionPiece('Queen');
+    expect(getNextFrictionPiece()).toBe('Queen');
+    resetFriction();
+    expect(getNextFrictionPiece()).toBe('Pawn');
+  });
+
+  it('resets both current and next in one call', () => {
+    setCurrentFrictionPiece('Rook');
+    setNextFrictionPiece('Bishop');
+    resetFriction();
+    expect(getCurrentFrictionPiece()).toBe('Pawn');
+    expect(getNextFrictionPiece()).toBe('Pawn');
+  });
+});
+
+// ─── _frictionRandom seeded deterministic tests ──────────────────────────────
+
+describe('_frictionRandom — seeded deterministic tests (all 6 indices)', () => {
+  afterEach(() => { resetFriction(); resetFrictionRandom(); });
+
+  const PIECES: FrictionPieceValue[] = ['Pawn', 'Rook', 'Bishop', 'Knight', 'Queen', 'King'];
+
+  PIECES.forEach((piece, idx) => {
+    it(`index ${idx} → "${piece}"`, () => {
+      setFrictionRandom(() => (idx + 0.5) / 6);
+      expect(getNextFP()).toBe(piece);
+    });
+  });
+
+  it('boundary: random=0 → index 0 → "Pawn"', () => {
+    setFrictionRandom(() => 0);
+    expect(getNextFP()).toBe('Pawn');
+  });
+
+  it('boundary: random=0.9999 → index 5 → "King"', () => {
+    setFrictionRandom(() => 0.9999);
+    expect(getNextFP()).toBe('King');
+  });
+});
+
+// ─── isFrictionBlocked black piece asymmetry ─────────────────────────────────
+// Black piece type is lowercase ('r') but caps lookup uses .toUpperCase() → reads 'R'.
+// This means black pieces always use the white piece's friction setting.
+
+describe('isFrictionBlocked — black piece caps asymmetry (design document)', () => {
+  afterEach(() => { resetFriction(); });
+
+  it('black rook uses uppercase R caps — R.friction=true blocks black rook even if r.friction=false', () => {
+    setCurrentFrictionPiece('Rook');
+    const asymCaps: PieceCapabilities = {
+      ...capsWithFriction,
+      R: { ...capsWithFriction.R, friction: true },
+      r: { ...capsWithFriction.r, friction: false },
+    };
+    const blackRook = mockGame({ type: 'r', color: 'b' });
+    // Lookup uses 'r'.toUpperCase() = 'R' → reads R.friction=true → blocked
+    expect(isFrictionBlocked('e5', 'black', asymCaps, blackRook)).toBe(true);
+  });
+
+  it('inverse: R.friction=false, r.friction=true → black rook NOT blocked (reads R, not r)', () => {
+    setCurrentFrictionPiece('Rook');
+    const asymCaps: PieceCapabilities = {
+      ...capsWithFriction,
+      R: { ...capsWithFriction.R, friction: false },
+      r: { ...capsWithFriction.r, friction: true },
+    };
+    const blackRook = mockGame({ type: 'r', color: 'b' });
+    expect(isFrictionBlocked('e5', 'black', asymCaps, blackRook)).toBe(false);
+  });
+});
+
+// ─── Module-level state isolation ─────────────────────────────────────────────
+
+describe('friction module-level state isolation', () => {
+  beforeEach(() => { resetFriction(); });
+  afterEach(() => { resetFriction(); });
+
+  it('each test starts with Pawn as current friction piece (isolation from other tests)', () => {
+    expect(getCurrentFrictionPiece()).toBe('Pawn');
+    setCurrentFrictionPiece('Bishop');
+    expect(getCurrentFrictionPiece()).toBe('Bishop');
+  });
+
+  it('state change in previous test does not leak (beforeEach reset works)', () => {
+    // If isolation fails, this would see 'Bishop' from the previous test
+    expect(getCurrentFrictionPiece()).toBe('Pawn');
   });
 });

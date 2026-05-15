@@ -781,3 +781,25 @@ test.describe('Edge cases', () => {
     expect(max).toBe(42);
   });
 });
+
+// ─── Additional setup gap tests ───────────────────────────────────────────────
+
+test.describe('king validation', () => {
+  test('Start Game blocked when no king placed', async ({ alice, bob }) => {
+    await reachSetup(alice, bob);
+    const color = await detectColor(alice);
+    const p = piecesFor(color);
+    const spare = alice.locator('[data-testid="spare-panel"]');
+    // Place only a pawn — no king
+    await spare.locator(`button:has-text("${p.P}")`).first().click();
+    await alice.locator(`[data-square="${color === 'white' ? 'a2' : 'a7'}"]`).click();
+    await expect(alice.getByRole('button', { name: 'Start Game' })).toBeDisabled();
+  });
+
+  test('Quit Setup returns to lobby', async ({ alice, bob }) => {
+    await reachSetup(alice, bob);
+    await alice.getByRole('button', { name: 'Quit Setup' }).click();
+    await alice.waitForURL('/lobby', { timeout: 5_000 });
+    await expect(alice.getByText(/Quick match/i).first()).toBeVisible({ timeout: 5_000 });
+  });
+});

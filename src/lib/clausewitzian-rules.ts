@@ -151,8 +151,16 @@ export class ClausewitzianRules {
   pgn(): string { return this.chess.pgn(); }
   history(): string[] { return this.chess.history(); }
   get(square: Square) { return this.chess.get(square); }
-  put(piece: { type: PieceSymbol; color: Color }, square: Square): boolean { return this.chess.put(piece, square); }
-  remove(square: Square) { return this.chess.remove(square); }
+  put(piece: { type: PieceSymbol; color: Color }, square: Square): boolean {
+    const result = this.chess.put(piece, square);
+    if (result) this.kings = this._scanKings();
+    return result;
+  }
+  remove(square: Square) {
+    const result = this.chess.remove(square);
+    this.kings = this._scanKings();
+    return result;
+  }
 
   load(fen: string): void {
     this.chess.load(fen);

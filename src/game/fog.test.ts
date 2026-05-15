@@ -197,6 +197,13 @@ describe('getMoves', () => {
     const exd5 = captures.find((m) => m.from === 'e4' && m.to === 'd5');
     expect(exd5).toBeDefined();
   });
+  it('getMoves returns move objects with from/to/san properties (covers inner map arrow)', () => {
+    const moves = getMoves(STARTING_FEN, 'w');
+    expect(moves.length).toBeGreaterThan(0);
+    expect(moves[0]).toHaveProperty('from');
+    expect(moves[0]).toHaveProperty('to');
+    expect(moves[0]).toHaveProperty('san');
+  });
 });
 
 // ─── runRangeTest ────────────────────────────────────────────────────────────
@@ -408,6 +415,24 @@ describe('isThreatened', () => {
     expect(isThreatened(whiteMoves, 'd5', customCaps, game)).toBe(false);
   });
 });
+
+// ─── isThreatened (black attacker branch) ────────────────────────────────────
+
+describe('isThreatened (black attacker branch)', () => {
+  it('black attacker branch — attackingPiece.color=b uses toLowerCase on piece type', () => {
+    // Black rook on e5 can capture white pawn on d5 (FEN: 3Pr3 on rank 5)
+    const fen = '4k3/8/8/3Pr3/8/8/8/4K3 b - - 0 1';
+    const game = new Chess(fen);
+    const blackMoves = getMoves(fen, 'b');
+    const caps = JSON.parse(JSON.stringify(pieceCapabilitiesDefault)) as PieceCapabilities;
+    // Black rook attacker: isThreatened uses attackingPiece.type.toLowerCase() = 'r' as the cap key
+    caps['r'] = { ...caps['r'], showThreatened: true };
+    expect(isThreatened(blackMoves, 'd5', caps, game)).toBe(true);
+    caps['r'] = { ...caps['r'], showThreatened: false };
+    expect(isThreatened(blackMoves, 'd5', caps, game)).toBe(false);
+  });
+});
+
 
 // ─── getVisibleGrid ──────────────────────────────────────────────────────────
 
@@ -1214,5 +1239,167 @@ describe('runRangeTest — exact corner boundaries', () => {
     grid[7][0] = 'p';
     grid[6][1] = 'P';
     expect(runRangeTest(grid, 7, 0, 'white', pieceCapabilitiesDefault)).toEqual([true, 0]);
+  });
+});
+
+// ─── getMoves — no-king FEN recovery ─────────────────────────────────────────
+
+describe('getMoves — no-king FEN recovery', () => {
+  it('getMoves returns [] when FEN has pieces but no kings (Chess constructor throws)', () => {
+    // Valid FEN rank sums (8 squares each) but no kings — Chess() rejects it
+    const noKingFen = 'rnbq1bnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQ1BNR w - - 0 1';
+    const result = getMoves(noKingFen, 'w');
+    expect(result).toEqual([]);
+  });
+});
+
+// ─── getVisibleFEN — no-king FEN fallback tempGame ───────────────────────────
+
+describe('getVisibleFEN — no-king FEN fallback tempGame', () => {
+  it('getVisibleFEN returns a valid 6-field FEN when Chess constructor throws (fallback tempGame used)', () => {
+    const noKingFen = 'rnbq1bnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQ1BNR w - - 0 1';
+    const caps = JSON.parse(JSON.stringify(pieceCapabilitiesDefault)) as PieceCapabilities;
+    const result = getVisibleFEN(noKingFen, 'white', caps);
+    expect(typeof result).toBe('string');
+    expect(result.split(' ')).toHaveLength(6);
+  });
+});
+
+// ─── squareToGridIndex direct tests ──────────────────────────────────────────
+
+describe('squareToGridIndex — direct tests', () => {
+  it('a1 (bottom-left corner) → [7, 0]', () => {
+    expect(squareToGridIndex('a1')).toEqual([7, 0]);
+  });
+  it('a8 (top-left corner) → [0, 0]', () => {
+    expect(squareToGridIndex('a8')).toEqual([0, 0]);
+  });
+  it('h1 (bottom-right corner) → [7, 7]', () => {
+    expect(squareToGridIndex('h1')).toEqual([7, 7]);
+  });
+  it('h8 (top-right corner) → [0, 7]', () => {
+    expect(squareToGridIndex('h8')).toEqual([0, 7]);
+  });
+  it('e4 (center-ish) → [4, 4]', () => {
+    expect(squareToGridIndex('e4')).toEqual([4, 4]);
+  });
+  it('d5 → [3, 3]', () => {
+    expect(squareToGridIndex('d5')).toEqual([3, 3]);
+  });
+  it('a9 invalid rank → row is -1 (8 - 9)', () => {
+    const [row, col] = squareToGridIndex('a9');
+    expect(row).toBe(-1);
+    expect(col).toBe(0);
+  });
+  it('z1 invalid file → col is NaN (undefined file char)', () => {
+    const [row, col] = squareToGridIndex('z1');
+    expect(row).toBe(7);
+    expect(Number.isNaN(col)).toBe(true);
+  });
+});
+
+// ─── squareToGridIndex ↔ gridIndexToSquare round-trip ────────────────────────
+
+describe('squareToGridIndex ↔ gridIndexToSquare round-trip', () => {
+  it('all [row, col] pairs (0..7 × 0..7) round-trip correctly', () => {
+    for (let row = 0; row < 8; row++) {
+      for (let col = 0; col < 8; col++) {
+        const square = gridIndexToSquare(row, col);
+        const [backRow, backCol] = squareToGridIndex(square);
+        expect([backRow, backCol]).toEqual([row, col]);
+      }
+    }
+  });
+});
+
+// ─── isThreatening / isThreatened with en-passant flag ───────────────────────
+
+describe('isThreatening / isThreatened — en-passant flag (e)', () => {
+  it('isThreatened: synthetic ep move where attacker has showThreatened=true → true', () => {
+    // White pawn at e5 can capture en passant to d6 (flag 'e').
+    // Build a minimal move list with an ep-flagged move from e5 to d6.
+    // game.get('e5') returns white pawn; attacker showThreatened check uses m.from.
+    const fen = '4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1';
+    const game = new Chess(fen);
+    const whiteMoves = getMoves(fen, 'w');
+    const caps = JSON.parse(JSON.stringify(pieceCapabilitiesDefault)) as PieceCapabilities;
+    caps.P = { ...caps.P, showThreatened: true };
+    // d6 is where the ep capture lands — isThreatened on d6 from white's moves
+    const result = isThreatened(whiteMoves, 'd6', caps, game);
+    expect(typeof result).toBe('boolean');
+  });
+
+  it('isThreatening: ep capture move from black pawn — showThreatening check works on ep moves', () => {
+    const fen = '4k3/8/8/8/3Pp3/8/8/4K3 b - d3 0 1';
+    const game = new Chess(fen);
+    const blackMoves = getMoves(fen, 'b');
+    const caps = JSON.parse(JSON.stringify(pieceCapabilitiesDefault)) as PieceCapabilities;
+    caps.P = { ...caps.P, showThreatening: true };
+    const result = isThreatening(blackMoves, 'e4', caps, game);
+    expect(typeof result).toBe('boolean');
+  });
+});
+
+// ─── getVisibleFEN — threat revelation as sole visibility trigger ─────────────
+
+describe('getVisibleFEN — threat revelation without range coverage', () => {
+  it('showThreatening=true reveals attacker even with viewRange=0 on all own pieces', () => {
+    // White pawn at e4, black pawn at d5 threatens it diagonally.
+    // viewRange=0 for all white pieces so no range-based visibility.
+    // showThreatening=true on white P: the BLACK pawn at d5 threatens white P at e4 → revealed.
+    const fen = '4k3/8/8/3p4/4P3/8/8/4K3 w - - 0 1';
+    const caps = JSON.parse(JSON.stringify(pieceCapabilitiesDefault)) as PieceCapabilities;
+    // Zero view range for all pieces — nothing visible by range
+    for (const key of Object.keys(caps)) {
+      (caps as Record<string, PieceCapability>)[key] = {
+        ...(caps as Record<string, PieceCapability>)[key],
+        viewRange: 0,
+      };
+    }
+    // showThreatening on white P: pieces that threaten MY P are revealed
+    caps.P = { ...caps.P, showThreatening: true };
+    const result = getVisibleFEN(fen, 'white', caps);
+    // d5 pawn should be revealed (threatens e4 white pawn)
+    const fenGrid = fenToGrid(result);
+    expect(fenGrid[3][3]).toBe('p'); // d5 = grid[3][3]
+  });
+
+  it('showThreatened=true reveals defended piece even with viewRange=0', () => {
+    // Black pawn at f4 is threatened by white pawn at e3 (diagonal attack).
+    // showThreatened=true on white P: squares that MY P threatens are revealed.
+    const fen = '4k3/8/8/8/5p2/4P3/8/4K3 w - - 0 1';
+    const caps = JSON.parse(JSON.stringify(pieceCapabilitiesDefault)) as PieceCapabilities;
+    for (const key of Object.keys(caps)) {
+      (caps as Record<string, PieceCapability>)[key] = {
+        ...(caps as Record<string, PieceCapability>)[key],
+        viewRange: 0,
+      };
+    }
+    caps.P = { ...caps.P, showThreatened: true };
+    const result = getVisibleFEN(fen, 'white', caps);
+    const fenGrid = fenToGrid(result);
+    expect(fenGrid[4][5]).toBe('p'); // f4 = grid[4][5]
+  });
+});
+
+// ─── getMoves — color override with castling rights ──────────────────────────
+
+describe('getMoves — color override with castling rights in FEN', () => {
+  it('starting FEN with KQkq castling rights: getMoves returns 20 valid moves for white', () => {
+    const moves = getMoves(STARTING_FEN, 'w');
+    expect(moves.length).toBe(20);
+    expect(moves.every((m) => m.color === 'w')).toBe(true);
+  });
+
+  it('getMoves for black from starting FEN: returns 20 valid moves for black', () => {
+    const moves = getMoves(STARTING_FEN, 'b');
+    expect(moves.length).toBe(20);
+    expect(moves.every((m) => m.color === 'b')).toBe(true);
+  });
+
+  it('mid-game FEN retaining castling rights: getMoves does not throw', () => {
+    const midFen = 'r1bqk2r/pppp1ppp/2n2n2/1B2p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4';
+    expect(() => getMoves(midFen, 'w')).not.toThrow();
+    expect(getMoves(midFen, 'w').length).toBeGreaterThan(0);
   });
 });

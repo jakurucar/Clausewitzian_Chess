@@ -929,6 +929,18 @@ describe('ClausewitzianRules', () => {
       expect(game.get_move_number()).toBe(1);
     });
 
+    it('undo() returns null when called on a fresh game with no move history', () => {
+      const game = new ClausewitzianRules();
+      expect(game.undo()).toBeNull();
+    });
+
+    it('undo() returns null after undoing all available moves', () => {
+      const game = new ClausewitzianRules();
+      game.move({ from: 'e2', to: 'e4' });
+      game.undo();
+      expect(game.undo()).toBeNull();
+    });
+
     it('move with explicit promotion via {from, to, promotion} on ClausewitzianRules', () => {
       const game = new ClausewitzianRules();
       // White pawn on a7, black king on h8, white king on h1 — set up promotion
@@ -947,5 +959,203 @@ describe('ClausewitzianRules', () => {
       const result = game.move({ from: 'a7', to: 'a8', promotion: 'k' });
       expect(result).toBeNull();
     });
+  });
+});
+
+// ─── Fog × capture integration ───────────────────────────────────────────────
+// Pseudo-legal move generation allows captures regardless of fog state.
+// A piece hidden in fog is still physically present — fog is a visibility
+// concern, not a move-legality concern.
+
+describe('fog × capture — pseudo-legal capture works on hidden pieces', () => {
+  it('can capture a piece that would be hidden in fog (pseudo-legal, board state is authoritative)', () => {
+    const game = new ClausewitzianRules();
+    // White rook e1, black pawn e7, white king e4, black king e8.
+    // In fog the black pawn at e7 would be outside white's view range,
+    // but ClausewitzianRules.move() operates on real board state.
+    // White rook a1, black pawn a7, kings out of the file
+    game.load('4k3/p7/8/8/8/8/8/R3K3 w KQ - 0 1');
+    const result = game.move({ from: 'a1', to: 'a7' });
+    expect(result).not.toBeNull();
+    expect(game.get('a7')).toMatchObject({ type: 'r', color: 'w' });
+    expect(game.get('a1')).toBeFalsy();
+  });
+});
+
+// ─── put() / remove() kings state update (bug fix verification) ──────────────
+
+describe('put() and remove() — kings state updated (bug fix: now calls _scanKings)', () => {
+  it('put() white king on d4 → getKings().w becomes "d4"', () => {
+    const game = new ClausewitzianRules();
+    // Remove white king from e1 first, then place it on d4
+    game.remove('e1');
+    game.put({ type: 'k', color: 'w' }, 'd4');
+    expect(game.getKings().w).toBe('d4');
+  });
+
+  it('remove() white king from e1 → getKings().w becomes null', () => {
+    const game = new ClausewitzianRules();
+    expect(game.getKings().w).toBe('e1');
+    game.remove('e1');
+    expect(game.getKings().w).toBeNull();
+  });
+
+  it('put() black king on a8 → getKings().b becomes "a8"', () => {
+    const game = new ClausewitzianRules();
+    // Remove black king from e8 first, then place it on a8
+    game.remove('e8');
+    game.put({ type: 'k', color: 'b' }, 'a8');
+    expect(game.getKings().b).toBe('a8');
+  });
+
+  it('remove() black king → getKings().b becomes null', () => {
+    const game = new ClausewitzianRules();
+    expect(game.getKings().b).toBe('e8');
+    game.remove('e8');
+    expect(game.getKings().b).toBeNull();
+  });
+});
+
+// ─── reset() after forceEnd() ─────────────────────────────────────────────────
+
+describe('reset() after forceEnd()', () => {
+  it('game_over() returns false after reset(), moveNumber returns to 1', () => {
+    const game = new ClausewitzianRules();
+    game.forceEnd();
+    expect(game.game_over()).toBe(true);
+    game.reset();
+    expect(game.game_over()).toBe(false);
+    expect(game.get_move_number()).toBe(1);
+  });
+
+  it('reset() restores kings to starting position', () => {
+    const game = new ClausewitzianRules();
+    game.remove('e1');
+    expect(game.getKings().w).toBeNull();
+    game.reset();
+    expect(game.getKings().w).toBe('e1');
+    expect(game.getKings().b).toBe('e8');
+  });
+});
+
+// ─── load() resets moveNumber and re-scans kings ─────────────────────────────
+
+describe('load() resets state', () => {
+  it('load() syncs moveNumber to FEN full-move counter', () => {
+    const game = new ClausewitzianRules();
+    game.load('4k3/8/8/8/8/8/8/4K3 w - - 0 5');
+    expect(game.get_move_number()).toBe(5);
+  });
+
+  it('load() re-scans kings to new positions', () => {
+    const game = new ClausewitzianRules();
+    expect(game.getKings().w).toBe('e1');
+    game.load('8/4k3/8/8/8/8/8/K7 w - - 0 1');
+    expect(game.getKings().w).toBe('a1');
+    expect(game.getKings().b).toBe('e7');
+  });
+});
+
+// ─── moves({ square }) square-scoped overload ─────────────────────────────────
+
+describe('moves({ square }) square-scoped overload', () => {
+  it('moves({ square: "e2" }) from starting position returns e3 and e4 only', () => {
+    const game = new ClausewitzianRules();
+    const pawnMoves = game.moves({ square: 'e2' }) as string[];
+    expect(pawnMoves).toContain('e3');
+    expect(pawnMoves).toContain('e4');
+    expect(pawnMoves.length).toBe(2);
+  });
+});
+
+// ─── inCheck() direct tests ───────────────────────────────────────────────────
+
+describe('inCheck() direct tests', () => {
+  it('returns true when white king is in check from black queen on e2', () => {
+    const game = new ClausewitzianRules();
+    game.load('4k3/8/8/8/8/8/4q3/4K3 w - - 0 1');
+    expect(game.inCheck()).toBe(true);
+  });
+
+  it('returns false from starting position', () => {
+    expect(new ClausewitzianRules().inCheck()).toBe(false);
+  });
+
+  it('returns true for black in check from white rook (clear e-file)', () => {
+    const game = new ClausewitzianRules();
+    // White rook e1, white king f1 (off e-file), black king e8 — rook has clear line
+    game.load('4k3/8/8/8/8/8/8/4RK2 b - - 0 1');
+    expect(game.inCheck()).toBe(true);
+  });
+});
+
+// ─── pgn() / history() / get() proxy passthroughs ────────────────────────────
+
+describe('pgn(), history(), get() proxy passthroughs', () => {
+  it('history() length is 1 after one move', () => {
+    const game = new ClausewitzianRules();
+    game.move({ from: 'e2', to: 'e4' });
+    expect(game.history().length).toBe(1);
+  });
+
+  it('pgn() contains the SAN of the move made', () => {
+    const game = new ClausewitzianRules();
+    game.move({ from: 'e2', to: 'e4' });
+    expect(game.pgn()).toContain('e4');
+  });
+
+  it('get("e2") from starting position returns white pawn', () => {
+    const game = new ClausewitzianRules();
+    const piece = game.get('e2');
+    expect(piece?.type).toBe('p');
+    expect(piece?.color).toBe('w');
+  });
+
+  it('get("e5") from starting position returns falsy (empty square)', () => {
+    expect(new ClausewitzianRules().get('e5')).toBeFalsy();
+  });
+});
+
+// ─── undo() of black chess move ───────────────────────────────────────────────
+
+describe('undo() of black chess move — explicit', () => {
+  it('decrements moveNumber and restores black turn after undoing black move', () => {
+    const game = new ClausewitzianRules();
+    game.move({ from: 'e2', to: 'e4' });
+    game.move({ from: 'e7', to: 'e5' }); // black — moveNumber → 2
+    expect(game.get_move_number()).toBe(2);
+    const undone = game.undo();
+    expect((undone as { color: string }).color).toBe('b');
+    expect(game.get_move_number()).toBe(1);
+    expect(game.turn()).toBe('b');
+  });
+});
+
+// ─── game_over() at turn limit ────────────────────────────────────────────────
+
+describe('game_over() at turn limit', () => {
+  it('returns true when moveNumber exceeds maxMoveNumber', () => {
+    const game = new ClausewitzianRules();
+    game.set_max_move_number(1);
+    game.move({ from: 'e2', to: 'e4' });
+    game.move({ from: 'e7', to: 'e5' }); // moveNumber → 2
+    expect(game.game_over()).toBe(true); // 2 > 1
+  });
+
+  it('returns false when moveNumber equals maxMoveNumber (> not >=)', () => {
+    const game = new ClausewitzianRules();
+    game.set_max_move_number(2);
+    game.move({ from: 'e2', to: 'e4' });
+    game.move({ from: 'e7', to: 'e5' }); // moveNumber → 2
+    expect(game.game_over()).toBe(false); // 2 > 2 is false
+  });
+});
+
+// ─── Friction is applied at app layer (architecture doc) ─────────────────────
+
+describe('friction — applied at socket/app layer, not ClausewitzianRules.move()', () => {
+  it('move() accepts any pseudo-legal move regardless of friction state', () => {
+    const game = new ClausewitzianRules();
+    expect(game.move({ from: 'e2', to: 'e4' })).not.toBeNull();
   });
 });

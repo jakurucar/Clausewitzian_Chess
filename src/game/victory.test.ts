@@ -989,3 +989,95 @@ describe('turn-limit and game-end evaluation', () => {
     expect(r.theirOutcome).toBe('NO Victory!');
   });
 });
+
+// ─── showVictories: default branch coverage ──────────────────────────────────
+
+describe('showVictories default branch (runtime socket guard)', () => {
+  it('default branch — unknown myVC string returns myOutcome "NO Victory!" (runtime socket guard)', () => {
+    const unknownVC = 'Fog of War' as VictoryCondition;
+    const result = showVictories(freshScores(), oppScores(), unknownVC);
+    expect(result.myOutcome).toBe('NO Victory!');
+  });
+
+  it('default branch — unknown oppScores.Condition returns theirOutcome "NO Victory!" (runtime socket guard)', () => {
+    const unknownCondition = 'Fog of War' as VictoryCondition;
+    const result = showVictories(freshScores(), oppScores({ Condition: unknownCondition }), 'King Capture');
+    expect(result.theirOutcome).toBe('NO Victory!');
+  });
+});
+
+// ─── checkScores with missing cPiece in capabilities ─────────────────────────
+
+describe('checkScores — cPiece not in capabilities', () => {
+  it('captured rook when R is missing from caps → throws (pieceCapabilities[R] is undefined)', () => {
+    const partialCaps = JSON.parse(JSON.stringify(pieceCapabilitiesDefault)) as PieceCapabilities;
+    delete (partialCaps as Record<string, unknown>).R;
+    const scores = freshScores();
+    // black captures white rook → cPiece = 'R' → caps.R is undefined → .value throws
+    expect(() =>
+      checkScores({ color: 'b' as const, captured: 'r' }, scores, mockGame(false), partialCaps, false, vi.fn())
+    ).toThrow();
+  });
+});
+
+// ─── dualKingCapture with non-king capture ────────────────────────────────────
+
+describe('dualKingCapture=true with non-king capture', () => {
+  it('capturing a rook with dualKingCapture=true does NOT call onForceEnd', () => {
+    const scores = freshScores();
+    const onForceEnd = vi.fn();
+    checkScores({ color: 'w' as const, captured: 'r' }, scores, mockGame(false), pieceCapabilitiesDefault, true, onForceEnd);
+    expect(onForceEnd).not.toHaveBeenCalled();
+    expect(scores.vcKing).toBe(false);
+  });
+
+  it('capturing a queen with dualKingCapture=true does NOT call onForceEnd', () => {
+    const scores = freshScores();
+    const onForceEnd = vi.fn();
+    checkScores({ color: 'b' as const, captured: 'q' }, scores, mockGame(false), pieceCapabilitiesDefault, true, onForceEnd);
+    expect(onForceEnd).not.toHaveBeenCalled();
+    expect(scores.vcKing).toBe(false);
+  });
+});
+
+// ─── showVictories Three Check over-boundary ─────────────────────────────────
+
+describe('showVictories — Three Check over-boundary (vcChecks=4)', () => {
+  it('myVC="Three Check", myScores.vcChecks=4 (>= 3) → myOutcome is "VICTORY!"', () => {
+    const myScores: ScoreState = { vcKing: false, vcChecks: 4, vcMaterial: 0, vcPieces: 0 };
+    const result = showVictories(myScores, oppScores({ Condition: 'Three Check', THREECHECK: 0 }), 'Three Check');
+    expect(result.myOutcome).toBe('VICTORY!');
+  });
+
+  it('opponent THREECHECK=4 → theirOutcome is "VICTORY!"', () => {
+    const result = showVictories(freshScores(), oppScores({ Condition: 'Three Check', THREECHECK: 4 }), 'Three Check');
+    expect(result.theirOutcome).toBe('VICTORY!');
+  });
+
+  it('vcChecks=2 (< 3) → myOutcome is NOT "VICTORY!" (boundary below threshold)', () => {
+    const myScores: ScoreState = { vcKing: false, vcChecks: 2, vcMaterial: 0, vcPieces: 0 };
+    const result = showVictories(myScores, oppScores({ Condition: 'Three Check' }), 'Three Check');
+    expect(result.myOutcome).not.toBe('VICTORY!');
+  });
+});
+
+// ─── pieceCapabilitiesDefault black/white symmetry ───────────────────────────
+
+describe('pieceCapabilitiesDefault — black and white piece symmetry', () => {
+  const pairs = [
+    ['P', 'p'], ['N', 'n'], ['B', 'b'],
+    ['R', 'r'], ['Q', 'q'], ['K', 'k'],
+  ] as const;
+
+  for (const [white, black] of pairs) {
+    it(`${white}/${black}: value matches`, () => {
+      expect(pieceCapabilitiesDefault[black].value).toBe(pieceCapabilitiesDefault[white].value);
+    });
+    it(`${white}/${black}: viewRange matches`, () => {
+      expect(pieceCapabilitiesDefault[black].viewRange).toBe(pieceCapabilitiesDefault[white].viewRange);
+    });
+    it(`${white}/${black}: friction matches`, () => {
+      expect(pieceCapabilitiesDefault[black].friction).toBe(pieceCapabilitiesDefault[white].friction);
+    });
+  }
+});

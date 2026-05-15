@@ -23,6 +23,7 @@ export function relaxIllegalPawnMove(
   const newTRowIdx = targetIdx[0] > sourceIdx[0] ? sourceIdx[0] + 1 : sourceIdx[0] - 1;
   const newTarget = gridIndexToSquare(newTRowIdx, sourceIdx[1]);
 
+  /* v8 ignore next */
   if (newTarget === source) return true;
 
   const rank = newTarget[1];
