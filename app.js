@@ -41,7 +41,12 @@ app.use(express.static('dist'));
 app.use(express.static('dashboard'));
 let http = require('http').Server(app);
 const { Server } = require('socket.io');
-let io = new Server(http, { cors: { origin: '*' } });
+let io = new Server(http, {
+    cors: {
+        origin: process.env.CORS_ORIGIN || 'http://localhost:5173',
+        methods: ['GET', 'POST'],
+    },
+});
 
 // Set port to the port specified by the environment variable, or if not specified, use port 3000
 let port = process.env.PORT || 3000;
@@ -58,6 +63,204 @@ let activeGames = {};
 let pendingInvites = {};
 let quickMatchQueue = new Set(); // userId strings
 
+// Default matchSettings shape — single source of truth for resets and useStandard.
+const DEFAULT_MATCH_SETTINGS = { maxTurns: 20, maxBudget: 42, fullFog: false };
+
+// Numeric fields in matchSettings that support split (midpoint) resolution.
+const MATCH_SETTINGS_NUMERIC = new Set(['maxTurns', 'maxBudget']);
+
+// Returns 'white' or 'black' for userId in the given game, or null if not found.
+function getPlayerColor(gameId, userId) {
+    const game = activeGames[gameId];
+    if (!game) return null;
+    if (game.users.white === userId) return 'white';
+    if (game.users.black === userId) return 'black';
+    return null;
+}
+
+// Builds and returns the settingsState broadcast payload for a game.
+function buildSettingsState(gameId) {
+    const s = activeGames[gameId].settings;
+    // Ensure markValues exists on game objects created before this field was added.
+    if (!s.markValues) s.markValues = {};
+    const { matchSettings, pieceCapabilities, marks, markValues, readyFlags } = s;
+    return {
+        matchSettings,
+        pieceCapabilities,
+        marks,
+        markValues,
+        readyFlags,
+        contested: {},
+    };
+}
+
+/**
+ * Deletes both the activeGames and user games entry for the specified gameId, while
+ * guarding against the game or users not existing.
+ *
+ * @param {string} gameId - the UUID of the game entries to delete
+ */
+function deleteActiveAndUserGamesSafely(gameId) {
+    if (!gameId) {
+        return;
+    }
+
+    if (!activeGames[gameId]) {
+        return;
+    }
+
+    try {
+        delete users[activeGames[gameId].users.white].games[gameId];
+    } catch (e) {
+        console.warn('Game/user no longer exists to delete');
+    }
+
+    try {
+        delete users[activeGames[gameId].users.black].games[gameId];
+    } catch (e) {
+        console.warn('Game/user no longer exists to delete');
+    }
+
+    try {
+        delete activeGames[gameId];
+    } catch (e) {
+        console.warn('Game/user no longer exists to delete');
+    }
+}
+
+/**
+ * Generates a version 4 UUID for game IDs
+ *
+ * @returns a uuid
+ */
+function generateGameId() {
+    return uuidv4();
+}
+
+/**
+ * Utility function for persisting json into the specified collection
+ *
+ * @param {string} col - the named collection to persist data to
+ * @param {Object} msg - the data to persist
+ */
+async function persistToMongoDB(col, msg) {
+    try {
+        await mongo.db().collection(col).insertOne(msg);
+    } catch (err) {
+        console.error(util.format('Error inserting into %s', col), err);
+    }
+}
+
+/**
+ * Utility function for emitting login and join lobby events
+ *
+ * @param socket - the user's new socket connection
+ * @param userId - the username of the user
+ *
+ */
+function emitLoginAndJoinLobby(socket, userId) {
+    socket.emit('login', {
+        users: Object.keys(lobbyUsers),
+        games: Object.keys(users[userId].games),
+    });
+    lobbyUsers[userId] = socket;
+
+    // Send any already-running games so the lobby sidebar is populated immediately.
+    Object.values(activeGames).forEach((g) => {
+        socket.emit('gameadd', { gameId: g.id, gameState: g });
+    });
+
+    socket.broadcast.emit('joinlobby', socket.userId);
+}
+
+/**
+ * Performs login actions for the socket and userId
+ * - username validation
+ *  - can't be in use,
+ *  - can't be empty
+ * - Adds user to users collection
+ * - calls emitLoginAndJoinLobby function to emit events
+ *
+ * @param socket - the user's socket connection
+ * @param userId - the username the user signed in with
+ */
+function doLogin(socket, userId) {
+    const trimmedUserId = typeof userId === 'string' ? userId.trim() : '';
+    socket.userId = trimmedUserId;
+
+    // L-12: reject empty usernames and those longer than 30 characters
+    if (trimmedUserId.length === 0 || trimmedUserId.length > 30) {
+        socket.emit('loginfailure', trimmedUserId);
+        return;
+    }
+
+    // Reject usernames with characters outside the safe set — prevents injection via userId.
+    if (!/^[a-zA-Z0-9_-]+$/.test(trimmedUserId)) {
+        socket.emit('loginfailure', {
+            reason: 'Username may only contain letters, numbers, underscores, and hyphens.',
+        });
+        return;
+    }
+
+    if (users[trimmedUserId]) {
+        // Username taken
+        socket.emit('loginfailure', trimmedUserId);
+        return;
+    }
+
+    console.log('creating new user');
+    users[trimmedUserId] = { userId: trimmedUserId, games: {} };
+
+    emitLoginAndJoinLobby(socket, trimmedUserId);
+}
+
+/**
+ * Performs actions related to user rejoining the lobby (coming from a game)
+ *
+ * TODO: recheck usage, it's just doing the same login/joinlobby as when logging in, when
+ *  it should only be rejoining lobby?
+ *
+ * @param socket
+ * @param userId
+ */
+function doLobbyRejoin(socket, userId) {
+    socket.userId = userId;
+
+    if (!users[userId]) {
+        return;
+    }
+
+    console.log(util.format('User %s rejoining lobby', userId));
+    emitLoginAndJoinLobby(socket, userId);
+}
+
+/**
+ * Handle cleaning up a game that ended prematurely, due to a disconnect or
+ * other issue
+ *
+ * @param {number} gameId - ID of the game to clear
+ * @param {string} userId - ID of the user who dropped
+ * @param {string} otherUser - the other user that was in the game
+ *
+ */
+function handleGameCleanupWithDroppedPlayer(gameId, userId, otherUser) {
+    console.log('Broadcasting game resign on behalf of a dropped player for GameID: ' + gameId);
+    io.to(gameId).emit('resign', { gameId: gameId });
+
+    // TODO: store game results as interrupted?
+
+    deleteActiveAndUserGamesSafely(gameId);
+
+    try {
+        if (users[otherUser]) {
+            io.emit('updategames', { userId: otherUser, games: Object.keys(users[otherUser].games) });
+        }
+        console.log(util.format('\tGame deleted from active games: %s', gameId));
+    } catch (e) {
+        console.error('Error after game cleanup: ' + e.message, e);
+    }
+}
+
 // Set up route to dashboard path
 app.get('/dashboard/', function (req, res) {
     res.sendFile(__dirname + '/dashboard/dashboard.html');
@@ -70,30 +273,28 @@ app.use(function (req, res) {
 
 // Socket.io connection event handler
 io.on('connection', function (socket) {
-    
     console.log('new connection ' + socket);
 
     //////////////////////////
     // Socket event handling
     //////////////////////////
 
-    socket.on('error', function(err) {
-        console.error("!!! Caught error: ", err);
+    socket.on('error', function (err) {
+        console.error('!!! Caught error: ', err);
         // TODO: Should handle errors appropriately here
         persistToMongoDB('errors', { error: err });
     });
 
     // Client OR Server is disconnecting, but can still be leaving rooms
-    socket.on('disconnecting', function(reason) {
+    socket.on('disconnecting', function (reason) {
         // TODO: can use this if you want to know the socket is about to be fully disconnected
     });
 
     // Has left rooms, and really disconnected
     socket.on('disconnect', function (reason) {
-
         let userId = socket.userId;
 
-        console.log(util.format("Got disconnect on user %s: %s", userId, reason));
+        console.log(util.format('Got disconnect on user %s: %s', userId, reason));
         persistToMongoDB('disconnect', { userID: userId, reason: reason });
         // ADV-A8: clean up EVERY active game the user is in, not just the first
         // or last one. The previous implementation used forEach with `return`,
@@ -108,16 +309,18 @@ io.on('connection', function (socket) {
 
         for (const gameId of gameIds) {
             if (!activeGames[gameId]) continue;
-            console.log(util.format("\tThey were in active game %s", gameId));
+            console.log(util.format('\tThey were in active game %s', gameId));
 
-            const otherUser = (activeGames[gameId].users.black === userId) ?
-                activeGames[gameId].users.white : activeGames[gameId].users.black;
+            const otherUser =
+                activeGames[gameId].users.black === userId
+                    ? activeGames[gameId].users.white
+                    : activeGames[gameId].users.black;
 
             io.to(gameId).emit('opponentdropped', {
                 gameId: gameId,
                 otherUser: userId,
                 userId: otherUser,
-                reason: reason
+                reason: reason,
             });
 
             handleGameCleanupWithDroppedPlayer(gameId, userId, otherUser);
@@ -126,7 +329,7 @@ io.on('connection', function (socket) {
         quickMatchQueue.delete(userId);
 
         // If this user was in the lobby, delete their lobby socket
-        if(lobbyUsers[socket.userId]) {
+        if (lobbyUsers[socket.userId]) {
             delete lobbyUsers[socket.userId];
         }
 
@@ -136,11 +339,9 @@ io.on('connection', function (socket) {
         // For backward compatibility include the first cleaned-up gameId in the payload.
         socket.broadcast.emit('logout', {
             userId: socket.userId,
-            gameId: gameIds[0]
+            gameId: gameIds[0],
         });
-
     });
-
 
     ///////////////////
     // Game messages
@@ -153,7 +354,7 @@ io.on('connection', function (socket) {
     });
 
     // When user leaves game and joins the lobby
-    socket.on('lobby', function(userId) {
+    socket.on('lobby', function (userId) {
         doLobbyRejoin(socket, userId);
     });
 
@@ -168,9 +369,8 @@ io.on('connection', function (socket) {
 
         // TEST_COLOR env var: 'inviter' forces inviter=white, 'invitee' forces invitee=white; else random
         const colorSeed = process.env.TEST_COLOR;
-        const inviterIsWhite = colorSeed === 'inviter' ? true
-                             : colorSeed === 'invitee' ? false
-                             : Math.random() < 0.5;
+        const inviterIsWhite =
+            colorSeed === 'inviter' ? true : colorSeed === 'invitee' ? false : Math.random() < 0.5;
         const [whiteId, blackId] = inviterIsWhite
             ? [socket.userId, opponentId]
             : [opponentId, socket.userId];
@@ -185,8 +385,8 @@ io.on('connection', function (socket) {
                 pieceCapabilities: null,
                 marks: {},
                 markValues: {},
-                readyFlags: { white: false, black: false }
-            }
+                readyFlags: { white: false, black: false },
+            },
         };
 
         socket.gameId = game.id;
@@ -194,6 +394,12 @@ io.on('connection', function (socket) {
             lobbyUsers[opponentId].gameId = game.id;
         }
         activeGames[game.id] = game;
+
+        // Guard: one or both players may have disconnected between invite and game start.
+        if (!users[game.users.white] || !users[game.users.black]) {
+            delete activeGames[game.id];
+            return;
+        }
 
         users[game.users.white].games[game.id] = game.id;
         users[game.users.black].games[game.id] = game.id;
@@ -205,7 +411,7 @@ io.on('connection', function (socket) {
         const blackSocket = lobbyUsers[game.users.black];
 
         if (!whiteSocket || !blackSocket) {
-            console.log("WARNING: one or both players disconnected before game could start, aborting");
+            console.log('WARNING: one or both players disconnected before game could start, aborting');
             deleteActiveAndUserGamesSafely(game.id);
             return;
         }
@@ -227,16 +433,16 @@ io.on('connection', function (socket) {
         socket.broadcast.emit('gameadd', { gameId: game.id, gameState: game });
     });
 
-    socket.on('sendinvite', function(invitee) {
+    socket.on('sendinvite', function (invitee) {
         if (!lobbyUsers[invitee]) return;
         pendingInvites[invitee] = socket.userId;
         lobbyUsers[invitee].emit('invitereceived', socket.userId);
     });
 
-    socket.on('inviteaccepted', function(inviter) {
-       // TODO: want to basically trigger on('invite' above, which we could do if we extract the code from
-       //   the event handler for calling directly... or we can just send this on to the sender, and make
-       //   them emit invite as happened before
+    socket.on('inviteaccepted', function (inviter) {
+        // TODO: want to basically trigger on('invite' above, which we could do if we extract the code from
+        //   the event handler for calling directly... or we can just send this on to the sender, and make
+        //   them emit invite as happened before
         delete pendingInvites[socket.userId];
         quickMatchQueue.delete(socket.userId);
         quickMatchQueue.delete(inviter);
@@ -244,7 +450,7 @@ io.on('connection', function (socket) {
         lobbyUsers[inviter].emit('inviteaccepted', socket.userId);
     });
 
-    socket.on('invitedenied', function(inviter) {
+    socket.on('invitedenied', function (inviter) {
         delete pendingInvites[socket.userId];
         quickMatchQueue.delete(socket.userId);
         if (!lobbyUsers[inviter]) return;
@@ -252,7 +458,7 @@ io.on('connection', function (socket) {
     });
 
     // L-02: parameter was named 'inviter' but receives the invitee's userId; renamed to 'invitee'
-    socket.on('inviterescinded', function(invitee) {
+    socket.on('inviterescinded', function (invitee) {
         delete pendingInvites[invitee];
         quickMatchQueue.delete(invitee);
         if (!lobbyUsers[invitee]) return;
@@ -264,7 +470,7 @@ io.on('connection', function (socket) {
         if (!lobbyUsers[userId]) return;
         if (quickMatchQueue.has(userId)) return;
 
-        const candidates = [...quickMatchQueue].filter(id => id !== userId);
+        const candidates = [...quickMatchQueue].filter((id) => id !== userId);
         if (candidates.length === 0) {
             quickMatchQueue.add(userId);
             socket.emit('quickmatchQueued');
@@ -288,13 +494,25 @@ io.on('connection', function (socket) {
 
     socket.on('readyup', function (msg) {
         socket.to(msg.gameId).emit('readyup', msg);
-        console.log("Player is Ready: ", msg);
+        console.log('Player is Ready: ', msg);
         persistToMongoDB('readyup', msg);
     });
 
     // Fired by an opponent that clicked Resign
     socket.on('resign', function (msg) {
-        console.log(util.format("%s resigned...", msg.userId), msg);
+        if (msg.userId !== socket.userId) {
+            socket.emit('autherror', { event: 'resign', message: 'userId mismatch' });
+            console.warn(
+                `Auth violation: socket ${socket.id} claimed userId ${msg.userId}, bound to ${socket.userId}`
+            );
+            return;
+        }
+        const playerColor = getPlayerColor(msg.gameId, socket.userId);
+        if (!playerColor) {
+            socket.emit('autherror', { event: 'resign', message: 'not a participant in this game' });
+            return;
+        }
+        console.log(util.format('%s resigned...', msg.userId), msg);
         persistToMongoDB('resign', msg);
         deleteActiveAndUserGamesSafely(msg.gameId);
         socket.to(msg.gameId).emit('resign', msg);
@@ -308,11 +526,23 @@ io.on('connection', function (socket) {
 
     // A game ending condition was met
     socket.on('gameover', function (msg) {
+        if (msg.userId !== socket.userId) {
+            socket.emit('autherror', { event: 'gameover', message: 'userId mismatch' });
+            console.warn(
+                `Auth violation: socket ${socket.id} claimed userId ${msg.userId}, bound to ${socket.userId}`
+            );
+            return;
+        }
+        const playerColor = getPlayerColor(msg.gameId, socket.userId);
+        if (!playerColor) {
+            socket.emit('autherror', { event: 'gameover', message: 'not a participant in this game' });
+            return;
+        }
         socket.to(msg.gameId).emit('gameover', msg);
         io.to('spectator:' + msg.gameId).emit('gameover', msg);
         if (!activeGames[msg.gameId]) return;
         activeGames[msg.gameId].board = msg.board;
-        console.log("Game Over: ", msg);
+        console.log('Game Over: ', msg);
 
         const gameUsers = activeGames[msg.gameId].users;
         msg.users = gameUsers;
@@ -322,46 +552,42 @@ io.on('connection', function (socket) {
 
     // A user submitted a configuration change
     socket.on('configupdate', function (msg) {
-        console.log("configupdate: ", msg);
+        if (msg.userId !== socket.userId) {
+            socket.emit('autherror', { event: 'configupdate', message: 'userId mismatch' });
+            console.warn(
+                `Auth violation: socket ${socket.id} claimed userId ${msg.userId}, bound to ${socket.userId}`
+            );
+            return;
+        }
+        console.log('configupdate: ', msg);
         persistToMongoDB('configupdate', msg);
         socket.to(msg.gameId).emit('configupdate', msg);
     });
 
     // A user submitted an admin configuration change
     socket.on('adminupdate', function (msg) {
-        console.log("adminupdate: ", msg);
+        if (msg.userId !== socket.userId) {
+            socket.emit('autherror', { event: 'adminupdate', message: 'userId mismatch' });
+            console.warn(
+                `Auth violation: socket ${socket.id} claimed userId ${msg.userId}, bound to ${socket.userId}`
+            );
+            return;
+        }
+        console.log('adminupdate: ', msg);
         persistToMongoDB('adminupdate', msg);
         socket.to(msg.gameId).emit('adminupdate', msg);
     });
 
-    // Returns 'white' or 'black' for userId in the given game, or null if not found.
-    function getPlayerColor(gameId, userId) {
-        const game = activeGames[gameId];
-        if (!game) return null;
-        if (game.users.white === userId) return 'white';
-        if (game.users.black === userId) return 'black';
-        return null;
-    }
-
-    // Builds and returns the settingsState broadcast payload for a game.
-    function buildSettingsState(gameId) {
-        const s = activeGames[gameId].settings;
-        // Ensure markValues exists on game objects created before this field was added.
-        if (!s.markValues) s.markValues = {};
-        const { matchSettings, pieceCapabilities, marks, markValues, readyFlags } = s;
-        return {
-            matchSettings,
-            pieceCapabilities,
-            marks,
-            markValues,
-            readyFlags,
-            contested: {}
-        };
-    }
-
     // A player changed a settings value — mark sender ok, mark other neutral, clear ready flags.
     socket.on('settingsUpdate', function (msg) {
         const { userId, gameId, path, value } = msg;
+        if (userId !== socket.userId) {
+            socket.emit('autherror', { event: 'settingsUpdate', message: 'userId mismatch' });
+            console.warn(
+                `Auth violation: socket ${socket.id} claimed userId ${userId}, bound to ${socket.userId}`
+            );
+            return;
+        }
         if (!activeGames[gameId]) return;
 
         const senderColor = getPlayerColor(gameId, userId);
@@ -448,12 +674,6 @@ io.on('connection', function (socket) {
         io.to(gameId).emit('settingsState', buildSettingsState(gameId));
     });
 
-    // Default matchSettings shape — single source of truth for resets and useStandard.
-    const DEFAULT_MATCH_SETTINGS = { maxTurns: 20, maxBudget: 42, fullFog: false };
-
-    // Numeric fields in matchSettings that support split (midpoint) resolution.
-    const MATCH_SETTINGS_NUMERIC = new Set(['maxTurns', 'maxBudget']);
-
     // A player resolves a contested setting via "use theirs", "split", or "use standard".
     socket.on('settingsResolve', function (msg) {
         const { userId, gameId, path, action } = msg;
@@ -473,14 +693,15 @@ io.on('connection', function (socket) {
         if (topKey !== 'matchSettings' && topKey !== 'pieceCapabilities') return;
 
         if (action === 'useTheirs') {
-            const opponentValue = settings.markValues[path] && settings.markValues[path][opponentColor];
+            const opponentValue =
+                settings.markValues[path] && settings.markValues[path][opponentColor];
             // Opponent has not made an explicit change — nothing to apply.
             if (opponentValue === undefined) return;
             settings[topKey] = opponentValue;
-
         } else if (action === 'split') {
-            const myValue      = settings.markValues[path] && settings.markValues[path][senderColor];
-            const theirValue   = settings.markValues[path] && settings.markValues[path][opponentColor];
+            const myValue = settings.markValues[path] && settings.markValues[path][senderColor];
+            const theirValue =
+                settings.markValues[path] && settings.markValues[path][opponentColor];
             // Both sides must have a last-accepted value to split.
             if (myValue === undefined || theirValue === undefined) return;
 
@@ -489,7 +710,11 @@ io.on('connection', function (socket) {
                 const merged = Object.assign({}, settings.matchSettings);
                 const allKeys = new Set([...Object.keys(myValue), ...Object.keys(theirValue)]);
                 allKeys.forEach((k) => {
-                    if (MATCH_SETTINGS_NUMERIC.has(k) && myValue[k] !== undefined && theirValue[k] !== undefined) {
+                    if (
+                        MATCH_SETTINGS_NUMERIC.has(k) &&
+                        myValue[k] !== undefined &&
+                        theirValue[k] !== undefined
+                    ) {
                         merged[k] = Math.round((myValue[k] + theirValue[k]) / 2);
                     }
                     // Boolean or unknown fields: do not split — leave current value in place.
@@ -498,7 +723,10 @@ io.on('connection', function (socket) {
             } else if (topKey === 'pieceCapabilities') {
                 // Per-field split for pieceCapabilities: numeric sub-fields get midpoint.
                 const merged = Object.assign({}, settings.pieceCapabilities);
-                const allKeys = new Set([...Object.keys(myValue || {}), ...Object.keys(theirValue || {})]);
+                const allKeys = new Set([
+                    ...Object.keys(myValue || {}),
+                    ...Object.keys(theirValue || {}),
+                ]);
                 allKeys.forEach((k) => {
                     const mv = myValue[k];
                     const tv = theirValue[k];
@@ -509,7 +737,6 @@ io.on('connection', function (socket) {
                 });
                 settings.pieceCapabilities = merged;
             }
-
         } else if (action === 'useStandard') {
             if (topKey === 'matchSettings') {
                 settings.matchSettings = Object.assign({}, DEFAULT_MATCH_SETTINGS);
@@ -543,6 +770,18 @@ io.on('connection', function (socket) {
 
     // A user moves a piece
     socket.on('move', function (msg) {
+        if (msg.userId !== socket.userId) {
+            socket.emit('autherror', { event: 'move', message: 'userId mismatch' });
+            console.warn(
+                `Auth violation: socket ${socket.id} claimed userId ${msg.userId}, bound to ${socket.userId}`
+            );
+            return;
+        }
+        const playerColor = getPlayerColor(msg.gameId, socket.userId);
+        if (!playerColor) {
+            socket.emit('autherror', { event: 'move', message: 'not a participant in this game' });
+            return;
+        }
         socket.broadcast.emit('move', msg);
         if (activeGames[msg.gameId]) {
             activeGames[msg.gameId].board = msg.board;
@@ -562,18 +801,25 @@ io.on('connection', function (socket) {
                 maxTurns: g.settings.matchSettings.maxTurns,
             });
         }
-        console.log("Move Complete: ", msg);
+        console.log('Move Complete: ', msg);
         persistToMongoDB('moves', msg);
     });
 
     socket.on('comparescores', function (msg) {
         socket.broadcast.emit('comparescores', msg);
-        console.log("comparescores: ", msg);
+        console.log('comparescores: ', msg);
     });
 
     socket.on('sendscores', function (msg) {
+        if (msg.userId !== socket.userId) {
+            socket.emit('autherror', { event: 'sendscores', message: 'userId mismatch' });
+            console.warn(
+                `Auth violation: socket ${socket.id} claimed userId ${msg.userId}, bound to ${socket.userId}`
+            );
+            return;
+        }
         socket.broadcast.emit('sendscores', msg);
-        console.log("sendscores: ", msg);
+        console.log('sendscores: ', msg);
 
         // Store per-player visible FEN for spectator broadcasts when provided.
         if (msg.actualFEN && msg.myVisibleFEN && msg.gameId && activeGames[msg.gameId]) {
@@ -582,7 +828,9 @@ io.on('connection', function (socket) {
                 game.spectatorViews = {};
             }
             game.spectatorViews.truth = msg.actualFEN;
-            const viewKey = msg.pColor === 'white' ? 'whiteView' : 'blackView';
+            // Derive color from server state — do not trust msg.pColor to prevent FEN forgery.
+            const senderColor = getPlayerColor(msg.gameId, socket.userId);
+            const viewKey = senderColor === 'white' ? 'whiteView' : 'blackView';
             game.spectatorViews[viewKey] = msg.myVisibleFEN;
 
             const spectatorPayload = {
@@ -638,193 +886,37 @@ io.on('connection', function (socket) {
     });
 
     socket.on('kingcapture', function (msg) {
+        if (msg.userId !== socket.userId) {
+            socket.emit('autherror', { event: 'kingcapture', message: 'userId mismatch' });
+            console.warn(
+                `Auth violation: socket ${socket.id} claimed userId ${msg.userId}, bound to ${socket.userId}`
+            );
+            return;
+        }
+        const playerColor = getPlayerColor(msg.gameId, socket.userId);
+        if (!playerColor) {
+            socket.emit('autherror', {
+                event: 'kingcapture',
+                message: 'not a participant in this game',
+            });
+            return;
+        }
         socket.broadcast.emit('kingcapture', msg);
-        console.log("kingcapture: ", msg);
+        console.log('kingcapture: ', msg);
     });
-
-    /**
-     * Deletes both the activeGames and user games entry for the specified gameId, while
-     * guarding against the game or users not existing.
-     *
-     * @param {string} gameId - the UUID of the game entries to delete
-     */
-    function deleteActiveAndUserGamesSafely(gameId) {
-
-        if(!gameId) {
-            return;
-        }
-
-        if(!activeGames[gameId]) {
-            return;
-        }
-
-        try {
-            delete users[activeGames[gameId].users.white].games[gameId];
-        } catch (e) {
-            console.warn("Game/user no longer exists to delete");
-        }
-
-
-        try {
-            delete users[activeGames[gameId].users.black].games[gameId];
-        } catch (e) {
-            console.warn("Game/user no longer exists to delete");
-        }
-
-
-        try {
-            delete activeGames[gameId];
-        } catch (e) {
-            console.warn("Game/user no longer exists to delete");
-        }
-
-    }
-
-    /**
-     * Generates a version 4 UUID for game IDs
-     *
-     * @returns a uuid
-     */
-    function generateGameId() {
-        return uuidv4();
-    }
-
-    /**
-     * Performs login actions for the socket and userId
-     * - username validation
-     *  - can't be in use,
-     *  - can't be empty
-     * - Adds user to users collection
-     * - calls emitLoginAndJoinLobby function to emit events
-     *
-     * @param socket - the user's socket connection
-     * @param userId - the username the user signed in with
-     */
-    function doLogin(socket, userId) {
-        const trimmedUserId = typeof userId === 'string' ? userId.trim() : '';
-        socket.userId = trimmedUserId;
-
-        // L-12: reject empty usernames and those longer than 30 characters
-        if (trimmedUserId.length === 0 || trimmedUserId.length > 30) {
-            socket.emit('loginfailure', trimmedUserId);
-            return;
-        }
-
-        if(users[trimmedUserId]) {
-            // Username taken
-            socket.emit('loginfailure', trimmedUserId);
-            return;
-        }
-
-        console.log('creating new user');
-        users[trimmedUserId] = { userId: trimmedUserId, games: {} };
-
-        emitLoginAndJoinLobby(socket, trimmedUserId);
-    }
-
-    /**
-     * Utility function for emitting login and join lobby events
-     *
-     * @param socket - the user's new socket connection
-     * @param userId - the username of the user
-     *
-     */
-    function emitLoginAndJoinLobby(socket, userId) {
-
-        socket.emit('login', {
-            users: Object.keys(lobbyUsers),
-            games: Object.keys(users[userId].games)
-        });
-        lobbyUsers[userId] = socket;
-
-        // Send any already-running games so the lobby sidebar is populated immediately.
-        Object.values(activeGames).forEach((g) => {
-            socket.emit('gameadd', { gameId: g.id, gameState: g });
-        });
-
-        socket.broadcast.emit('joinlobby', socket.userId);
-    }
-
-    /**
-     * Performs actions related to user rejoining the lobby (coming from a game)
-     *
-     * TODO: recheck usage, it's just doing the same login/joinlobby as when logging in, when
-     *  it should only be rejoining lobby?
-     *
-     * @param socket
-     * @param userId
-     */
-    function doLobbyRejoin(socket, userId) {
-
-        socket.userId = userId;
-
-        if(!users[userId]) {
-            return;
-        }
-
-        console.log(util.format("User %s rejoining lobby", userId));
-        emitLoginAndJoinLobby(socket, userId);
-    }
-
-
-    /**
-     * Handle cleaning up a game that ended prematurely, due to a disconnect or
-     * other issue
-     *
-     * @param {number} gameId - ID of the game to clear
-     * @param {string} userId - ID of the user who dropped
-     * @param {string} otherUser - the other user that was in the game
-     *
-     */
-    function handleGameCleanupWithDroppedPlayer(gameId, userId, otherUser) {
-
-        console.log("Broadcasting game resign on behalf of a dropped player for GameID: " + gameId);
-        io.to(gameId).emit('resign', {gameId: gameId});
-
-        // TODO: store game results as interrupted?
-
-        try {
-            console.log(util.format("Deleting a dropped/disconnected game from active games: %s", gameId));
-            // TODO: these three calls have a utility method to use ... deleteUserGamesSafeley
-            delete activeGames[gameId];
-            delete users[userId].games[gameId];
-            delete users[otherUser].games[gameId];
-
-            socket.broadcast.emit('updategames', {userId: otherUser, games: Object.keys(users[otherUser].games)});
-
-            console.log(util.format("\tGame deleted from active games: %s", gameId));
-        } catch (e) {
-            console.error("Error deleting active game: " + e.message, e);
-        }
-
-    }
-
-    /**
-     * Utility function for persisting json into the specified collection
-     *
-     * @param {string} col - the named collection to persist data to
-     * @param {Object} msg - the data to persist
-     */
-    async function persistToMongoDB(col, msg) {
-        try {
-            await mongo.db().collection(col).insertOne(msg);
-        } catch(err) {
-            console.error(util.format("Error inserting into %s", col), err);
-        }
-    }
 
     ///////////////////
     // Chat messages //
     ///////////////////
 
     socket.on('sendchat', function (msg) {
-        console.log("Got chat: ", msg);
+        console.log('Got chat: ', msg);
         persistToMongoDB('chat', msg);
         socket.broadcast.emit('broadcastchat', msg);
     });
 
     socket.on('broadcastchat', function (msg) {
-        console.log("Received broadcast in appjs: ", msg);
+        console.log('Received broadcast in appjs: ', msg);
     });
 
     // TODO: no longer supporting backing out
@@ -835,7 +927,7 @@ io.on('connection', function (socket) {
     });*/
 
     /////////////////////
-    // Dashboard messages 
+    // Dashboard messages
     /////////////////////
 
     // User navigated to Dashboard
@@ -843,7 +935,6 @@ io.on('connection', function (socket) {
         console.log('dashboard joined');
         socket.emit('dashboardlogin', { games: activeGames });
     });
-
 });
 
 /**
@@ -851,19 +942,22 @@ io.on('connection', function (socket) {
  * http application server.
  *
  */
-mongoUtil.init( function(err) {
-    if(err) {
+mongoUtil.init(function (err) {
+    if (err) {
         throw err;
     }
 
-    console.log("Successfully connected to mongo");
+    console.log('Successfully connected to mongo');
 
     mongo = mongoUtil.getDb();
 
     // Driver 7.x topology events: fires once on connection loss, once on recovery attempt.
-    mongo.on('serverClosed', () => { console.log('-> mongo connection lost'); });
-    mongo.on('serverOpening', () => { console.log('-> mongo reconnecting'); });
-
+    mongo.on('serverClosed', () => {
+        console.log('-> mongo connection lost');
+    });
+    mongo.on('serverOpening', () => {
+        console.log('-> mongo reconnecting');
+    });
 
     http.listen(port, function () {
         console.log('DC Chess Started, Listening on port: ' + port);
