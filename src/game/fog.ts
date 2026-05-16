@@ -81,6 +81,7 @@ export function squareToGridIndex(sq: string): [number, number] {
 export function getMoves(fen: string, color: 'w' | 'b'): InstanceType<typeof Move>[] {
   const fields = fen.split(' ');
   fields[1] = color;
+  // castling disabled — custom setup means no guaranteed starting positions for king/rook
   fields[2] = '-';
   fields[3] = '-';
   fields[4] = '0';
@@ -120,6 +121,7 @@ export function runRangeTest(
       const yDist = Math.abs(y - col);
       const caps = getPieceCaps(grid[x][y], pieceCapabilities);
 
+      // Chebyshev distance — square visibility, not circular
       if (xDist <= caps.viewRange && yDist <= caps.viewRange) {
         inRange = true;
         if (caps.jammingValue > maxJamming) maxJamming = caps.jammingValue;
@@ -130,6 +132,9 @@ export function runRangeTest(
   return [inRange, maxJamming];
 }
 
+// isThreatening: returns true if the opponent piece at currSquare has a capture move whose
+// TARGET (a friendly piece) has showThreatening=true — i.e., the friendly piece opts in to
+// revealing its attacker. The attacker is made visible because of the target's capability, not its own.
 export function isThreatening(
   theirMoves: InstanceType<typeof Move>[],
   currSquare: string,

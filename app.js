@@ -41,9 +41,11 @@ app.use(express.static('dist'));
 app.use(express.static('dashboard'));
 let http = require('http').Server(app);
 const { Server } = require('socket.io');
+// CORS_ORIGIN must be set in production (e.g. "https://your-domain.com").
+// Unset → '*' so dev/test environments work without config.
 let io = new Server(http, {
     cors: {
-        origin: process.env.CORS_ORIGIN || 'http://localhost:5173',
+        origin: process.env.CORS_ORIGIN || '*',
         methods: ['GET', 'POST'],
     },
 });

@@ -635,23 +635,25 @@ describe('VC × custom piece capabilities', () => {
     expect(scores.vcKing).toBe(true);
   });
 
-  it('checkScores with cPiece not in capabilities throws (P2 gap: silent crash risk documented)', () => {
-    // Partial caps missing 'r' — black captures, code looks up 'R'
-    // (move.captured 'r' from chess.js + color='b' → toUpperCase = 'R')
+  it('checkScores with cPiece not in capabilities logs warning and skips material update (null guard)', () => {
+    // Partial caps missing 'R' — black captures, code looks up 'R'.
+    // Null guard: logs warning and skips vcMaterial rather than crashing.
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const partialCaps: PieceCapabilities = { ...pieceCapabilitiesDefault };
-    delete partialCaps.R;
+    delete (partialCaps as Record<string, unknown>).R;
     const scores = freshScores();
-    // Expect a throw because partialCaps['R'] is undefined and code reads .value
-    expect(() =>
-      checkScores(
-        { color: 'b', captured: 'r' },
-        scores,
-        mockGame(false),
-        partialCaps,
-        false,
-        vi.fn()
-      )
-    ).toThrow();
+    checkScores(
+      { color: 'b', captured: 'r' },
+      scores,
+      mockGame(false),
+      partialCaps,
+      false,
+      vi.fn()
+    );
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("'R'"));
+    expect(scores.vcPieces).toBe(1);  // piece count still increments
+    expect(scores.vcMaterial).toBe(0); // material skipped due to missing key
+    warnSpy.mockRestore();
   });
 });
 
@@ -1009,14 +1011,17 @@ describe('showVictories default branch (runtime socket guard)', () => {
 // ─── checkScores with missing cPiece in capabilities ─────────────────────────
 
 describe('checkScores — cPiece not in capabilities', () => {
-  it('captured rook when R is missing from caps → throws (pieceCapabilities[R] is undefined)', () => {
+  it('captured rook when R is missing from caps → logs warning and skips material (null guard)', () => {
+    // black captures white rook → cPiece = 'R' → null guard logs warning, skips material update
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const partialCaps = JSON.parse(JSON.stringify(pieceCapabilitiesDefault)) as PieceCapabilities;
     delete (partialCaps as Record<string, unknown>).R;
     const scores = freshScores();
-    // black captures white rook → cPiece = 'R' → caps.R is undefined → .value throws
-    expect(() =>
-      checkScores({ color: 'b' as const, captured: 'r' }, scores, mockGame(false), partialCaps, false, vi.fn())
-    ).toThrow();
+    checkScores({ color: 'b' as const, captured: 'r' }, scores, mockGame(false), partialCaps, false, vi.fn());
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("'R'"));
+    expect(scores.vcPieces).toBe(1);
+    expect(scores.vcMaterial).toBe(0);
+    warnSpy.mockRestore();
   });
 });
 

@@ -1159,3 +1159,24 @@ describe('friction — applied at socket/app layer, not ClausewitzianRules.move(
     expect(game.move({ from: 'e2', to: 'e4' })).not.toBeNull();
   });
 });
+
+// ─── _makeMove history canary ─────────────────────────────────────────────────
+// Verifies chess.js 1.4.0 _makeMove updates history() — if this fails after a
+// chess.js upgrade, pseudo-legal moves no longer populate the move record.
+
+describe('_makeMove history canary — history() populated after pseudo-legal moves', () => {
+  it('history() is non-empty after a standard move (legal path)', () => {
+    const game = new ClausewitzianRules();
+    game.move({ from: 'e2', to: 'e4' });
+    expect(game.history().length).toBeGreaterThan(0);
+    expect(game.history()[0]).toBe('e4');
+  });
+
+  it('history() grows after a pseudo-legal move (via _makeMove)', () => {
+    // Set up a position where king capture is possible (pseudo-legal, not legal in standard chess)
+    const game = new ClausewitzianRules('8/8/8/3k4/4K3/8/8/8 w - - 0 1');
+    const before = game.history().length;
+    game.move({ from: 'e4', to: 'd5' }); // king captures king — pseudo-legal only
+    expect(game.history().length).toBeGreaterThan(before);
+  });
+});

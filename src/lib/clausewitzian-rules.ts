@@ -1,3 +1,6 @@
+// Chess.js private API access — pinned to 1.4.0.
+// If chess.js is upgraded, verify these APIs still exist before bumping the version:
+// _moves, _makeMove, _epSquare, _halfMoves, _turn.
 import { Chess, Color, Move, PieceSymbol, Square } from 'chess.js';
 
 const DEFAULT_MAX_MOVES = 20;
@@ -65,7 +68,8 @@ export class ClausewitzianRules {
         internal._halfMoves = savedHalf;
       } catch {
         // King is in pseudo-check — chess.js rejects the null move.
-        // Flip turn directly, bypassing legal validation.
+        // Flip _turn directly; no history entry is created in this path so chess.js
+        // undo() cannot recover it — callers must not rely on undo() for catch-path passes.
         internal._turn = (color === 'w' ? 'b' : 'w') as Color;
         internal._epSquare = savedEp;
         internal._halfMoves = savedHalf;
@@ -162,6 +166,13 @@ export class ClausewitzianRules {
     return result;
   }
 
+  /**
+   * @remarks Callers reconstructing a mid-game position MUST call `set_move_number()`
+   * immediately after `load()`. `chess.js moveNumber()` counts full moves from the FEN
+   * and diverges from the Clausewitzian counter (which only increments on black's move)
+   * after promotions, en passant, and other edge cases. Omitting the follow-up call
+   * silently desyncs turn accounting.
+   */
   load(fen: string): void {
     this.chess.load(fen);
     this.moveNumber = this.chess.moveNumber();

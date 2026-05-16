@@ -69,7 +69,7 @@ export class FrictionState {
     const sourceType = playerColor === 'white' ? piece.type.toUpperCase() : piece.type.toLowerCase();
     const frictionKey = getFrictionPieceByVal(this.currentPiece);
     if (sourceType.toLowerCase() === frictionKey) {
-      const fpCap = pieceCapabilities[sourceType.toUpperCase()];
+      const fpCap = pieceCapabilities[sourceType];
       if (!fpCap) return false;
       return fpCap.friction;
     }

@@ -371,19 +371,18 @@ describe('isFrictionBlocked across all 6 piece types', () => {
   });
 });
 
-// ─── Friction caps asymmetry (white vs black) ─────────────────────────────────
+// ─── Friction caps — white/black key correctness ─────────────────────────────
 //
-// The current isFrictionBlocked implementation looks up caps via
-// `sourceType.toUpperCase()`. This means a BLACK piece always reads from the
-// UPPERCASE (white) capability entry, ignoring its own lowercase entry. The
-// tests below pin this behaviour so any future fix or regression is loud.
+// isFrictionBlocked uses sourceType (correctly cased: uppercase for white,
+// lowercase for black) to look up pieceCapabilities. White uses uppercase keys
+// (e.g. 'R'), black uses lowercase keys (e.g. 'r'). Each color reads its own entry.
 
 describe('isFrictionBlocked caps asymmetry (white/black)', () => {
   afterEach(() => {
     resetFriction();
   });
 
-  it('asymmetric caps — uppercase R friction:true, lowercase r friction:false → BOTH colors blocked (caps lookup uses uppercase only)', () => {
+  it('asymmetric caps — R.friction:true, r.friction:false → white blocked, black NOT blocked', () => {
     setCurrentFrictionPiece('Rook');
     const asymCaps: PieceCapabilities = {
       ...capsWithFriction,
@@ -393,14 +392,13 @@ describe('isFrictionBlocked caps asymmetry (white/black)', () => {
     const whiteRook = mockGame({ type: 'r', color: 'w' });
     const blackRook = mockGame({ type: 'r', color: 'b' });
 
-    // White reads R (friction:true) → blocked.
+    // White reads 'R' (friction:true) → blocked.
     expect(isFrictionBlocked('e4', 'white', asymCaps, whiteRook)).toBe(true);
-    // Black ALSO reads R (friction:true) because lookup is sourceType.toUpperCase().
-    // This documents the asymmetry bug noted in ADV-D1 / test-gap-list lines 69-70.
-    expect(isFrictionBlocked('e5', 'black', asymCaps, blackRook)).toBe(true);
+    // Black reads 'r' (friction:false) → NOT blocked.
+    expect(isFrictionBlocked('e5', 'black', asymCaps, blackRook)).toBe(false);
   });
 
-  it('asymmetric caps — uppercase R friction:false, lowercase r friction:true → NEITHER color blocked', () => {
+  it('asymmetric caps — R.friction:false, r.friction:true → white NOT blocked, black blocked', () => {
     setCurrentFrictionPiece('Rook');
     const asymCaps: PieceCapabilities = {
       ...capsWithFriction,
@@ -410,10 +408,10 @@ describe('isFrictionBlocked caps asymmetry (white/black)', () => {
     const whiteRook = mockGame({ type: 'r', color: 'w' });
     const blackRook = mockGame({ type: 'r', color: 'b' });
 
-    // Both colors read R (friction:false) — neither blocked. The lowercase
-    // override is silently ignored. This is the silent-bug surface.
+    // White reads 'R' (friction:false) → not blocked.
     expect(isFrictionBlocked('e4', 'white', asymCaps, whiteRook)).toBe(false);
-    expect(isFrictionBlocked('e5', 'black', asymCaps, blackRook)).toBe(false);
+    // Black reads 'r' (friction:true) → blocked.
+    expect(isFrictionBlocked('e5', 'black', asymCaps, blackRook)).toBe(true);
   });
 
   it('symmetric caps — friction is uniform for both colors (sanity)', () => {
@@ -589,14 +587,14 @@ describe('_frictionRandom — seeded deterministic tests (all 6 indices)', () =>
   });
 });
 
-// ─── isFrictionBlocked black piece asymmetry ─────────────────────────────────
-// Black piece type is lowercase ('r') but caps lookup uses .toUpperCase() → reads 'R'.
-// This means black pieces always use the white piece's friction setting.
+// ─── isFrictionBlocked black piece key correctness ───────────────────────────
+// Black pieces use lowercase key (e.g. 'r') — the lookup reads the correct
+// lowercase capability entry, not the uppercase (white) entry.
 
-describe('isFrictionBlocked — black piece caps asymmetry (design document)', () => {
+describe('isFrictionBlocked — black piece uses correct lowercase caps key', () => {
   afterEach(() => { resetFriction(); });
 
-  it('black rook uses uppercase R caps — R.friction=true blocks black rook even if r.friction=false', () => {
+  it('black rook uses lowercase r caps — r.friction=false → NOT blocked (R.friction=true ignored)', () => {
     setCurrentFrictionPiece('Rook');
     const asymCaps: PieceCapabilities = {
       ...capsWithFriction,
@@ -604,11 +602,11 @@ describe('isFrictionBlocked — black piece caps asymmetry (design document)', (
       r: { ...capsWithFriction.r, friction: false },
     };
     const blackRook = mockGame({ type: 'r', color: 'b' });
-    // Lookup uses 'r'.toUpperCase() = 'R' → reads R.friction=true → blocked
-    expect(isFrictionBlocked('e5', 'black', asymCaps, blackRook)).toBe(true);
+    // Lookup uses sourceType='r' (lowercase for black) → reads r.friction=false → not blocked
+    expect(isFrictionBlocked('e5', 'black', asymCaps, blackRook)).toBe(false);
   });
 
-  it('inverse: R.friction=false, r.friction=true → black rook NOT blocked (reads R, not r)', () => {
+  it('r.friction=true → black rook IS blocked (reads r, not R)', () => {
     setCurrentFrictionPiece('Rook');
     const asymCaps: PieceCapabilities = {
       ...capsWithFriction,
@@ -616,7 +614,7 @@ describe('isFrictionBlocked — black piece caps asymmetry (design document)', (
       r: { ...capsWithFriction.r, friction: true },
     };
     const blackRook = mockGame({ type: 'r', color: 'b' });
-    expect(isFrictionBlocked('e5', 'black', asymCaps, blackRook)).toBe(false);
+    expect(isFrictionBlocked('e5', 'black', asymCaps, blackRook)).toBe(true);
   });
 });
 

@@ -25,7 +25,7 @@ function toggleTheme() {
 export default function Setup() {
   const navigate = useNavigate();
   const { playerName, gameId, playerColor } = useConnectionStore();
-  const { maxBudget, maxTurns, meReady, setMeReady, setSetupFEN, opponentReady } = useGameStore();
+  const { maxBudget, maxTurns, meReady, setMeReady, setSetupFEN, opponentReady, pieceCapabilities } = useGameStore();
 
   const [position, setPosition] = useState({});
   const [selectedPiece, setSelectedPiece] = useState(null);
@@ -76,8 +76,9 @@ export default function Setup() {
       c += 1;
     }
     return { budget: b, pieceCount: c };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [position]);
+  // pieceCapabilities is read inside getPieceValueLive via getState() — include it
+  // here so the budget display recomputes when settings negotiation changes piece values.
+  }, [position, pieceCapabilities]);
 
   const naturalOrientation = playerColor ?? 'white';
   const boardOrientation = flipped

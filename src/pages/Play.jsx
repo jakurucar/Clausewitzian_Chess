@@ -81,6 +81,17 @@ export default function Play() {
 
   const caps = pieceCapabilities || pieceCapabilitiesDefault;
 
+  // Unconditional friction reset on mount — guards against singleton carrying
+  // state from a previous game when actualFEN/playerColor don't change between
+  // games (so the conditional effect below wouldn't re-run).
+  useEffect(() => {
+    fpSetCurrent(null);
+    fpSetNext(null);
+    setCurrentFrictionPiece(null);
+    setNextFrictionPiece(null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Mount: init game, fog, friction, VC
   useEffect(() => {
     if (!actualFEN) return;
@@ -202,6 +213,8 @@ export default function Play() {
         },
       });
       setSentScores(true);
+      setIsMyTurn(false);
+      return;
     }
 
     setIsMyTurn(false);
@@ -225,17 +238,7 @@ export default function Play() {
   }, [gameId, playerName, playerColor, setActualFEN, setVisibleFEN, setScores,
     setIsMyTurn, setGameOver, setGameEndReason, setSentScores]);
 
-  // Test-only escape hatch — exposed under VITE_TEST_MODE so Playwright can
-  // bypass dnd-kit when its pointer-collision detection misses a drop target
-  // (notably: dropping onto a square already occupied by an opponent piece,
-  // which is required by the king-capture E2E flow). NOT for production use.
-  if (import.meta.env.VITE_TEST_MODE) {
-    window.__onPieceDrop = (from, to) =>
-      // eslint-disable-next-line no-use-before-define
-      handleDrop({ sourceSquare: from, targetSquare: to });
-  }
-
-  function handleDrop({ sourceSquare: from, targetSquare: to }) {
+  const handleDrop = useCallback(({ sourceSquare: from, targetSquare: to }) => {
     if (!isMyTurn || gameOver || !rulesRef.current) return false;
 
     const piece = rulesRef.current.get(from);
@@ -261,7 +264,17 @@ export default function Play() {
       return !rectifyIllegalMoves(from, to, piece.type, rulesRef.current, executeMove);
     }
     return false;
-  }
+  }, [isMyTurn, gameOver, playerColor, caps, executeMove]);
+
+  // Test-only escape hatch — exposed under VITE_TEST_MODE so Playwright can
+  // bypass dnd-kit when its pointer-collision detection misses a drop target
+  // (notably: dropping onto a square already occupied by an opponent piece,
+  // which is required by the king-capture E2E flow). NOT for production use.
+  useEffect(() => {
+    if (!import.meta.env.VITE_TEST_MODE) return;
+    window.__onPieceDrop = (from, to) => handleDrop({ sourceSquare: from, targetSquare: to });
+    return () => { delete window.__onPieceDrop; };
+  }, [handleDrop]);
 
   function handlePass() {
     if (!isMyTurn || gameOver || !rulesRef.current) return;

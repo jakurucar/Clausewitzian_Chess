@@ -1,5 +1,7 @@
 import { PieceCapabilities } from './piece-config';
 
+declare const console: { warn: (...args: unknown[]) => void };
+
 export interface ScoreState {
   vcKing: boolean;
   vcChecks: number;
@@ -31,12 +33,19 @@ export function checkScores(
   onForceEnd: () => void,
 ): void {
   if (move.captured) {
+    // chess.js always provides captured piece type in lowercase regardless of color.
+    // White captures a black piece → lowercase key (e.g. 'r'). Black captures a white piece
+    // → uppercase key (e.g. 'R'). This correctly maps to the pieceCapabilities key convention.
     const cPiece = move.color === 'w'
       ? move.captured.toLowerCase()
       : move.captured.toUpperCase();
 
     scores.vcPieces += 1;
-    scores.vcMaterial += pieceCapabilities[cPiece].value;
+    if (!pieceCapabilities[cPiece]) {
+      console.warn(`checkScores: no capability entry for captured piece '${cPiece}' — skipping material update`);
+    } else {
+      scores.vcMaterial += pieceCapabilities[cPiece].value;
+    }
 
     if (move.captured.toLowerCase() === 'k') {
       scores.vcKing = true;
@@ -75,6 +84,7 @@ export function showVictories(
       myOutcome = myScores.vcChecks >= 3 ? 'VICTORY!' : 'NO Victory!';
       break;
     case 'Most Material':
+      // strict > intentional: ties give neither player victory
       myOutcome = myScores.vcMaterial > oppScores.MATERIAL ? 'VICTORY!' : 'NO Victory!';
       break;
     case 'Most Pieces':

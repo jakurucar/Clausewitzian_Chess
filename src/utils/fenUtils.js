@@ -42,6 +42,8 @@ export function positionToFEN(position, playerColor = 'white') {
 export function mergeFENs(myFEN, theirFEN, playerColor) {
   const my = myFEN.split(' ')[0].split('/');
   const their = theirFEN.split(' ')[0].split('/');
+  if (my.length !== 8) throw new Error(`mergeFENs: myFEN has ${my.length} ranks, expected 8. FEN: "${myFEN}"`);
+  if (their.length !== 8) throw new Error(`mergeFENs: theirFEN has ${their.length} ranks, expected 8. FEN: "${theirFEN}"`);
   let ranks;
   if (playerColor === 'white') {
     ranks = [their[0], their[1], '8', '8', '8', '8', my[6], my[7]];

@@ -41,7 +41,6 @@ export function relaxIllegalPawnMove(
 export function relaxIllegalHorizontalMove(
   source: string,
   target: string,
-  pieceType: string,
   game: GameAdapter,
   executeMove: (move: MoveObject) => void,
 ): boolean {
@@ -50,10 +49,12 @@ export function relaxIllegalHorizontalMove(
   const step = targetIdx[1] > sourceIdx[1] ? 1 : -1;
 
   let newCol = sourceIdx[1] + step;
+  // stopper: safety guard against infinite loops, not the primary termination condition
   let stopper = 0;
   let newTarget = gridIndexToSquare(sourceIdx[0], newCol);
 
   while (newTarget !== target && stopper < 8) {
+    if (newCol < 0 || newCol > 7) break;
     if (game.get(newTarget) !== null && game.get(newTarget) !== undefined) {
       const backCol = newCol - step;
       newTarget = gridIndexToSquare(sourceIdx[0], backCol);
@@ -76,7 +77,6 @@ export function relaxIllegalHorizontalMove(
 export function relaxIllegalVerticalMove(
   source: string,
   target: string,
-  pieceType: string,
   game: GameAdapter,
   executeMove: (move: MoveObject) => void,
 ): boolean {
@@ -85,10 +85,12 @@ export function relaxIllegalVerticalMove(
   const step = targetIdx[0] > sourceIdx[0] ? 1 : -1;
 
   let newRow = sourceIdx[0] + step;
+  // stopper: safety guard against infinite loops, not the primary termination condition
   let stopper = 0;
   let newTarget = gridIndexToSquare(newRow, sourceIdx[1]);
 
   while (newTarget !== target && stopper < 8) {
+    if (newRow < 0 || newRow > 7) break;
     if (game.get(newTarget) !== null && game.get(newTarget) !== undefined) {
       const backRow = newRow - step;
       newTarget = gridIndexToSquare(backRow, sourceIdx[1]);
@@ -112,7 +114,6 @@ export function relaxIllegalDiagonalMove(
   source: string,
   target: string,
   direction: DiagonalDirection,
-  pieceType: string,
   game: GameAdapter,
   executeMove: (move: MoveObject) => void,
 ): boolean {
@@ -128,10 +129,12 @@ export function relaxIllegalDiagonalMove(
 
   let newRow = sourceIdx[0] + rowStep;
   let newCol = sourceIdx[1] + colStep;
+  // stopper: safety guard against infinite loops, not the primary termination condition
   let stopper = 0;
   let newTarget = gridIndexToSquare(newRow, newCol);
 
   while (newTarget !== target && stopper < 8) {
+    if (newRow < 0 || newRow > 7 || newCol < 0 || newCol > 7) break;
     if (game.get(newTarget) !== null && game.get(newTarget) !== undefined) {
       const backRow = newRow - rowStep;
       const backCol = newCol - colStep;
@@ -178,10 +181,10 @@ export function rectifyIllegalMoves(
 
   if (pt === 'r') {
     if (rowDiff === 0) {
-      return relaxIllegalHorizontalMove(source, target, pieceType, game, executeMove);
+      return relaxIllegalHorizontalMove(source, target, game, executeMove);
     }
     if (colDiff === 0) {
-      return relaxIllegalVerticalMove(source, target, pieceType, game, executeMove);
+      return relaxIllegalVerticalMove(source, target, game, executeMove);
     }
     console.error(`rectifyIllegalMoves: rook move ${source}→${target} is neither horizontal nor vertical`);
     return true;
@@ -189,18 +192,18 @@ export function rectifyIllegalMoves(
 
   if (pt === 'b') {
     const direction = diagonalDirection(rowDiff, colDiff);
-    return relaxIllegalDiagonalMove(source, target, direction, pieceType, game, executeMove);
+    return relaxIllegalDiagonalMove(source, target, direction, game, executeMove);
   }
 
   if (pt === 'q') {
     if (rowDiff === 0) {
-      return relaxIllegalHorizontalMove(source, target, pieceType, game, executeMove);
+      return relaxIllegalHorizontalMove(source, target, game, executeMove);
     }
     if (colDiff === 0) {
-      return relaxIllegalVerticalMove(source, target, pieceType, game, executeMove);
+      return relaxIllegalVerticalMove(source, target, game, executeMove);
     }
     const direction = diagonalDirection(rowDiff, colDiff);
-    return relaxIllegalDiagonalMove(source, target, direction, pieceType, game, executeMove);
+    return relaxIllegalDiagonalMove(source, target, direction, game, executeMove);
   }
 
   console.warn(`rectifyIllegalMoves: unhandled piece type '${pieceType}'`);
