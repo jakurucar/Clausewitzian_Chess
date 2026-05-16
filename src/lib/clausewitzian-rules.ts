@@ -17,6 +17,7 @@ export class ClausewitzianRules {
   private moveNumber: number;
   private maxMoveNumber: number;
   private kings: KingState;
+  private _passUndoStack: Color[] = [];
 
   constructor(fen?: string) {
     this.chess = fen ? new Chess(fen) : new Chess();
@@ -68,8 +69,8 @@ export class ClausewitzianRules {
         internal._halfMoves = savedHalf;
       } catch {
         // King is in pseudo-check — chess.js rejects the null move.
-        // Flip _turn directly; no history entry is created in this path so chess.js
-        // undo() cannot recover it — callers must not rely on undo() for catch-path passes.
+        // Save the pre-pass color so our undo() override can reverse this flip.
+        this._passUndoStack.push(color);
         internal._turn = (color === 'w' ? 'b' : 'w') as Color;
         internal._epSquare = savedEp;
         internal._halfMoves = savedHalf;
@@ -121,12 +122,24 @@ export class ClausewitzianRules {
   }
 
   undo(): Move | 'passed' | null {
+    // Check for a pending catch-path pass undo first.
+    // These have no chess.js history entry, so chess.js undo() cannot reverse them.
+    if (this._passUndoStack.length > 0) {
+      const prePassColor = this._passUndoStack.pop()!;
+      const internal = this.chess as unknown as { _turn: Color };
+      // Re-flip turn back to the color that passed
+      internal._turn = prePassColor;
+      // Reverse the moveNumber increment that happened if black was the passer
+      if (prePassColor === 'b') this.moveNumber--;
+      // Board is unchanged by a pass — no king rescan needed
+      return 'passed';
+    }
     const undone = this.chess.undo();
     if (undone === null) return null;
     // Decrement moveNumber for any move (chess or pass) that black made
     if (undone.color === 'b') this.moveNumber--;
     if (undone.san === '--') {
-      // Pass move — board is unchanged, no king rescan needed
+      // Successful pass (try path) — board is unchanged, no king rescan needed
       return 'passed';
     }
     this.kings = this._scanKings();
@@ -177,6 +190,7 @@ export class ClausewitzianRules {
     this.chess.load(fen);
     this.moveNumber = this.chess.moveNumber();
     this.kings = this._scanKings();
+    this._passUndoStack = [];
   }
 
   reset(): void {
@@ -184,6 +198,7 @@ export class ClausewitzianRules {
     this.moveNumber = 1;
     this.maxMoveNumber = DEFAULT_MAX_MOVES;
     this.kings = this._scanKings();
+    this._passUndoStack = [];
   }
 
   // --- King capture state (for fog/victory modules) ---

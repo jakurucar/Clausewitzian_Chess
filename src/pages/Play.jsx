@@ -153,8 +153,9 @@ export default function Play() {
     if (!initialScoresSent.current) {
       initialScoresSent.current = true;
       const initCaps = useGameStore.getState().pieceCapabilities || pieceCapabilitiesDefault;
+      // sendscores payload: userId (lowercase d) — server auth checks msg.userId
       socket.emit('sendscores', {
-        userID: playerName,
+        userId: playerName,
         gameId,
         pColor: playerColor,
         scores: { KINGCAPTURE: 0, THREECHECK: 0, MATERIAL: 0, PIECES: 0 },
@@ -181,9 +182,10 @@ export default function Play() {
     setScores(newScores);
     useGameStore.getState().setMoveNumber(rulesRef.current.get_move_number());
 
-    socket.emit('move', { move, gameId, board: fen });
+    socket.emit('move', { userId: playerName, move, gameId, board: fen });
+    // sendscores payload: userId (lowercase d) — server auth checks msg.userId
     socket.emit('sendscores', {
-      userID: playerName, gameId, pColor: playerColor,
+      userId: playerName, gameId, pColor: playerColor,
       scores: {
         KINGCAPTURE: newScores.vcKing,
         THREECHECK: newScores.vcChecks,
@@ -196,14 +198,15 @@ export default function Play() {
 
     const currentVC = useGameStore.getState().victoryCondition;
     if (currentVC === 'King Capture' && newScores.vcKing) {
-      socket.emit('kingcapture', { userID: playerName, gameId, pColor: playerColor, condition: currentVC });
+      // kingcapture payload: userId (lowercase d) — server auth checks msg.userId
+      socket.emit('kingcapture', { userId: playerName, gameId, pColor: playerColor, condition: currentVC });
       // King capture ends the game immediately for the capturing player. chess.js
       // won't report game_over() (pseudo-legal mode, king still on board in FEN), so
       // we set state directly here rather than relying on the game_over() branch below.
       setGameOver(true);
       setGameEndReason('king_capture');
       socket.emit('comparescores', {
-        userID: playerName, gameId, pColor: playerColor,
+        userId: playerName, gameId, pColor: playerColor,
         scores: {
           KINGCAPTURE: newScores.vcKing,
           THREECHECK: newScores.vcChecks,
@@ -222,9 +225,9 @@ export default function Play() {
     if (rulesRef.current.game_over()) {
       setGameOver(true);
       setGameEndReason('max_turns');
-      socket.emit('gameover', { gameId, board: fen });
+      socket.emit('gameover', { userId: playerName, gameId, board: fen });
       socket.emit('comparescores', {
-        userID: playerName, gameId, pColor: playerColor,
+        userId: playerName, gameId, pColor: playerColor,
         scores: {
           KINGCAPTURE: newScores.vcKing,
           THREECHECK: newScores.vcChecks,
@@ -293,9 +296,10 @@ export default function Play() {
     setScores(newScores);
     useGameStore.getState().setMoveNumber(rulesRef.current.get_move_number());
 
-    socket.emit('move', { move: 'pass', gameId, board: fen });
+    socket.emit('move', { userId: playerName, move: 'pass', gameId, board: fen });
+    // sendscores payload: userId (lowercase d) — server auth checks msg.userId
     socket.emit('sendscores', {
-      userID: playerName, gameId, pColor: playerColor,
+      userId: playerName, gameId, pColor: playerColor,
       scores: {
         KINGCAPTURE: newScores.vcKing, THREECHECK: newScores.vcChecks,
         MATERIAL: newScores.vcMaterial, PIECES: newScores.vcPieces,
@@ -310,9 +314,9 @@ export default function Play() {
       const currentVC = useGameStore.getState().victoryCondition;
       setGameOver(true);
       setGameEndReason('max_turns');
-      socket.emit('gameover', { gameId, board: fen });
+      socket.emit('gameover', { userId: playerName, gameId, board: fen });
       socket.emit('comparescores', {
-        userID: playerName, gameId, pColor: playerColor,
+        userId: playerName, gameId, pColor: playerColor,
         scores: {
           KINGCAPTURE: newScores.vcKing, THREECHECK: newScores.vcChecks,
           MATERIAL: newScores.vcMaterial, PIECES: newScores.vcPieces,
@@ -327,7 +331,7 @@ export default function Play() {
     socket.emit('resign', { userId: playerName, gameId });
     const currentState = useGameStore.getState();
     socket.emit('comparescores', {
-      userID: playerName,
+      userId: playerName,
       gameId,
       pColor: playerColor,
       scores: {

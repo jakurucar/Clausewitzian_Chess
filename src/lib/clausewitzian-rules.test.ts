@@ -359,6 +359,34 @@ describe('ClausewitzianRules', () => {
       expect(typeof undone).toBe('object');
       expect((undone as { san: string }).san).toBe('e4');
     });
+
+    it('undo() after successful pass move (try path) reverts turn and returns "passed"', () => {
+      // Starting position — white is not in check, so '--' succeeds (try path)
+      expect(game.turn()).toBe('w');
+      game.move('pass');
+      expect(game.turn()).toBe('b');
+      const result = game.undo();
+      expect(result).toBe('passed');
+      expect(game.turn()).toBe('w');
+      expect(game.get_move_number()).toBe(1);
+    });
+
+    it('undo() after catch-path pass (king in pseudo-check) re-flips turn back', () => {
+      // White king on e1, black queen on e2 — white is in check; chess.js rejects '--'
+      // so the catch branch fires and _passUndoStack is pushed.
+      game.load('4k3/8/8/8/8/8/4q3/4K3 w - - 0 1');
+      expect(game.inCheck()).toBe(true);
+      expect(game.turn()).toBe('w');
+      const passResult = game.move('pass');
+      expect(passResult).toBe('passed');
+      expect(game.turn()).toBe('b');
+      // undo() should consume the _passUndoStack entry and flip back to white
+      const undoResult = game.undo();
+      expect(undoResult).toBe('passed');
+      expect(game.turn()).toBe('w');
+      // Move number was not incremented by a white pass, so it stays at FEN value
+      expect(game.get_move_number()).toBe(1);
+    });
   });
 
   // -----------------------------------------------------------------------

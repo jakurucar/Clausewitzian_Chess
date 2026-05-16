@@ -357,6 +357,10 @@ io.on('connection', function (socket) {
 
     // When user leaves game and joins the lobby
     socket.on('lobby', function (userId) {
+        if (userId !== socket.userId) {
+            socket.emit('autherror', { event: 'lobby', message: 'userId mismatch' });
+            return;
+        }
         doLobbyRejoin(socket, userId);
     });
 
@@ -436,12 +440,14 @@ io.on('connection', function (socket) {
     });
 
     socket.on('sendinvite', function (invitee) {
+        if (!socket.userId) return;
         if (!lobbyUsers[invitee]) return;
         pendingInvites[invitee] = socket.userId;
         lobbyUsers[invitee].emit('invitereceived', socket.userId);
     });
 
     socket.on('inviteaccepted', function (inviter) {
+        if (!socket.userId) return;
         // TODO: want to basically trigger on('invite' above, which we could do if we extract the code from
         //   the event handler for calling directly... or we can just send this on to the sender, and make
         //   them emit invite as happened before
@@ -453,6 +459,7 @@ io.on('connection', function (socket) {
     });
 
     socket.on('invitedenied', function (inviter) {
+        if (!socket.userId) return;
         delete pendingInvites[socket.userId];
         quickMatchQueue.delete(socket.userId);
         if (!lobbyUsers[inviter]) return;
@@ -461,6 +468,7 @@ io.on('connection', function (socket) {
 
     // L-02: parameter was named 'inviter' but receives the invitee's userId; renamed to 'invitee'
     socket.on('inviterescinded', function (invitee) {
+        if (!socket.userId) return;
         delete pendingInvites[invitee];
         quickMatchQueue.delete(invitee);
         if (!lobbyUsers[invitee]) return;
@@ -521,6 +529,11 @@ io.on('connection', function (socket) {
     });
 
     socket.on('tolobby', function (msg) {
+        if (msg.userId !== socket.userId) {
+            socket.emit('autherror', { event: 'tolobby', message: 'userId mismatch' });
+            console.warn(`Auth violation: socket ${socket.id} claimed userId ${msg.userId}, bound to ${socket.userId}`);
+            return;
+        }
         quickMatchQueue.delete(msg.userId);
         deleteActiveAndUserGamesSafely(msg.gameId);
         doLobbyRejoin(socket, msg.userId);
@@ -550,6 +563,7 @@ io.on('connection', function (socket) {
         msg.users = gameUsers;
         msg.ended = new Date().getTime();
         persistToMongoDB('gameover', msg);
+        deleteActiveAndUserGamesSafely(msg.gameId);
     });
 
     // A user submitted a configuration change
@@ -592,6 +606,11 @@ io.on('connection', function (socket) {
         }
         if (!activeGames[gameId]) return;
 
+        // Reject path keys that would pollute Object.prototype or other builtins.
+        if (path === '__proto__' || path === 'constructor' || path === 'prototype') {
+            return;
+        }
+
         const senderColor = getPlayerColor(gameId, userId);
         if (!senderColor) return;
         const otherColor = senderColor === 'white' ? 'black' : 'white';
@@ -630,6 +649,10 @@ io.on('connection', function (socket) {
     // A player indicated they accept all current settings.
     socket.on('settingsReadyUp', function (msg) {
         const { userId, gameId } = msg;
+        if (userId !== socket.userId) {
+            socket.emit('autherror', { event: 'settingsReadyUp', message: 'userId mismatch' });
+            return;
+        }
         if (!activeGames[gameId]) return;
 
         const senderColor = getPlayerColor(gameId, userId);
@@ -650,6 +673,10 @@ io.on('connection', function (socket) {
     // A player resets one setting (path provided) or all settings (no path).
     socket.on('settingsReset', function (msg) {
         const { userId, gameId, path } = msg;
+        if (userId !== socket.userId) {
+            socket.emit('autherror', { event: 'settingsReset', message: 'userId mismatch' });
+            return;
+        }
         if (!activeGames[gameId]) return;
 
         const settings = activeGames[gameId].settings;
@@ -679,6 +706,10 @@ io.on('connection', function (socket) {
     // A player resolves a contested setting via "use theirs", "split", or "use standard".
     socket.on('settingsResolve', function (msg) {
         const { userId, gameId, path, action } = msg;
+        if (userId !== socket.userId) {
+            socket.emit('autherror', { event: 'settingsResolve', message: 'userId mismatch' });
+            return;
+        }
         if (!activeGames[gameId]) return;
         if (!path || !action) return;
 
@@ -784,7 +815,7 @@ io.on('connection', function (socket) {
             socket.emit('autherror', { event: 'move', message: 'not a participant in this game' });
             return;
         }
-        socket.broadcast.emit('move', msg);
+        socket.to(msg.gameId).emit('move', msg);
         if (activeGames[msg.gameId]) {
             activeGames[msg.gameId].board = msg.board;
             activeGames[msg.gameId].moveCount = (activeGames[msg.gameId].moveCount || 0) + 1;
@@ -808,7 +839,19 @@ io.on('connection', function (socket) {
     });
 
     socket.on('comparescores', function (msg) {
-        socket.broadcast.emit('comparescores', msg);
+        if (msg.userId !== socket.userId) {
+            socket.emit('autherror', { event: 'comparescores', message: 'userId mismatch' });
+            console.warn(
+                `Auth violation: socket ${socket.id} claimed userId ${msg.userId}, bound to ${socket.userId}`
+            );
+            return;
+        }
+        const playerColor = getPlayerColor(msg.gameId, socket.userId);
+        if (!playerColor) {
+            socket.emit('autherror', { event: 'comparescores', message: 'not a participant in this game' });
+            return;
+        }
+        socket.to(msg.gameId).emit('comparescores', msg);
         console.log('comparescores: ', msg);
     });
 
@@ -903,7 +946,7 @@ io.on('connection', function (socket) {
             });
             return;
         }
-        socket.broadcast.emit('kingcapture', msg);
+        socket.to(msg.gameId).emit('kingcapture', msg);
         console.log('kingcapture: ', msg);
     });
 
@@ -912,6 +955,13 @@ io.on('connection', function (socket) {
     ///////////////////
 
     socket.on('sendchat', function (msg) {
+        if (msg.userId !== socket.userId) {
+            socket.emit('autherror', { event: 'sendchat', message: 'userId mismatch' });
+            return;
+        }
+        if (typeof msg.content !== 'string' || msg.content.trim().length === 0) {
+            return;
+        }
         console.log('Got chat: ', msg);
         persistToMongoDB('chat', msg);
         socket.broadcast.emit('broadcastchat', msg);
