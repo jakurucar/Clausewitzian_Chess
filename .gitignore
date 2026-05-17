@@ -85,3 +85,5 @@ docs/*.zip
 # Chess engine binaries (dev tools — not shipped)
 tools/*.exe
 tools/*.bin
+test-results/
+.claude/worktrees/

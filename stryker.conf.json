@@ -1,0 +1,13 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "testRunner": "vitest",
+  "mutate": [
+    "src/game/victory.ts",
+    "src/game/fog.ts"
+  ],
+  "reporters": ["html", "json", "clear-text"],
+  "coverageAnalysis": "perTest",
+  "timeoutMS": 10000,
+  "concurrency": 1,
+  "ignoreStatic": true
+}
