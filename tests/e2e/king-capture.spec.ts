@@ -19,6 +19,23 @@
 import { expect, Page } from '@playwright/test';
 import { test, loginAs } from './fixtures';
 
+// ─── Unique username helpers ───────────────────────────────────────────────────
+
+let _userCounter = 0;
+function nextUsernames(): { alice: string; bob: string } {
+  _userCounter++;
+  return { alice: `Alice${_userCounter}`, bob: `Bob${_userCounter}` };
+}
+
+// T-09: drag capture in headless mode is a known platform limitation.
+// Covered by drag-headed.spec.ts in headed mode (npm run test:e2e:headed).
+// __onPieceDrop hook is used as a substitute in this file.
+test.skip('T-09: drag capture in headless mode — pointerWithin fails on occupied squares in headless Chromium', () => {
+  // This is a known platform limitation documented in docs/gotchas.md.
+  // Covered by drag-headed.spec.ts in headed mode (npm run test:e2e:headed).
+  // __onPieceDrop hook is used as a substitute in king-capture.spec.ts.
+});
+
 // ─── Shared setup helper ──────────────────────────────────────────────────────
 
 /**
@@ -30,14 +47,15 @@ import { test, loginAs } from './fixtures';
  *   Black: King e8, Pawns a7 b7 c7
  */
 async function loginAndSetup(alice: Page, bob: Page): Promise<void> {
-  await loginAs(alice, 'Alice');
-  await loginAs(bob, 'Bob');
+  const { alice: aliceName, bob: bobName } = nextUsernames();
+  await loginAs(alice, aliceName);
+  await loginAs(bob, bobName);
 
   // Wait for Alice to see Bob before sending invite (joinlobby event is async)
-  await expect(alice.getByRole('listitem').filter({ hasText: 'Bob' })).toBeVisible({ timeout: 5_000 });
+  await expect(alice.getByRole('listitem').filter({ hasText: bobName })).toBeVisible({ timeout: 5_000 });
 
   // Invite flow
-  await alice.getByRole('listitem').filter({ hasText: 'Bob' }).getByRole('button', { name: 'Invite' }).click();
+  await alice.getByRole('listitem').filter({ hasText: bobName }).getByRole('button', { name: 'Invite' }).click();
   await bob.getByRole('button', { name: 'Accept' }).click();
   await Promise.all([alice.waitForURL('/setup'), bob.waitForURL('/setup')]);
 
@@ -199,6 +217,96 @@ test.describe('King capture → game-over modal (B-11)', () => {
     // the modal in a broken/empty render state)
     await expect(alice.locator('.mo-card').getByText('Your scores')).toBeVisible();
     await expect(bob.locator('.mo-card').getByText('Your scores')).toBeVisible();
+
+    // Winner (Alice) must have a non-zero King Capture score — vcKing is true
+    // after capturing the king, so the modal renders "✓ King Capture" (not "— King Capture").
+    // A race condition that delivers scores too late would leave vcKing=false and render "—".
+    await expect(alice.locator('.mo-card').getByText(/✓.*King Capture/)).toBeVisible();
+
+    // Bob (the loser) did not capture a king, so his vcKing is false → "— King Capture".
+    await expect(bob.locator('.mo-card').getByText(/—.*King Capture/)).toBeVisible();
+  });
+
+  /**
+   * Reverse capture path: Bob (black) marches from e8 → e1, capturing Alice's
+   * (white) king. Exercises the checkScores / handleResign code path where the
+   * capturing player is black — the P13 gap in the original suite.
+   *
+   * Alice (white) passes every turn. Bob advances one rank at a time, retrying
+   * on friction. The friction-retry pattern mirrors the white-captures test above.
+   *
+   * Constraints (pinned by global-setup.ts):
+   *  - Alice = white (inviter), Bob = black
+   *  - VC = King Capture
+   *  - Starting position: King e1 + Pawns a2 b2 c2 vs King e8 + Pawns a7 b7 c7
+   */
+  test('black king captures white king — Bob wins, Alice loses (P13 reverse path)', async ({ alice, bob }) => {
+    test.setTimeout(60_000);
+
+    await loginAndSetup(alice, bob);
+
+    // Bob's black king marches down the e-file, one rank per turn.
+    const blackKingPath: Array<[string, string]> = [
+      ['e8', 'e7'],
+      ['e7', 'e6'],
+      ['e6', 'e5'],
+      ['e5', 'e4'],
+      ['e4', 'e3'],
+      ['e3', 'e2'],
+      ['e2', 'e1'], // captures white king
+    ];
+
+    const alicePass = alice.getByRole('button', { name: 'Pass turn' });
+    const bobPass   = bob.getByRole('button', { name: 'Pass turn' });
+
+    let pathIdx = 0;
+    const MAX_ITERS = 25;
+
+    for (let iter = 0; iter < MAX_ITERS && pathIdx < blackKingPath.length; iter++) {
+      // White (Alice) always passes — she goes first each round.
+      await expect(alicePass).toBeEnabled({ timeout: 5_000 });
+      await alicePass.click();
+      await expect(alicePass).toBeDisabled({ timeout: 3_000 });
+
+      // Now it's Bob's turn.
+      await expect(bobPass).toBeEnabled({ timeout: 8_000 });
+
+      const [from, to] = blackKingPath[pathIdx];
+      const moved = await dragPiece(bob, from, to);
+
+      if (moved) {
+        pathIdx++;
+        if (pathIdx === blackKingPath.length) break; // king-capture: no more turns
+      } else {
+        // Drop rejected — friction on king this turn. Bob passes instead.
+        await bobPass.click();
+        await expect(bobPass).toBeDisabled({ timeout: 3_000 });
+      }
+
+      await alice.waitForTimeout(250);
+    }
+
+    if (pathIdx < blackKingPath.length) {
+      throw new Error(`Black king-capture sequence did not complete within ${MAX_ITERS} iters (stuck at step ${pathIdx})`);
+    }
+
+    // Both players must see the game-over modal.
+    await expect(alice.locator('.mo-card')).toBeVisible({ timeout: 10_000 });
+    await expect(bob.locator('.mo-card')).toBeVisible({ timeout: 10_000 });
+
+    // "King captured." reason string must appear on both modals.
+    await expect(alice.locator('.mo-card').getByText('King captured.')).toBeVisible();
+    await expect(bob.locator('.mo-card').getByText('King captured.')).toBeVisible();
+
+    // Score grid must be present.
+    await expect(alice.locator('.mo-card').getByText('Your scores')).toBeVisible();
+    await expect(bob.locator('.mo-card').getByText('Your scores')).toBeVisible();
+
+    // Bob (the winner) captured the king → vcKing=true → "✓ King Capture".
+    await expect(bob.locator('.mo-card').getByText(/✓.*King Capture/)).toBeVisible();
+
+    // Alice (the loser) did not capture → vcKing=false → "— King Capture".
+    await expect(alice.locator('.mo-card').getByText(/—.*King Capture/)).toBeVisible();
   });
 
   /**
@@ -225,5 +333,20 @@ test.describe('King capture → game-over modal (B-11)', () => {
     // Alice's Pass should be enabled; Bob's should be disabled
     await expect(alice.getByRole('button', { name: 'Pass turn' })).toBeEnabled();
     await expect(bob.getByRole('button', { name: 'Pass turn' })).toBeDisabled();
+
+    // King Capture VC is active in the store — VITE_TEST_VC=0 maps to 'King Capture'
+    const aliceVC = await alice.evaluate(() => {
+      const store = (window as any).__gameStore;
+      if (!store) throw new Error('__gameStore not exposed — was VITE_TEST_MODE set at build time?');
+      return store.getState().victoryCondition;
+    });
+    expect(aliceVC, 'Alice victoryCondition should be King Capture').toBe('King Capture');
+
+    const bobVC = await bob.evaluate(() => {
+      const store = (window as any).__gameStore;
+      if (!store) throw new Error('__gameStore not exposed — was VITE_TEST_MODE set at build time?');
+      return store.getState().victoryCondition;
+    });
+    expect(bobVC, 'Bob victoryCondition should be King Capture').toBe('King Capture');
   });
 });

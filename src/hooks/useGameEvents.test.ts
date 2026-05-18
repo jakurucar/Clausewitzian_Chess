@@ -3,15 +3,15 @@
  *
  * Strategy: the hook itself is entangled with React (useEffect, useNavigate),
  * socket.io, and Zustand — mounting it in vitest would require a full JSDOM +
- * React render tree that isn't wired up here.  Instead we extract and test the
- * HANDLER LOGIC directly using:
+ * React render tree that isn't wired up here.  Instead we test the exported
+ * handler factories (makeOnMove, makeOnSendScores, etc.) directly:
  *
  *   - Zustand stores (work fine outside React — .getState()/.setState() are plain JS)
  *   - ClausewitzianRules (pure TS class)
  *   - Fake rulesRef objects ({ current: ClausewitzianRules | null })
- *   - Inline handler functions that reproduce the exact logic from useGameEvents.js
  *
- * Each test corresponds to a named risk area from the task spec.
+ * If a handler factory changes in useGameEvents.js, the tests break here — that
+ * is the point.  Hand-written clones of the production logic are gone.
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -19,14 +19,17 @@ import { ClausewitzianRules } from '../lib/clausewitzian-rules';
 import { useGameStore } from '../store/gameStore';
 import { useConnectionStore } from '../store/connectionStore';
 import {
-  setCurrentFrictionPiece as fpSetCurrent,
   setNextFrictionPiece as fpSetNext,
-  getCurrentFrictionPiece as fpGetCurrent,
-  getNextFrictionPiece as fpGetNext,
   resetFriction,
 } from '../game/friction';
-import { getVisibleFEN } from '../game/fog';
-import { pieceCapabilitiesDefault } from '../game/piece-config';
+import {
+  makeOnMove,
+  makeOnSendScores,
+  makeOnCompareScores,
+  makeOnKingCapture,
+  makeOnResign,
+  makeOnOpponentDropped,
+} from './useGameEvents.handlers';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -59,64 +62,6 @@ function resetStores() {
   resetFriction();
 }
 
-/**
- * Inline advanceFriction — mirrors the function in useGameEvents.js exactly.
- * Updates both the module-level friction globals and the Zustand store.
- */
-function advanceFriction() {
-  fpSetCurrent(fpGetNext());
-  fpSetNext(null);
-  useGameStore.getState().setCurrentFrictionPiece(fpGetCurrent());
-  useGameStore.getState().setNextFrictionPiece(fpGetNext());
-}
-
-/**
- * Inline onMove handler — mirrors useGameEvents.js onMove exactly, minus the
- * playerName/gameId guards (tested separately).
- */
-function makeOnMove(
-  rulesRef: { current: ClausewitzianRules | null },
-  pendingMoveRef: { current: string | null },
-  playerName: string,
-  playerColor: 'white' | 'black',
-) {
-  return function onMove(msg: {
-    userId: string;
-    gameId: string;
-    move: string | { from: string; to: string; promotion?: string; san?: string } | null;
-  }) {
-    if (msg.userId === playerName) return;
-
-    if (!rulesRef.current) {
-      if (pendingMoveRef) pendingMoveRef.current = msg.move as string;
-      return;
-    }
-
-    const moveData = msg.move;
-    let result;
-    if (moveData === 'pass' || (moveData as { san?: string })?.san === '--') {
-      result = rulesRef.current.move('pass');
-    } else {
-      result = rulesRef.current.move(moveData as { from: string; to: string; promotion?: string });
-    }
-    if (!result) return;
-
-    const fen = rulesRef.current.fen();
-    const caps = useGameStore.getState().pieceCapabilities || pieceCapabilitiesDefault;
-    useGameStore.getState().setActualFEN(fen);
-    useGameStore.getState().setVisibleFEN(getVisibleFEN(fen, playerColor, caps));
-    advanceFriction();
-    useGameStore.getState().setMoveNumber(rulesRef.current.get_move_number());
-    if (!rulesRef.current.game_over()) {
-      useGameStore.getState().setIsMyTurn(true);
-    } else {
-      if (!useGameStore.getState().gameEndReason) {
-        useGameStore.getState().setGameEndReason('max_turns');
-      }
-    }
-  };
-}
-
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
@@ -135,7 +80,7 @@ describe('useGameEvents handler logic', () => {
     rules.move({ from: 'e2', to: 'e4' });
     const rulesRef = { current: rules };
     const pendingMoveRef = { current: null as string | null };
-    const onMove = makeOnMove(rulesRef, pendingMoveRef, 'alice', 'white');
+    const onMove = makeOnMove(rulesRef, pendingMoveRef, 'alice', 'game-1', 'white');
 
     const initialFEN = rules.fen();
     onMove({ userId: 'bob', gameId: 'game-1', move: { from: 'e7', to: 'e5' } });
@@ -152,9 +97,9 @@ describe('useGameEvents handler logic', () => {
   it('onMove: stores move in pendingMoveRef when rulesRef is null (P-05 drain)', () => {
     const rulesRef = { current: null as ClausewitzianRules | null };
     const pendingMoveRef = { current: null as string | null };
-    const onMove = makeOnMove(rulesRef, pendingMoveRef, 'alice', 'white');
+    const onMove = makeOnMove(rulesRef, pendingMoveRef, 'alice', 'game-1', 'white');
 
-    onMove({ userId: 'bob', gameId: 'game-1', move: 'e7e5' as unknown as { from: string; to: string } });
+    onMove({ userId: 'bob', gameId: 'game-1', move: 'e7e5' });
 
     expect(pendingMoveRef.current).toBe('e7e5');
     // Store should be untouched — no rules, no update
@@ -168,11 +113,26 @@ describe('useGameEvents handler logic', () => {
     const rules = new ClausewitzianRules();
     const rulesRef = { current: rules };
     const pendingMoveRef = { current: null as string | null };
-    const onMove = makeOnMove(rulesRef, pendingMoveRef, 'alice', 'white');
+    const onMove = makeOnMove(rulesRef, pendingMoveRef, 'alice', 'game-1', 'white');
 
     onMove({ userId: 'alice', gameId: 'game-1', move: { from: 'e7', to: 'e5' } });
 
     // Nothing should change — own move was filtered
+    expect(useGameStore.getState().actualFEN).toBeNull();
+  });
+
+  // -------------------------------------------------------------------------
+  // 3b. onMove: wrong gameId is ignored (gameId filter)
+  // -------------------------------------------------------------------------
+  it('onMove: ignores move with wrong gameId', () => {
+    const rules = new ClausewitzianRules();
+    rules.move({ from: 'e2', to: 'e4' });
+    const rulesRef = { current: rules };
+    const pendingMoveRef = { current: null as string | null };
+    const onMove = makeOnMove(rulesRef, pendingMoveRef, 'alice', 'game-1', 'white');
+
+    onMove({ userId: 'bob', gameId: 'game-WRONG', move: { from: 'e7', to: 'e5' } });
+
     expect(useGameStore.getState().actualFEN).toBeNull();
   });
 
@@ -185,12 +145,12 @@ describe('useGameEvents handler logic', () => {
     rules.move({ from: 'e2', to: 'e4' });
     const rulesRef = { current: rules };
     const pendingMoveRef = { current: null as string | null };
-    const onMove = makeOnMove(rulesRef, pendingMoveRef, 'alice', 'white');
+    const onMove = makeOnMove(rulesRef, pendingMoveRef, 'alice', 'game-1', 'white');
 
     // Capture piece positions before pass (after white's opening pawn move)
     const piecesBefore = rules.fen().split(' ')[0];
 
-    onMove({ userId: 'bob', gameId: 'game-1', move: 'pass' as unknown as { from: string; to: string } });
+    onMove({ userId: 'bob', gameId: 'game-1', move: 'pass' });
 
     const { actualFEN } = useGameStore.getState();
     expect(actualFEN).not.toBeNull();
@@ -212,7 +172,7 @@ describe('useGameEvents handler logic', () => {
 
     const rulesRef = { current: rules };
     const pendingMoveRef = { current: null as string | null };
-    const onMove = makeOnMove(rulesRef, pendingMoveRef, 'alice', 'white');
+    const onMove = makeOnMove(rulesRef, pendingMoveRef, 'alice', 'game-1', 'white');
 
     onMove({ userId: 'bob', gameId: 'game-1', move: { from: 'e7', to: 'e5' } });
 
@@ -220,6 +180,26 @@ describe('useGameEvents handler logic', () => {
     expect(useGameStore.getState().gameEndReason).toBe('max_turns');
     // isMyTurn should NOT be set when game ended
     expect(useGameStore.getState().isMyTurn).toBe(false);
+  });
+
+  // -------------------------------------------------------------------------
+  // 5b. onMove: move() returning null leaves store unchanged
+  // -------------------------------------------------------------------------
+  it('onMove: move() returning null (failed move) leaves store unchanged', () => {
+    const rules = new ClausewitzianRules();
+    // Do NOT advance to black's turn — a move from e7 to e5 will be illegal
+    // because it's white's turn, so rules.move() returns null.
+    const rulesRef = { current: rules };
+    const pendingMoveRef = { current: null as string | null };
+    const onMove = makeOnMove(rulesRef, pendingMoveRef, 'alice', 'game-1', 'white');
+
+    onMove({ userId: 'bob', gameId: 'game-1', move: { from: 'e7', to: 'e5' } });
+
+    // move() returned null — nothing in the store should have changed
+    expect(useGameStore.getState().actualFEN).toBeNull();
+    expect(useGameStore.getState().visibleFEN).toBeNull();
+    expect(useGameStore.getState().isMyTurn).toBe(false);
+    expect(useGameStore.getState().gameEndReason).toBeNull();
   });
 
   // -------------------------------------------------------------------------
@@ -235,7 +215,7 @@ describe('useGameEvents handler logic', () => {
     rules.move({ from: 'e2', to: 'e4' });
     const rulesRef = { current: rules };
     const pendingMoveRef = { current: null as string | null };
-    const onMove = makeOnMove(rulesRef, pendingMoveRef, 'alice', 'white');
+    const onMove = makeOnMove(rulesRef, pendingMoveRef, 'alice', 'game-1', 'white');
 
     onMove({ userId: 'bob', gameId: 'game-1', move: { from: 'e7', to: 'e5' } });
 
@@ -256,20 +236,8 @@ describe('useGameEvents handler logic', () => {
       THREECHECK: 0,
     });
 
-    // Now sendscores arrives with updated numeric fields but no Condition
-    const msg = {
-      userID: 'bob',
-      gameId: 'game-1',
-      scores: { MATERIAL: 7, PIECES: 4 },
-    };
-
-    // Inline onSendScores — mirrors useGameEvents.js exactly
-    function onSendScores(m: typeof msg) {
-      const current = useGameStore.getState().opponentScores;
-      useGameStore.getState().setOpponentScores({ ...(current || {}), ...m.scores });
-    }
-
-    onSendScores(msg);
+    const onSendScores = makeOnSendScores('alice', 'game-1');
+    onSendScores({ userID: 'bob', gameId: 'game-1', scores: { MATERIAL: 7, PIECES: 4 } });
 
     const result = useGameStore.getState().opponentScores;
     expect(result?.Condition).toBe('Most Material');   // preserved
@@ -283,11 +251,7 @@ describe('useGameEvents handler logic', () => {
   it('onSendScores: two rapid calls — last MATERIAL wins, Condition survives', () => {
     useGameStore.getState().setOpponentScores({ Condition: 'King Capture' });
 
-    function onSendScores(m: { userID: string; gameId: string; scores: Record<string, unknown> }) {
-      const current = useGameStore.getState().opponentScores;
-      useGameStore.getState().setOpponentScores({ ...(current || {}), ...m.scores });
-    }
-
+    const onSendScores = makeOnSendScores('alice', 'game-1');
     onSendScores({ userID: 'bob', gameId: 'game-1', scores: { MATERIAL: 5 } });
     onSendScores({ userID: 'bob', gameId: 'game-1', scores: { MATERIAL: 7 } });
 
@@ -297,29 +261,34 @@ describe('useGameEvents handler logic', () => {
   });
 
   // -------------------------------------------------------------------------
+  // 8b. onSendScores: own message is filtered (userID === playerName)
+  // -------------------------------------------------------------------------
+  it('onSendScores: ignores message from local player', () => {
+    useGameStore.getState().setOpponentScores({ MATERIAL: 3 });
+
+    const onSendScores = makeOnSendScores('alice', 'game-1');
+    onSendScores({ userID: 'alice', gameId: 'game-1', scores: { MATERIAL: 99 } });
+
+    // Self-message should be filtered — store unchanged
+    expect(useGameStore.getState().opponentScores?.MATERIAL).toBe(3);
+  });
+
+  // -------------------------------------------------------------------------
   // 9. onCompareScores: sentScores guard prevents double-emit
   // -------------------------------------------------------------------------
   it('onCompareScores: sentScores flag blocks re-emission on second call', () => {
     let emitCount = 0;
     const fakeSocket = { emit: () => { emitCount++; } };
 
-    // Inline onCompareScores guard logic
-    function onCompareScores() {
-      useGameStore.getState().setGameOver(true);
-      const { sentScores } = useGameStore.getState();
-      if (!sentScores) {
-        fakeSocket.emit();
-        useGameStore.getState().setSentScores(true);
-      }
-    }
+    const onCompareScores = makeOnCompareScores('alice', 'game-1', fakeSocket);
 
     // First call: sentScores=false → emits and sets flag
-    onCompareScores();
+    onCompareScores({ userID: 'bob', gameId: 'game-1', scores: {} });
     expect(emitCount).toBe(1);
     expect(useGameStore.getState().sentScores).toBe(true);
 
     // Second call: sentScores=true → guard prevents second emit
-    onCompareScores();
+    onCompareScores({ userID: 'bob', gameId: 'game-1', scores: {} });
     expect(emitCount).toBe(1);  // still 1
   });
 
@@ -330,16 +299,7 @@ describe('useGameEvents handler logic', () => {
     const rules = new ClausewitzianRules();
     const rulesRef = { current: rules };
 
-    // Inline onKingCapture — mirrors useGameEvents.js exactly
-    function onKingCapture(msg: { userID: string; gameId: string }) {
-      if (msg.userID === 'alice') return;   // self-filter
-      if (msg.gameId !== 'game-1') return;
-      useGameStore.getState().setDualKingCapture(true);
-      if (rulesRef.current) rulesRef.current.set_max_move_number('Inf');
-      useGameStore.getState().setGameEndReason('king_capture');
-      useGameStore.getState().setGameOver(true);
-    }
-
+    const onKingCapture = makeOnKingCapture('alice', 'game-1', rulesRef);
     onKingCapture({ userID: 'bob', gameId: 'game-1' });
 
     const state = useGameStore.getState();
@@ -349,5 +309,27 @@ describe('useGameEvents handler logic', () => {
     // set_max_move_number('Inf') means game_over() should be false on current position
     // (moveNumber=1 << 300) — confirming the call went through
     expect(rules.game_over()).toBe(false);
+  });
+
+  // -------------------------------------------------------------------------
+  // 11. onResign: sets gameOver and gameEndReason=resign
+  // -------------------------------------------------------------------------
+  it('onResign: sets gameEndReason=resign and gameOver=true', () => {
+    const onResign = makeOnResign('alice', 'game-1');
+    onResign({ userId: 'bob', gameId: 'game-1' });
+
+    expect(useGameStore.getState().gameEndReason).toBe('resign');
+    expect(useGameStore.getState().gameOver).toBe(true);
+  });
+
+  // -------------------------------------------------------------------------
+  // 12. onOpponentDropped: sets gameOver and clears invite state
+  // -------------------------------------------------------------------------
+  it('onOpponentDropped: sets gameEndReason=opponent_dropped and gameOver=true', () => {
+    const onOpponentDropped = makeOnOpponentDropped('game-1');
+    onOpponentDropped({ gameId: 'game-1' });
+
+    expect(useGameStore.getState().gameEndReason).toBe('opponent_dropped');
+    expect(useGameStore.getState().gameOver).toBe(true);
   });
 });

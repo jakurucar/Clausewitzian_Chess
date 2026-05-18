@@ -103,6 +103,30 @@ describe('ClausewitzianRules', () => {
       // moveNumber is now 4, which is > 3
       expect(game.game_over()).toBe(true);
     });
+
+    it('accepts 0 — no guard — game_over() is immediately true (moveNumber=1 > 0)', () => {
+      // set_max_move_number has no range guard; 0 is stored as-is.
+      // With moveNumber=1, game_over() = 1 > 0 = true.
+      const game = new ClausewitzianRules();
+      game.set_max_move_number(0);
+      expect(game.game_over()).toBe(true);
+    });
+
+    it('accepts -1 — no guard — game_over() is immediately true (moveNumber=1 > -1)', () => {
+      // Negative values are stored without validation.
+      // With moveNumber=1, game_over() = 1 > -1 = true.
+      const game = new ClausewitzianRules();
+      game.set_max_move_number(-1);
+      expect(game.game_over()).toBe(true);
+    });
+
+    it('does not mutate get_move_number() — setter only affects the ceiling', () => {
+      // set_max_move_number changes maxMoveNumber, not moveNumber.
+      // get_move_number() should still return the initial value of 1.
+      const game = new ClausewitzianRules();
+      game.set_max_move_number(5);
+      expect(game.get_move_number()).toBe(1);
+    });
   });
 
   describe('game_over()', () => {
@@ -147,6 +171,23 @@ describe('ClausewitzianRules', () => {
       expect(first).toBe(true);
       expect(second).toBe(true);
       expect(third).toBe(true);
+    });
+
+    it('moveNumber === maxMoveNumber: game_over() is FALSE (off-by-one boundary, exact equality)', () => {
+      // With maxMoveNumber=5 and moveNumber forced to exactly 5, the game is NOT yet over.
+      // game_over() uses strict > so equal means one more full round remains.
+      // A > mutation to >= would flip this to true — catching that mutation is the purpose.
+      game.set_max_move_number(5);
+      game.set_move_number(5);
+      expect(game.game_over()).toBe(false);
+    });
+
+    it('moveNumber === maxMoveNumber + 1: game_over() is TRUE (one step past boundary)', () => {
+      // With maxMoveNumber=5 and moveNumber forced to 6, the game IS over.
+      // This is the minimal over-the-line case — directly adjacent to the false boundary above.
+      game.set_max_move_number(5);
+      game.set_move_number(6);
+      expect(game.game_over()).toBe(true);
     });
   });
 
@@ -645,6 +686,74 @@ describe('ClausewitzianRules', () => {
         game.move('pass');
         expect(game.fen().split(' ')[0]).toBe(fenPieces);
       });
+
+      it('catch path fires: _passUndoStack has exactly one entry after white pass-in-check', () => {
+        // The try path (chess.js accepts '--') leaves _passUndoStack untouched (length 0).
+        // The catch path pushes the pre-pass color, making length 1.
+        // This is the only assertion that definitively distinguishes the two branches.
+        const game = new ClausewitzianRules();
+        // White king e1, black queen e2 — white is in check; chess.js rejects '--'
+        game.load('4k3/8/8/8/8/8/4q3/4K3 w - - 0 1');
+        expect(game.inCheck()).toBe(true);
+        game.move('pass');
+        const stack = (game as unknown as { _passUndoStack: string[] })._passUndoStack;
+        expect(stack).toHaveLength(1);
+        expect(stack[0]).toBe('w'); // the color that passed is stored so undo() can flip back
+      });
+
+      it('undo() after catch-path pass consumes the _passUndoStack entry (length back to 0)', () => {
+        const game = new ClausewitzianRules();
+        game.load('4k3/8/8/8/8/8/4q3/4K3 w - - 0 1');
+        game.move('pass');
+        // Confirm catch path fired before undoing
+        const stackBefore = (game as unknown as { _passUndoStack: string[] })._passUndoStack;
+        expect(stackBefore).toHaveLength(1);
+        const result = game.undo();
+        expect(result).toBe('passed');
+        // Stack entry must be consumed — undo() pops it
+        const stackAfter = (game as unknown as { _passUndoStack: string[] })._passUndoStack;
+        expect(stackAfter).toHaveLength(0);
+        // And turn is restored to white
+        expect(game.turn()).toBe('w');
+      });
+
+      it('catch path fires for black-in-check: _passUndoStack stores "b"', () => {
+        const game = new ClausewitzianRules();
+        // Black king e8, white queen e7 — black in check, black to pass
+        game.load('4k3/4Q3/8/8/8/8/8/4K3 b - - 0 1');
+        expect(game.inCheck()).toBe(true);
+        game.move('pass');
+        const stack = (game as unknown as { _passUndoStack: string[] })._passUndoStack;
+        expect(stack).toHaveLength(1);
+        expect(stack[0]).toBe('b');
+      });
+
+      it('catch-path black-in-check pass undo: moveNumber decrements back (guards prePassColor === "b" branch)', () => {
+        // This is the missing coverage for undo() line: if (prePassColor === 'b') this.moveNumber--
+        // The catch path pushes 'b' when BLACK is in check and passes.
+        // On undo(), prePassColor === 'b' → moveNumber must decrement.
+        // A mutation of === 'b' to === 'w' (or === 'b' → true) would skip the decrement.
+        const game = new ClausewitzianRules();
+        game.load('4k3/4Q3/8/8/8/8/8/4K3 b - - 0 1');
+        // FEN full-move counter = 1, so moveNumber = 1
+        expect(game.get_move_number()).toBe(1);
+        expect(game.inCheck()).toBe(true);
+        game.move('pass'); // catch path: black passes-in-check → moveNumber becomes 2, turn→w
+        expect(game.get_move_number()).toBe(2);
+        game.undo(); // should consume _passUndoStack 'b' entry and decrement moveNumber back to 1
+        expect(game.get_move_number()).toBe(1);
+        expect(game.turn()).toBe('b');
+      });
+
+      it('try path leaves _passUndoStack empty (control — starting position)', () => {
+        // Sanity guard: a normal (non-check) pass must NOT touch _passUndoStack.
+        // If this fails, the catch path is firing when it should not.
+        const game = new ClausewitzianRules();
+        expect(game.inCheck()).toBe(false);
+        game.move('pass');
+        const stack = (game as unknown as { _passUndoStack: string[] })._passUndoStack;
+        expect(stack).toHaveLength(0);
+      });
     });
 
     it('pass preserves _epSquare across the call (chess.js private API contract)', () => {
@@ -851,9 +960,9 @@ describe('ClausewitzianRules', () => {
           movesOk = false;
         }
       }
-      // Document: chess.js 1.x rejects FENs with no kings. If a future version accepts,
-      // this test will flip and the implementer can add a wrap.
-      expect(loadOk === false || movesOk === true || movesOk === false).toBe(true);
+      // chess.js 1.x throws on FENs missing kings. If a future version stops throwing,
+      // this test will fail — at that point ClausewitzianRules.load() needs a guard.
+      expect(loadOk).toBe(false);
     });
   });
 
@@ -1206,5 +1315,359 @@ describe('_makeMove history canary — history() populated after pseudo-legal mo
     const before = game.history().length;
     game.move({ from: 'e4', to: 'd5' }); // king captures king — pseudo-legal only
     expect(game.history().length).toBeGreaterThan(before);
+  });
+});
+
+// ─── Mutation-killing tests (session 12) ─────────────────────────────────────
+
+// moveNumber++ condition: `if (color === 'b') this.moveNumber++`
+// Mutation: replace === 'b' with === 'w' → white moves would increment, black would not.
+// Kill with: verify white move does NOT increment, black move DOES increment.
+describe('move() — moveNumber++ only on black (color === "b" mutation guard)', () => {
+  it('white move does NOT increment moveNumber', () => {
+    const game = new ClausewitzianRules();
+    expect(game.get_move_number()).toBe(1);
+    game.move({ from: 'e2', to: 'e4' }); // white moves
+    expect(game.get_move_number()).toBe(1); // stays 1
+  });
+
+  it('black move DOES increment moveNumber', () => {
+    const game = new ClausewitzianRules();
+    game.move({ from: 'e2', to: 'e4' }); // white (no increment)
+    expect(game.get_move_number()).toBe(1);
+    game.move({ from: 'e7', to: 'e5' }); // black (increment)
+    expect(game.get_move_number()).toBe(2);
+  });
+
+  it('alternating W/B/W/B moves: moveNumber increments only on black (after each full round)', () => {
+    const game = new ClausewitzianRules();
+    game.move({ from: 'a2', to: 'a3' }); // W: still 1
+    expect(game.get_move_number()).toBe(1);
+    game.move({ from: 'a7', to: 'a6' }); // B: now 2
+    expect(game.get_move_number()).toBe(2);
+    game.move({ from: 'b2', to: 'b3' }); // W: still 2
+    expect(game.get_move_number()).toBe(2);
+    game.move({ from: 'b7', to: 'b6' }); // B: now 3
+    expect(game.get_move_number()).toBe(3);
+  });
+
+  it('pass on white turn does NOT increment moveNumber', () => {
+    const game = new ClausewitzianRules();
+    game.move('pass'); // white passes
+    expect(game.get_move_number()).toBe(1);
+  });
+
+  it('pass on black turn DOES increment moveNumber', () => {
+    const game = new ClausewitzianRules();
+    game.move('pass'); // white passes → black's turn
+    game.move('pass'); // black passes → increment
+    expect(game.get_move_number()).toBe(2);
+  });
+});
+
+// _passUndoStack push path: the catch branch pushes `color` to `_passUndoStack`.
+// Mutation: push wrong color, or don't push. Kill with: verify color stored is correct.
+describe('move("pass") — _passUndoStack push stores correct color (mutation guard)', () => {
+  it('catch-path white pass stores "w" in _passUndoStack', () => {
+    const game = new ClausewitzianRules();
+    game.load('4k3/8/8/8/8/8/4q3/4K3 w - - 0 1'); // white in check
+    expect(game.inCheck()).toBe(true);
+    game.move('pass');
+    const stack = (game as unknown as { _passUndoStack: string[] })._passUndoStack;
+    expect(stack).toHaveLength(1);
+    expect(stack[0]).toBe('w');
+  });
+
+  it('catch-path black pass stores "b" in _passUndoStack', () => {
+    const game = new ClausewitzianRules();
+    game.load('4k3/4Q3/8/8/8/8/8/4K3 b - - 0 1'); // black in check
+    expect(game.inCheck()).toBe(true);
+    game.move('pass');
+    const stack = (game as unknown as { _passUndoStack: string[] })._passUndoStack;
+    expect(stack).toHaveLength(1);
+    expect(stack[0]).toBe('b');
+  });
+
+  it('try-path pass does NOT push to _passUndoStack', () => {
+    const game = new ClausewitzianRules();
+    // Not in check: chess.js accepts '--' → try path, no push
+    expect(game.inCheck()).toBe(false);
+    game.move('pass');
+    const stack = (game as unknown as { _passUndoStack: string[] })._passUndoStack;
+    expect(stack).toHaveLength(0);
+  });
+});
+
+// undo() condition: `if (prePassColor === 'b') this.moveNumber--`
+// Mutation: === 'b' → === 'w' would decrement for white undo, not black.
+// Kill with: verify undo of white catch-path pass does NOT decrement; undo of black does.
+describe('undo() — catch-path pass moveNumber-- only on black (mutation guard)', () => {
+  it('undo of white catch-path pass does NOT decrement moveNumber', () => {
+    const game = new ClausewitzianRules();
+    game.load('4k3/8/8/8/8/8/4q3/4K3 w - - 0 1'); // white in check, moveNumber=1
+    expect(game.get_move_number()).toBe(1);
+    game.move('pass'); // white catch-path pass (no increment for white)
+    expect(game.get_move_number()).toBe(1);
+    game.undo(); // undo white catch-path pass — should NOT decrement (prePassColor='w')
+    expect(game.get_move_number()).toBe(1);
+  });
+
+  it('undo of black catch-path pass DOES decrement moveNumber', () => {
+    const game = new ClausewitzianRules();
+    game.load('4k3/4Q3/8/8/8/8/8/4K3 b - - 0 1'); // black in check, FEN moveNumber=1
+    const beforePass = game.get_move_number();
+    game.move('pass'); // black catch-path pass → increments (color='b')
+    expect(game.get_move_number()).toBe(beforePass + 1);
+    game.undo(); // undo black catch-path pass → should decrement back
+    expect(game.get_move_number()).toBe(beforePass);
+  });
+});
+
+// undo() condition for regular moves: `if (undone.color === 'b') this.moveNumber--`
+// Mutation: === 'b' → === 'w'. Kill with: undo white move does NOT decrement; undo black move does.
+describe('undo() regular moves — decrements only for black (mutation guard)', () => {
+  it('undo of white move does NOT decrement moveNumber', () => {
+    const game = new ClausewitzianRules();
+    game.move({ from: 'e2', to: 'e4' }); // white
+    expect(game.get_move_number()).toBe(1);
+    game.undo();
+    expect(game.get_move_number()).toBe(1); // was already 1, stays 1
+  });
+
+  it('undo of black move decrements moveNumber', () => {
+    const game = new ClausewitzianRules();
+    game.move({ from: 'e2', to: 'e4' }); // white
+    game.move({ from: 'e7', to: 'e5' }); // black → moveNumber=2
+    expect(game.get_move_number()).toBe(2);
+    game.undo();
+    expect(game.get_move_number()).toBe(1);
+  });
+
+  it('undo of black move returns undone move with color="b"', () => {
+    const game = new ClausewitzianRules();
+    game.move({ from: 'e2', to: 'e4' });
+    game.move({ from: 'e7', to: 'e5' });
+    const undone = game.undo();
+    expect((undone as { color: string }).color).toBe('b');
+  });
+
+  it('undo of white move returns undone move with color="w" (no decrement)', () => {
+    const game = new ClausewitzianRules();
+    game.move({ from: 'e2', to: 'e4' });
+    const undone = game.undo();
+    expect((undone as { color: string }).color).toBe('w');
+    expect(game.get_move_number()).toBe(1);
+  });
+
+  it('interleaved undos: undo black then undo white keeps moveNumber correct', () => {
+    const game = new ClausewitzianRules();
+    game.move({ from: 'a2', to: 'a3' }); // W
+    game.move({ from: 'a7', to: 'a6' }); // B → 2
+    expect(game.get_move_number()).toBe(2);
+    game.undo(); // undo B → back to 1
+    expect(game.get_move_number()).toBe(1);
+    game.undo(); // undo W → stays 1
+    expect(game.get_move_number()).toBe(1);
+  });
+});
+
+// game_over() operator: moveNumber > maxMoveNumber (not >=).
+// Mutation: > to >= would make game_over true when they're equal.
+// Kill with: moveNumber === maxMoveNumber must be false; moveNumber === maxMoveNumber+1 must be true.
+describe('game_over() — strict > operator mutation guard', () => {
+  it('moveNumber === maxMoveNumber: game_over() is false (> not >=)', () => {
+    const game = new ClausewitzianRules();
+    game.set_max_move_number(3);
+    game.set_move_number(3); // exactly equal
+    expect(game.game_over()).toBe(false);
+  });
+
+  it('moveNumber === maxMoveNumber + 1: game_over() is true', () => {
+    const game = new ClausewitzianRules();
+    game.set_max_move_number(3);
+    game.set_move_number(4); // one over
+    expect(game.game_over()).toBe(true);
+  });
+
+  it('moveNumber === maxMoveNumber - 1: game_over() is false (one below boundary)', () => {
+    const game = new ClausewitzianRules();
+    game.set_max_move_number(3);
+    game.set_move_number(2);
+    expect(game.game_over()).toBe(false);
+  });
+});
+
+// ─── Mutation-killing tests (session 12 — clausewitzian-rules.ts survivors) ───
+
+// move() SAN string branch (L94-101):
+// typeof moveSpec === 'string' → scan prettyMoves for .san === moveSpec.
+// Surviving mutations: (a) === mutated to !==, (b) .san property not accessed, (c) break removed.
+// Kill with: call move('e4') from starting position, assert returned Move has san === 'e4'.
+// Also verify an invalid SAN returns null (matchedRaw === null guard, L115).
+describe('move() — SAN string branch (L94-101 mutation guards)', () => {
+  it('move("e4") from starting position returns a Move object with san === "e4"', () => {
+    // This directly exercises the typeof === "string" branch and the san === moveSpec equality.
+    // A mutation of === to !== would find no match and return null — test fails.
+    // A mutation removing .san access would match wrong move — san would differ.
+    const game = new ClausewitzianRules();
+    const result = game.move('e4');
+    expect(result).not.toBeNull();
+    expect(result).not.toBe('passed');
+    expect((result as { san: string }).san).toBe('e4');
+  });
+
+  it('move("Nf3") from starting position returns Move with san === "Nf3"', () => {
+    // Second SAN test on a different piece type — guards against hardcoded san check.
+    const game = new ClausewitzianRules();
+    const result = game.move('Nf3');
+    expect(result).not.toBeNull();
+    expect((result as { san: string }).san).toBe('Nf3');
+  });
+
+  it('move() with invalid SAN string returns null (matchedRaw === null guard, L115)', () => {
+    // 'zz9' is not a valid SAN — no match found in prettyMoves → matchedRaw stays null → return null.
+    // Tests the L115 null guard for the SAN path.
+    const game = new ClausewitzianRules();
+    const result = game.move('zz9');
+    expect(result).toBeNull();
+  });
+
+  it('move("e4") updates board state correctly (not a no-op)', () => {
+    // If the matched move were wrong or break were removed causing a later match to be used,
+    // the board state would differ. Verify e4 actually moves the e2 pawn.
+    const game = new ClausewitzianRules();
+    game.move('e4');
+    expect(game.get('e4')?.type).toBe('p');
+    expect(game.get('e4')?.color).toBe('w');
+    expect(game.get('e2')).toBeFalsy();
+  });
+
+  it('move() SAN path: turn flips after a string-specified move', () => {
+    // After a white SAN move, turn should be black. Guards against the move being silently dropped.
+    const game = new ClausewitzianRules();
+    expect(game.turn()).toBe('w');
+    game.move('e4');
+    expect(game.turn()).toBe('b');
+  });
+
+  it('SAN path respects the first match (break): "e3" and "e4" are distinct moves', () => {
+    // If the break were removed, the loop would continue and may overwrite matchedRaw with e4
+    // when e3 was intended (or vice versa). Verify each SAN maps to exactly one outcome.
+    const gameA = new ClausewitzianRules();
+    const gameB = new ClausewitzianRules();
+    const resA = gameA.move('e3');
+    const resB = gameB.move('e4');
+    expect((resA as { san: string }).san).toBe('e3');
+    expect((resB as { san: string }).san).toBe('e4');
+    // Different squares — board state proves distinct matches
+    expect(gameA.get('e3')?.type).toBe('p');
+    expect(gameA.get('e4')).toBeFalsy();
+    expect(gameB.get('e4')?.type).toBe('p');
+    expect(gameB.get('e3')).toBeFalsy();
+  });
+});
+
+// move() {from, to} branch (L102-112):
+// matchedRaw === null guard (L115): return null when from/to don't match any move.
+// promotion filter (!moveSpec.promotion || m.promotion === moveSpec.promotion).
+// These are exercised elsewhere but need explicit return-value assertions.
+describe('move() — {from, to} branch return-value mutation guards', () => {
+  it('move({from, to}) returns a Move object (not null, not "passed") on valid move', () => {
+    const game = new ClausewitzianRules();
+    const result = game.move({ from: 'e2', to: 'e4' });
+    expect(result).not.toBeNull();
+    expect(result).not.toBe('passed');
+    expect(typeof result).toBe('object');
+  });
+
+  it('move({from, to}) with non-existent from/to returns null', () => {
+    // 'z9' is off-board — no move will match → matchedRaw stays null → return null.
+    const game = new ClausewitzianRules();
+    const result = game.move({ from: 'z9' as never, to: 'z8' as never });
+    expect(result).toBeNull();
+  });
+
+  it('promotion filter: {from, to, promotion: "q"} matches only queen promotion', () => {
+    // White pawn on a7, black king h8, white king h1 — pawn can promote.
+    // Specify promotion='q' — only queen promotion should match.
+    // If the promotion filter (!moveSpec.promotion || m.promotion === ===) is mutated to always true,
+    // any promotion piece would be accepted, but the returned move's promotion field would differ.
+    const game = new ClausewitzianRules();
+    game.load('7k/P7/8/8/8/8/8/7K w - - 0 1');
+    const result = game.move({ from: 'a7', to: 'a8', promotion: 'q' });
+    expect(result).not.toBeNull();
+    expect((result as { promotion: string }).promotion).toBe('q');
+    expect(game.get('a8')?.type).toBe('q');
+  });
+
+  it('promotion filter: omitting promotion accepts the first available promotion piece', () => {
+    // Without specifying promotion, the filter passes on the first match (no filter applied).
+    // !moveSpec.promotion is true (undefined is falsy) → short-circuit, accept any promotion.
+    const game = new ClausewitzianRules();
+    game.load('7k/P7/8/8/8/8/8/7K w - - 0 1');
+    const result = game.move({ from: 'a7', to: 'a8' });
+    // Some promotion piece is chosen — result is not null
+    expect(result).not.toBeNull();
+  });
+});
+
+// _updateKingsAfterMove (L222-230):
+// Mutations target: (a) move.captured === 'k' check, (b) move.piece === 'k' check.
+// Guards: after a non-king move, king positions are unchanged.
+// After a king move, the moving king's position is updated.
+// After a king capture, the captured king is nulled.
+describe('_updateKingsAfterMove — mutation guards (L222-230)', () => {
+  it('non-king move does NOT change king tracking (move.piece !== "k" guard)', () => {
+    // A mutation of !== to === would cause every pawn move to "update" king tracking
+    // by setting kings[color] = move.to — which is wrong.
+    const game = new ClausewitzianRules();
+    const kingsBefore = game.getKings();
+    game.move({ from: 'e2', to: 'e4' }); // white pawn, not a king
+    const kingsAfter = game.getKings();
+    // King positions must be unchanged by a non-king move
+    expect(kingsAfter.w).toBe(kingsBefore.w);
+    expect(kingsAfter.b).toBe(kingsBefore.b);
+  });
+
+  it('queen move does NOT update king tracking (non-king piece guard)', () => {
+    const game = new ClausewitzianRules();
+    game.load('4k3/8/8/8/8/8/4Q3/4K3 w - - 0 1');
+    const kingsBefore = game.getKings();
+    game.move({ from: 'e2', to: 'h5' }); // queen move
+    const kingsAfter = game.getKings();
+    expect(kingsAfter.w).toBe(kingsBefore.w); // white king still on e1
+    expect(kingsAfter.b).toBe(kingsBefore.b); // black king still on e8
+  });
+
+  it('king move updates king position; non-capturing (move.piece === "k", no capture)', () => {
+    // move.piece === 'k' → update kings[color] to move.to.
+    // move.captured !== 'k' → no null-out of captured king.
+    const game = new ClausewitzianRules();
+    game.load('4k3/8/8/8/8/8/8/4K3 w - - 0 1');
+    game.move({ from: 'e1', to: 'e2' }); // white king moves to e2
+    const kings = game.getKings();
+    expect(kings.w).toBe('e2');
+    expect(kings.b).toBe('e8'); // black king unchanged
+  });
+
+  it('capturing a non-king piece does NOT null any king (move.captured !== "k" guard)', () => {
+    // White king on d1 captures black pawn on d2. move.captured='p', not 'k'.
+    // A mutation of === 'k' to !== 'k' would null the captured color's king wrongly.
+    const game = new ClausewitzianRules();
+    game.load('4k3/8/8/8/8/8/3p4/3K4 w - - 0 1');
+    game.move({ from: 'd1', to: 'd2' }); // king captures pawn
+    const kings = game.getKings();
+    expect(kings.b).toBe('e8'); // black king was NOT captured → not null
+    expect(kings.w).toBe('d2'); // white king moved
+  });
+
+  it('king-captures-king (pseudo-legal): captured king nulled, moving king position updated', () => {
+    // Covers both L223 (captured === 'k') and L228 (piece === 'k') in one move.
+    const game = new ClausewitzianRules();
+    game.load('8/8/8/8/8/8/8/3Kk3 w - - 0 1');
+    game.move({ from: 'd1', to: 'e1' }); // white king captures black king
+    const kings = game.getKings();
+    expect(kings.b).toBeNull(); // captured black king nulled
+    expect(kings.w).toBe('e1'); // white king updated to new square
   });
 });

@@ -66,6 +66,7 @@ let pendingInvites = {};
 let quickMatchQueue = new Set(); // userId strings
 
 // Default matchSettings shape — single source of truth for resets and useStandard.
+// The pure resolution logic lives in src/game/settings-resolve.ts (unit-tested there).
 const DEFAULT_MATCH_SETTINGS = { maxTurns: 20, maxBudget: 42, fullFog: false };
 
 // Numeric fields in matchSettings that support split (midpoint) resolution.
@@ -503,6 +504,16 @@ io.on('connection', function (socket) {
     });
 
     socket.on('readyup', function (msg) {
+        if (msg.userId !== socket.userId) {
+            socket.emit('autherror', { event: 'readyup', message: 'userId mismatch' });
+            console.warn(`Auth violation: socket ${socket.id} claimed userId ${msg.userId}, bound to ${socket.userId}`);
+            return;
+        }
+        const playerColor = getPlayerColor(msg.gameId, socket.userId);
+        if (!playerColor) {
+            socket.emit('autherror', { event: 'readyup', message: 'not a participant in this game' });
+            return;
+        }
         socket.to(msg.gameId).emit('readyup', msg);
         console.log('Player is Ready: ', msg);
         persistToMongoDB('readyup', msg);
@@ -524,6 +535,7 @@ io.on('connection', function (socket) {
         }
         console.log(util.format('%s resigned...', msg.userId), msg);
         persistToMongoDB('resign', msg);
+        io.to('spectator:' + msg.gameId).emit('gameover', msg);
         deleteActiveAndUserGamesSafely(msg.gameId);
         socket.to(msg.gameId).emit('resign', msg);
     });
@@ -863,7 +875,7 @@ io.on('connection', function (socket) {
             );
             return;
         }
-        socket.broadcast.emit('sendscores', msg);
+        socket.to(msg.gameId).emit('sendscores', msg);
         console.log('sendscores: ', msg);
 
         // Store per-player visible FEN for spectator broadcasts when provided.
@@ -993,25 +1005,38 @@ io.on('connection', function (socket) {
  * Initializes the mongo connection using the mongoUtil, and if successful, starts up the
  * http application server.
  *
+ * @param {Function} [callback] - optional callback(err) invoked when the server is listening.
+ *   Used by tests to know when the server is ready. When running as main, errors are thrown.
  */
-mongoUtil.init(function (err) {
-    if (err) {
-        throw err;
-    }
+function startServer(callback) {
+    mongoUtil.init(function (err) {
+        if (err) {
+            if (callback) return callback(err);
+            throw err;
+        }
 
-    console.log('Successfully connected to mongo');
+        console.log('Successfully connected to mongo');
 
-    mongo = mongoUtil.getDb();
+        mongo = mongoUtil.getDb();
 
-    // Driver 7.x topology events: fires once on connection loss, once on recovery attempt.
-    mongo.on('serverClosed', () => {
-        console.log('-> mongo connection lost');
+        // Driver 7.x topology events: fires once on connection loss, once on recovery attempt.
+        mongo.on('serverClosed', () => {
+            console.log('-> mongo connection lost');
+        });
+        mongo.on('serverOpening', () => {
+            console.log('-> mongo reconnecting');
+        });
+
+        http.listen(port, function () {
+            console.log('DC Chess Started, Listening on port: ' + port);
+            if (callback) callback(null);
+        });
     });
-    mongo.on('serverOpening', () => {
-        console.log('-> mongo reconnecting');
-    });
+}
 
-    http.listen(port, function () {
-        console.log('DC Chess Started, Listening on port: ' + port);
-    });
-});
+if (require.main === module) {
+    startServer();
+}
+
+// Allow tests to import without starting the server automatically.
+module.exports = { app, io, server: http, startServer };

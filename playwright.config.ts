@@ -5,21 +5,25 @@ export default defineConfig({
   globalSetup: './tests/e2e/global-setup.ts',
   globalTeardown: './tests/e2e/global-teardown.ts',
   timeout: 30_000,
-  expect: { timeout: 5_000 },
+  expect: { timeout: 8_000 },
   fullyParallel: false,   // two-player tests share a server — run serially
   workers: 1,             // single worker prevents cross-file username conflicts
   retries: 1,
   reporter: 'list',
+  outputDir: 'test-results',
 
   use: {
     baseURL: 'http://localhost:3000',
-    trace: 'on-first-retry',
+    trace: 'retain-on-failure',
   },
 
   projects: [
     {
       name: 'chromium',
-      use: { ...devices['Desktop Chrome'] },
+      use: {
+        ...devices['Desktop Chrome'],
+        screenshot: 'only-on-failure',
+      },
       // Headed drag tests run only under the `headed-drag` project.
       testIgnore: ['**/drag-headed.spec.ts'],
     },

@@ -253,6 +253,7 @@ move(moveSpec: 'pass' | string | MoveSpec): MoveObject | 'passed' | null
 - `move("pass")` on a game where `game_over()` is `true`: the fork does not block this — pass moves can be issued after the game ceiling is reached. The rewrite should match this behavior (let application layer gate it).
 - `undo_move()` after a pass: the current fork has a bug where `undo_move()` attempts `board[move.from] = board[move.to]` with empty string keys (see chess-fork-diff.md §5). The rewrite must special-case pass moves in `undo_move()`: if `move.from === ''`, skip all board manipulation and only restore turn/move_number from the history snapshot.
 - Pass move on white's turn vs. black's turn: both are valid. `move_number` only increments when it was black's turn.
+- **Undo ordering with interleaved catch-path pass and real move (known bug):** If a catch-path pass is made (chess.js rejects the null move → `_passUndoStack` is pushed) followed by a real move (pushed to chess.js history), calling `undo()` must reverse the real move first. The current implementation incorrectly drains `_passUndoStack` before chess.js history regardless of chronological order (`clausewitzian-rules.ts:127` checks `_passUndoStack.length > 0` unconditionally). Fix: check whether chess.js history is non-empty first; if so, call `chess.undo()` and return. Only pop `_passUndoStack` when chess.js history is empty.
 
 **Invariants:**
 - Board state (piece positions) is identical before and after `move("pass")`.

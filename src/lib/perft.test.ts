@@ -123,6 +123,19 @@ describe('perft — mid-game position (Ruy Lopez, captures available)', () => {
     expect(new Set(results).size).toBe(1);
     expect(results[0]).toBeGreaterThan(0);
   });
+
+  it('depth 2: regression anchor', { timeout: 60_000 }, () => {
+    // 886 is the Clausewitzian pseudo-legal perft for the Ruy Lopez position at depth 2.
+    //
+    // Standard chess legal perft(2) for this FEN is 1023 (per online perft tables).
+    // Our count is 886 because ClausewitzianRules uses pseudo-legal moves only
+    // (no check enforcement), so the set of reachable positions differs from
+    // legal-move chess. The value was computed by running perft against this
+    // codebase and locked as the authoritative Clausewitzian regression anchor
+    // (2026-05-17). Any future change to move generation that alters this number
+    // must be explicitly justified and re-pinned.
+    expect(perft(new ClausewitzianRules(MID_FEN), 2)).toBe(886);
+  });
 });
 
 // ─── Near-promotion position ──────────────────────────────────────────────────

@@ -113,137 +113,10 @@ async function dragPieceMouse(page: Page, from: string, to: string): Promise<voi
 }
 
 // ─── Approach B: KeyboardSensor ─────────────────────────────────────────────
-// Not tested — see docs/gotchas.md. Helper kept for reference only.
-//
-// @dnd-kit's KeyboardSensor is on by default. Draggable pieces have tabIndex=0
-// so they are focusable. The default coordinate getter moves 25px per arrow
-// press (`defaultKeyboardCoordinateGetter`). Sequence: focus → Space (start) →
-// arrows (move) → Space (drop).
+// Not implemented — keyboard drag does not work in react-chessboard v5.
+// Space is accepted but arrow keys don't move the piece. See docs/gotchas.md.
 
-async function dragPieceKeyboard(page: Page, from: string, to: string): Promise<void> {
-  const fromEl     = page.locator(`[data-square="${from}"] [data-piece]`).first();
-  const fromSquare = page.locator(`[data-square="${from}"]`);
-  const toSquare   = page.locator(`[data-square="${to}"]`);
-
-  await fromEl.waitFor({ state: 'visible', timeout: 5_000 });
-
-  const fromBox = await fromSquare.boundingBox();
-  const toBox   = await toSquare.boundingBox();
-  if (!fromBox || !toBox) {
-    throw new Error(`dragPieceKeyboard: missing bounding box for "${from}" or "${to}"`);
-  }
-  const fromCenterX = fromBox.x + fromBox.width  / 2;
-  const fromCenterY = fromBox.y + fromBox.height / 2;
-  const toCenterX   = toBox.x   + toBox.width    / 2;
-  const toCenterY   = toBox.y   + toBox.height   / 2;
-
-  const PX_PER_PRESS = 25; // dnd-kit defaultKeyboardCoordinateGetter
-  const dx = toCenterX - fromCenterX;
-  const dy = toCenterY - fromCenterY;
-  const hPresses = Math.round(Math.abs(dx) / PX_PER_PRESS);
-  const vPresses = Math.round(Math.abs(dy) / PX_PER_PRESS);
-  const hKey: 'ArrowRight' | 'ArrowLeft' = dx > 0 ? 'ArrowRight' : 'ArrowLeft';
-  const vKey: 'ArrowDown' | 'ArrowUp'    = dy > 0 ? 'ArrowDown'  : 'ArrowUp';
-
-  await fromEl.focus();
-  await page.waitForTimeout(100);
-  await page.keyboard.press('Space');
-  await page.waitForTimeout(200);
-
-  for (let i = 0; i < hPresses; i++) {
-    await page.keyboard.press(hKey);
-    await page.waitForTimeout(30);
-  }
-  for (let i = 0; i < vPresses; i++) {
-    await page.keyboard.press(vKey);
-    await page.waitForTimeout(30);
-  }
-
-  await page.keyboard.press('Space');
-  await page.waitForTimeout(500);
-}
-
-// ─── Shared assertion helper ─────────────────────────────────────────────────
-
-async function whoseTurn(alice: Page, bob: Page): Promise<{ active: Page; waiting: Page }> {
-  const aliceEnabled = await alice.getByRole('button', { name: 'Pass turn' }).isEnabled();
-  return aliceEnabled
-    ? { active: alice, waiting: bob }
-    : { active: bob,   waiting: alice };
-}
-// eslint silencer: keep helper available even when not referenced.
-void whoseTurn;
-
-// ─── March driver ───────────────────────────────────────────────────────────
-
-/**
- * Walks the white king along `whiteKingPath`, with Bob passing every turn.
- * Identical control flow to king-capture.spec.ts, parameterized on the drag
- * function so each approach uses the same orchestration.
- */
-async function runKingMarch(
-  alice: Page,
-  bob: Page,
-  dragFn: (page: Page, from: string, to: string) => Promise<void>,
-  label: string,
-): Promise<void> {
-  const whiteKingPath: Array<[string, string]> = [
-    ['e1', 'e2'],
-    ['e2', 'e3'],
-    ['e3', 'e4'],
-    ['e4', 'e5'],
-    ['e5', 'e6'],
-    ['e6', 'e7'],
-    ['e7', 'e8'],
-  ];
-
-  const alicePass = alice.getByRole('button', { name: 'Pass turn' });
-  const bobPass   = bob.getByRole('button', { name: 'Pass turn' });
-
-  let pathIdx = 0;
-  const MAX_ITERS = 25;
-
-  for (let iter = 0; iter < MAX_ITERS && pathIdx < whiteKingPath.length; iter++) {
-    await expect(alicePass).toBeEnabled({ timeout: 5_000 });
-
-    const [from, to] = whiteKingPath[pathIdx];
-    console.log(`[${label}][iter=${iter}] pathIdx=${pathIdx} dragging ${from}→${to}`);
-    await dragFn(alice, from, to);
-
-    let moved = false;
-    try {
-      await expect(alicePass).toBeDisabled({ timeout: 2_000 });
-      moved = true;
-    } catch {
-      // drag rejected — friction or sensor miss
-    }
-
-    if (moved) {
-      console.log(`[${label}][iter=${iter}] drag SUCCESS, pathIdx→${pathIdx + 1}`);
-      pathIdx++;
-      if (pathIdx === whiteKingPath.length) break;
-    } else {
-      console.log(`[${label}][iter=${iter}] drag FAILED, passing`);
-      await alicePass.click();
-      await expect(alicePass).toBeDisabled({ timeout: 3_000 });
-    }
-
-    await expect(bobPass).toBeEnabled({ timeout: 8_000 });
-    await bobPass.click();
-    await alice.waitForTimeout(250);
-  }
-
-  if (pathIdx < whiteKingPath.length) {
-    throw new Error(`[${label}] King-capture sequence did not complete within ${MAX_ITERS} iters (stuck at step ${pathIdx})`);
-  }
-
-  await expect(alice.locator('.mo-card')).toBeVisible({ timeout: 10_000 });
-  await expect(bob.locator('.mo-card')).toBeVisible({ timeout: 10_000 });
-  await expect(alice.locator('.mo-card').getByText('King captured.')).toBeVisible();
-  await expect(bob.locator('.mo-card').getByText('King captured.')).toBeVisible();
-}
-
-// ─── Approach A: MouseSensor via dispatchEvent ──────────────────────────────
+// ─── Approach A findings ─────────────────────────────────────────────────────
 //
 // FINDINGS (2026-05-12):
 //   - DIAGNOSTIC (single e1→e2 onto empty square) PASSES reliably on a clean run.
@@ -276,7 +149,3 @@ test.describe('Drag approach: MouseSensor (dispatchEvent)', () => {
   // opponent piece occupies the destination. Capture gesture testing lives in
   // drag-headed.spec.ts (run with npm run test:e2e:headed). See docs/gotchas.md.
 });
-
-// KeyboardSensor drag: not tested.
-// Investigated 2026-05-12 — keyboard drag does not work in react-chessboard v5.
-// Space is accepted but arrow keys don't move the piece. See docs/gotchas.md.

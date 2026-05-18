@@ -20,9 +20,8 @@ export function resetFrictionRandom(): void {
 
 export function getNextFP(): FrictionPieceValue {
   const fpArray = Object.keys(chessPieces);
-  const raw = Math.floor(_frictionRandom() * 6);
   // Clamp: Math.floor(1.0 * 6) === 6 is out-of-range.
-  const index = raw >= 6 ? 5 : raw;
+  const index = Math.min(Math.floor(_frictionRandom() * 6), 5);
   return chessPieces[fpArray[index]];
 }
 

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { ClausewitzianRules } from '../lib/clausewitzian-rules';
 import { getVisibleFEN } from '../game/fog';
-import { createFrictionState } from '../game/friction';
+import { createFrictionState, setFrictionRandom, resetFrictionRandom } from '../game/friction';
 import { pieceCapabilitiesDefault } from '../game/piece-config';
 
 // ─── Pipeline Integration Tests ───────────────────────────────────────────────
@@ -65,6 +65,14 @@ describe('pipeline — single move round-trip', () => {
     expect(alice.get_move_number()).toBe(bob.get_move_number());
     expect(alice.get_move_number()).toBe(2);
   });
+
+  it('detects FEN desync — two different moves produce different FENs', () => {
+    const alice2 = new ClausewitzianRules();
+    const bob2 = new ClausewitzianRules();
+    alice2.move({ from: 'e2', to: 'e4' });
+    bob2.move({ from: 'd2', to: 'd4' });
+    expect(alice2.fen()).not.toBe(bob2.fen()); // explicit divergence check
+  });
 });
 
 describe('pipeline — multi-move sequence', () => {
@@ -116,16 +124,40 @@ describe('pipeline — multi-move sequence', () => {
 });
 
 describe('pipeline — friction advances in sync', () => {
-  it('two FrictionState instances advance independently', () => {
-    const aliceFriction = createFrictionState();
-    const bobFriction = createFrictionState();
+  it('friction advancement is deterministic from the same seed', () => {
+    // Each call to makeSeededRng() returns a fresh counter-based RNG starting
+    // from zero. Using separate factory calls prevents manual counter resets
+    // and makes each phase's sequence independent and readable.
+    const makeSeededRng = () => {
+      let c = 0;
+      return () => ((c++ * 0.137) % 1);
+    };
 
-    // Advance alice's friction to 'Rook'
-    aliceFriction.setCurrentFrictionPiece('Rook');
+    // Create state1 with its own RNG sequence
+    setFrictionRandom(makeSeededRng());
+    const state1 = createFrictionState();
+    resetFrictionRandom();
 
-    // Bob's state must be unaffected — still the default 'Pawn'
-    expect(bobFriction.getCurrentFrictionPiece()).toBe('Pawn');
-    expect(aliceFriction.getCurrentFrictionPiece()).toBe('Rook');
+    // Create state2 with a fresh identical-starting sequence
+    setFrictionRandom(makeSeededRng());
+    const state2 = createFrictionState();
+    resetFrictionRandom();
+
+    // Advance state1 ten times with a fresh sequence
+    setFrictionRandom(makeSeededRng());
+    for (let i = 0; i < 10; i++) {
+      state1.setCurrentFrictionPiece(); // no arg → calls getNextFP() internally
+    }
+    resetFrictionRandom();
+
+    // Advance state2 ten times with a fresh identical-starting sequence
+    setFrictionRandom(makeSeededRng());
+    for (let i = 0; i < 10; i++) {
+      state2.setCurrentFrictionPiece();
+    }
+    resetFrictionRandom();
+
+    expect(state1.getCurrentFrictionPiece()).toBe(state2.getCurrentFrictionPiece());
   });
 
   it('isFrictionBlocked returns the same result for both sides given identical state', () => {
@@ -177,5 +209,54 @@ describe('pipeline — king tracking stays in sync', () => {
     expect(aliceKings.w).toBe('d1');
     // Black king not moved — should still be on e8
     expect(aliceKings.b).toBe('e8');
+  });
+});
+
+describe('pipeline — socket serialization round-trip', () => {
+  let alice: ClausewitzianRules;
+  let bob: ClausewitzianRules;
+
+  beforeEach(() => {
+    alice = new ClausewitzianRules();
+    bob = new ClausewitzianRules();
+  });
+
+  it('move survives JSON round-trip and produces identical FEN on both sides', () => {
+    // Alice makes a move and captures the from/to for transmission
+    const move = alice.move({ from: 'e2', to: 'e4' });
+    expect(move).not.toBeNull();
+
+    // Simulate socket serialization: app.js relays msg.move as { from, to } object
+    // (Play.jsx emits: socket.emit('move', { userId, move: { from, to }, gameId, board }))
+    const payload = JSON.parse(JSON.stringify({ move: { from: move!.from, to: move!.to } }));
+
+    // Bob deserializes and applies
+    bob.move({ from: payload.move.from, to: payload.move.to });
+
+    expect(alice.fen()).toBe(bob.fen());
+  });
+
+  it('promotion move survives JSON round-trip with promotion field intact', () => {
+    // Set up a position where white can promote: pawn on a7, kings on corners
+    const PRE_PROMOTE_FEN = '7k/P7/8/8/8/8/8/7K w - - 0 1';
+    alice = new ClausewitzianRules(PRE_PROMOTE_FEN);
+    bob = new ClausewitzianRules(PRE_PROMOTE_FEN);
+
+    // Alice promotes a7→a8=Q
+    const move = alice.move({ from: 'a7', to: 'a8', promotion: 'q' });
+    expect(move).not.toBeNull();
+
+    // Simulate socket serialization: promotion is nested inside msg.move
+    const payload = JSON.parse(
+      JSON.stringify({ move: { from: move!.from, to: move!.to, promotion: move!.promotion } }),
+    );
+
+    // Promotion field must survive the round-trip
+    expect(payload.move.promotion).toBe('q');
+
+    // Bob applies the deserialized move including promotion
+    bob.move({ from: payload.move.from, to: payload.move.to, promotion: payload.move.promotion as string });
+
+    expect(alice.fen()).toBe(bob.fen());
   });
 });

@@ -992,6 +992,113 @@ describe('turn-limit and game-end evaluation', () => {
   });
 });
 
+// ─── F5: Most Pieces VC — opponent losing produces theirOutcome 'NO Victory!' ─
+
+describe('showVictories — Most Pieces VC opponent loss', () => {
+  it('Most Pieces VC: I have 5 pieces, opponent has 2 → theirOutcome is "NO Victory!"', () => {
+    const myScores: ScoreState = { ...freshScores(), vcPieces: 5 };
+    const opp = oppScores({ Condition: 'Most Pieces', PIECES: 2 });
+    const result = showVictories(myScores, opp, 'Most Pieces');
+    expect(result.myOutcome).toBe('VICTORY!');
+    expect(result.theirOutcome).toBe('NO Victory!');
+  });
+
+  it('Most Pieces VC: opponent has 0 pieces, I have 1 → theirOutcome is "NO Victory!"', () => {
+    const myScores: ScoreState = { ...freshScores(), vcPieces: 1 };
+    const opp = oppScores({ Condition: 'Most Pieces', PIECES: 0 });
+    const result = showVictories(myScores, opp, 'Most Pieces');
+    expect(result.theirOutcome).toBe('NO Victory!');
+  });
+});
+
+// ─── showVictories: Most Pieces and Most Material — mutation hardening ────────
+//
+// These cases guard against mutations that flip strict > to >= (which would
+// make ties produce victories). They also verify the tie semantic propagates
+// symmetrically to theirOutcome.
+
+describe('showVictories — Most Pieces and Most Material mutation hardening', () => {
+  // Most Pieces tie — both sides
+
+  it('Most Pieces tie (myPieces=5, oppPieces=5) → myOutcome "NO Victory!" (tie gives neither side victory)', () => {
+    const myScores: ScoreState = { ...freshScores(), vcPieces: 5 };
+    const opp = oppScores({ Condition: 'Most Pieces', PIECES: 5 });
+    const result = showVictories(myScores, opp, 'Most Pieces');
+    expect(result.myOutcome).toBe('NO Victory!');
+  });
+
+  it('Most Pieces tie (myPieces=5, oppPieces=5) → theirOutcome "NO Victory!" (symmetric)', () => {
+    const myScores: ScoreState = { ...freshScores(), vcPieces: 5 };
+    const opp = oppScores({ Condition: 'Most Pieces', PIECES: 5 });
+    const result = showVictories(myScores, opp, 'Most Pieces');
+    expect(result.theirOutcome).toBe('NO Victory!');
+  });
+
+  // Most Pieces winner by 1 — guards against >= mutation on the opponent branch
+
+  it('Most Pieces: myPieces=6, oppPieces=5 → myOutcome "VICTORY!" (I win strictly)', () => {
+    const myScores: ScoreState = { ...freshScores(), vcPieces: 6 };
+    const opp = oppScores({ Condition: 'Most Pieces', PIECES: 5 });
+    const result = showVictories(myScores, opp, 'Most Pieces');
+    expect(result.myOutcome).toBe('VICTORY!');
+  });
+
+  it('Most Pieces: myPieces=6, oppPieces=5 → theirOutcome "NO Victory!" (opponent does not win)', () => {
+    const myScores: ScoreState = { ...freshScores(), vcPieces: 6 };
+    const opp = oppScores({ Condition: 'Most Pieces', PIECES: 5 });
+    const result = showVictories(myScores, opp, 'Most Pieces');
+    expect(result.theirOutcome).toBe('NO Victory!');
+  });
+
+  it('Most Pieces: myPieces=5, oppPieces=6 → myOutcome "NO Victory!", theirOutcome "VICTORY!"', () => {
+    const myScores: ScoreState = { ...freshScores(), vcPieces: 5 };
+    const opp = oppScores({ Condition: 'Most Pieces', PIECES: 6 });
+    const result = showVictories(myScores, opp, 'Most Pieces');
+    expect(result.myOutcome).toBe('NO Victory!');
+    expect(result.theirOutcome).toBe('VICTORY!');
+  });
+
+  // Most Material tie — both sides
+
+  it('Most Material tie (myMaterial=5, oppMaterial=5) → myOutcome "NO Victory!"', () => {
+    const myScores: ScoreState = { ...freshScores(), vcMaterial: 5 };
+    const opp = oppScores({ Condition: 'Most Material', MATERIAL: 5 });
+    const result = showVictories(myScores, opp, 'Most Material');
+    expect(result.myOutcome).toBe('NO Victory!');
+  });
+
+  it('Most Material tie (myMaterial=5, oppMaterial=5) → theirOutcome "NO Victory!" (symmetric)', () => {
+    const myScores: ScoreState = { ...freshScores(), vcMaterial: 5 };
+    const opp = oppScores({ Condition: 'Most Material', MATERIAL: 5 });
+    const result = showVictories(myScores, opp, 'Most Material');
+    expect(result.theirOutcome).toBe('NO Victory!');
+  });
+
+  // Most Material winner by 1 — guards against >= mutation
+
+  it('Most Material: myMaterial=6, oppMaterial=5 → myOutcome "VICTORY!" (I win strictly)', () => {
+    const myScores: ScoreState = { ...freshScores(), vcMaterial: 6 };
+    const opp = oppScores({ Condition: 'Most Material', MATERIAL: 5 });
+    const result = showVictories(myScores, opp, 'Most Material');
+    expect(result.myOutcome).toBe('VICTORY!');
+  });
+
+  it('Most Material: myMaterial=6, oppMaterial=5 → theirOutcome "NO Victory!"', () => {
+    const myScores: ScoreState = { ...freshScores(), vcMaterial: 6 };
+    const opp = oppScores({ Condition: 'Most Material', MATERIAL: 5 });
+    const result = showVictories(myScores, opp, 'Most Material');
+    expect(result.theirOutcome).toBe('NO Victory!');
+  });
+
+  it('Most Material: myMaterial=5, oppMaterial=6 → myOutcome "NO Victory!", theirOutcome "VICTORY!"', () => {
+    const myScores: ScoreState = { ...freshScores(), vcMaterial: 5 };
+    const opp = oppScores({ Condition: 'Most Material', MATERIAL: 6 });
+    const result = showVictories(myScores, opp, 'Most Material');
+    expect(result.myOutcome).toBe('NO Victory!');
+    expect(result.theirOutcome).toBe('VICTORY!');
+  });
+});
+
 // ─── showVictories: default branch coverage ──────────────────────────────────
 
 describe('showVictories default branch (runtime socket guard)', () => {
@@ -1085,4 +1192,200 @@ describe('pieceCapabilitiesDefault — black and white piece symmetry', () => {
       expect(pieceCapabilitiesDefault[black].friction).toBe(pieceCapabilitiesDefault[white].friction);
     });
   }
+});
+
+// ─── Mutation-killing tests (session 12) ─────────────────────────────────────
+// These tests target surviving mutations identified in the adversarial review.
+
+// Three Check >= 3 boundary: test vcChecks=2 (below), =3 (exact), =4 (above) for BOTH
+// my branch and their branch, ensuring the boundary operators are locked.
+describe('showVictories — Three Check boundary operators (session 12 mutation guards)', () => {
+  // My branch: vcChecks >= 3
+  it('my Three Check: vcChecks=2 (boundary-minus-1) → NO Victory! (guards >= mutation)', () => {
+    // If >= were mutated to >, vcChecks=3 would still pass but this is the below-boundary check.
+    // If >= were mutated to ===, vcChecks=4 would fail — see test below.
+    const result = showVictories(
+      { vcKing: false, vcChecks: 2, vcMaterial: 0, vcPieces: 0 },
+      oppScores({ Condition: 'Three Check' }),
+      'Three Check',
+    );
+    expect(result.myOutcome).toBe('NO Victory!');
+  });
+
+  it('my Three Check: vcChecks=3 (exact boundary) → VICTORY! (primary boundary test)', () => {
+    const result = showVictories(
+      { vcKing: false, vcChecks: 3, vcMaterial: 0, vcPieces: 0 },
+      oppScores({ Condition: 'Three Check' }),
+      'Three Check',
+    );
+    expect(result.myOutcome).toBe('VICTORY!');
+  });
+
+  it('my Three Check: vcChecks=4 (boundary+1) → VICTORY! (guards === mutation)', () => {
+    // If >= were mutated to ===, vcChecks=4 would return NO Victory!.
+    const result = showVictories(
+      { vcKing: false, vcChecks: 4, vcMaterial: 0, vcPieces: 0 },
+      oppScores({ Condition: 'Three Check' }),
+      'Three Check',
+    );
+    expect(result.myOutcome).toBe('VICTORY!');
+  });
+
+  // Their branch: THREECHECK >= 3
+  it('their Three Check: THREECHECK=2 (boundary-minus-1) → theirOutcome NO Victory!', () => {
+    const result = showVictories(
+      freshScores(),
+      oppScores({ Condition: 'Three Check', THREECHECK: 2 }),
+      'King Capture',
+    );
+    expect(result.theirOutcome).toBe('NO Victory!');
+  });
+
+  it('their Three Check: THREECHECK=3 (exact boundary) → theirOutcome VICTORY!', () => {
+    const result = showVictories(
+      freshScores(),
+      oppScores({ Condition: 'Three Check', THREECHECK: 3 }),
+      'King Capture',
+    );
+    expect(result.theirOutcome).toBe('VICTORY!');
+  });
+
+  it('their Three Check: THREECHECK=4 (boundary+1) → theirOutcome VICTORY! (guards === mutation)', () => {
+    const result = showVictories(
+      freshScores(),
+      oppScores({ Condition: 'Three Check', THREECHECK: 4 }),
+      'King Capture',
+    );
+    expect(result.theirOutcome).toBe('VICTORY!');
+  });
+});
+
+// Most Material and Most Pieces: strict > boundary.
+// Both my and their branches use > (not >=). Tie is NO Victory for both.
+// Win-by-1 is VICTORY. Loss-by-1 is NO Victory.
+describe('showVictories — Most Material/Pieces strict > boundary (session 12 mutation guards)', () => {
+  it('Most Material: myMaterial=5, oppMaterial=4 (win by 1) → my VICTORY (guards >= mutation)', () => {
+    const result = showVictories(
+      { vcKing: false, vcChecks: 0, vcMaterial: 5, vcPieces: 0 },
+      oppScores({ Condition: 'Most Material', MATERIAL: 4 }),
+      'Most Material',
+    );
+    expect(result.myOutcome).toBe('VICTORY!');
+  });
+
+  it('Most Material: myMaterial=4, oppMaterial=5 (loss by 1) → my NO Victory', () => {
+    const result = showVictories(
+      { vcKing: false, vcChecks: 0, vcMaterial: 4, vcPieces: 0 },
+      oppScores({ Condition: 'Most Material', MATERIAL: 5 }),
+      'Most Material',
+    );
+    expect(result.myOutcome).toBe('NO Victory!');
+  });
+
+  it('Most Material: their MATERIAL=5, myMaterial=4 (their win by 1) → their VICTORY', () => {
+    const result = showVictories(
+      { vcKing: false, vcChecks: 0, vcMaterial: 4, vcPieces: 0 },
+      oppScores({ Condition: 'Most Material', MATERIAL: 5 }),
+      'Most Material',
+    );
+    expect(result.theirOutcome).toBe('VICTORY!');
+  });
+
+  it('Most Material: their MATERIAL=4, myMaterial=5 (their loss by 1) → their NO Victory', () => {
+    const result = showVictories(
+      { vcKing: false, vcChecks: 0, vcMaterial: 5, vcPieces: 0 },
+      oppScores({ Condition: 'Most Material', MATERIAL: 4 }),
+      'Most Material',
+    );
+    expect(result.theirOutcome).toBe('NO Victory!');
+  });
+
+  it('Most Pieces: myPieces=4, oppPieces=3 (win by 1) → my VICTORY (guards >= mutation)', () => {
+    const result = showVictories(
+      { vcKing: false, vcChecks: 0, vcMaterial: 0, vcPieces: 4 },
+      oppScores({ Condition: 'Most Pieces', PIECES: 3 }),
+      'Most Pieces',
+    );
+    expect(result.myOutcome).toBe('VICTORY!');
+  });
+
+  it('Most Pieces: myPieces=3, oppPieces=4 (loss by 1) → my NO Victory', () => {
+    const result = showVictories(
+      { vcKing: false, vcChecks: 0, vcMaterial: 0, vcPieces: 3 },
+      oppScores({ Condition: 'Most Pieces', PIECES: 4 }),
+      'Most Pieces',
+    );
+    expect(result.myOutcome).toBe('NO Victory!');
+  });
+
+  it('Most Pieces: their PIECES=4, myPieces=3 (their win by 1) → their VICTORY', () => {
+    const result = showVictories(
+      { vcKing: false, vcChecks: 0, vcMaterial: 0, vcPieces: 3 },
+      oppScores({ Condition: 'Most Pieces', PIECES: 4 }),
+      'Most Pieces',
+    );
+    expect(result.theirOutcome).toBe('VICTORY!');
+  });
+
+  it('Most Pieces: their PIECES=3, myPieces=4 (their loss by 1) → their NO Victory', () => {
+    const result = showVictories(
+      { vcKing: false, vcChecks: 0, vcMaterial: 0, vcPieces: 4 },
+      oppScores({ Condition: 'Most Pieces', PIECES: 3 }),
+      'Most Pieces',
+    );
+    expect(result.theirOutcome).toBe('NO Victory!');
+  });
+});
+
+// checkScores color-mapping: white captures lowercase from chess.js; black captures uppercase.
+// The key lookup cPiece for white: move.captured.toLowerCase() → 'r'.
+// The key lookup cPiece for black: move.captured.toUpperCase() → 'R'.
+// Mutation killing: verify both branches produce the correct material values.
+describe('checkScores — color-mapping mutation guards (session 12)', () => {
+  it('white captures (color=w): move.captured stays lowercase → looks up "p" (not "P")', () => {
+    // chess.js always gives captured in lowercase. White: cPiece = captured.toLowerCase() = 'p'.
+    // pieceCapabilitiesDefault['p'].value = 1.
+    // If mutated to toUpperCase(), would look up 'P' — same value (1) for symmetric caps.
+    // Use asymmetric custom caps to catch it.
+    const customCaps: PieceCapabilities = {
+      ...pieceCapabilitiesDefault,
+      p: { ...pieceCapabilitiesDefault.p, value: 7 }, // lowercase 'p' = 7
+      P: { ...pieceCapabilitiesDefault.P, value: 11 }, // uppercase 'P' = 11
+    };
+    const scores = freshScores();
+    checkScores({ color: 'w', captured: 'p' }, scores, mockGame(false), customCaps, false, vi.fn());
+    // white captures: cPiece = 'p'.toLowerCase() = 'p'; value=7
+    expect(scores.vcMaterial).toBe(7);
+  });
+
+  it('black captures (color=b): move.captured becomes uppercase → looks up "R" (not "r")', () => {
+    // chess.js gives captured in lowercase even for black captures.
+    // Black: cPiece = captured.toUpperCase() = 'R'. pieceCapabilitiesDefault['R'].value = 5.
+    // Use asymmetric custom caps:
+    const customCaps: PieceCapabilities = {
+      ...pieceCapabilitiesDefault,
+      r: { ...pieceCapabilitiesDefault.r, value: 3 }, // lowercase 'r' = 3
+      R: { ...pieceCapabilitiesDefault.R, value: 11 }, // uppercase 'R' = 11
+    };
+    const scores = freshScores();
+    checkScores({ color: 'b', captured: 'r' }, scores, mockGame(false), customCaps, false, vi.fn());
+    // black captures: cPiece = 'r'.toUpperCase() = 'R'; value=11
+    expect(scores.vcMaterial).toBe(11);
+  });
+
+  it('king-captured color mapping: white captures black king (color=w, captured="k") → cPiece="k"', () => {
+    // color=w: cPiece = 'k'.toLowerCase() = 'k'; pieceCapabilitiesDefault['k'].value=2.
+    const scores = freshScores();
+    checkScores({ color: 'w', captured: 'k' }, scores, mockGame(false), pieceCapabilitiesDefault, false, vi.fn());
+    expect(scores.vcMaterial).toBe(2); // 'k'.value = 2
+    expect(scores.vcKing).toBe(true);
+  });
+
+  it('king-captured color mapping: black captures white king (color=b, captured="k") → cPiece="K"', () => {
+    // color=b: cPiece = 'k'.toUpperCase() = 'K'; pieceCapabilitiesDefault['K'].value=2.
+    const scores = freshScores();
+    checkScores({ color: 'b', captured: 'k' }, scores, mockGame(false), pieceCapabilitiesDefault, false, vi.fn());
+    expect(scores.vcMaterial).toBe(2); // 'K'.value = 2
+    expect(scores.vcKing).toBe(true);
+  });
 });

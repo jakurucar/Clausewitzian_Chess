@@ -416,6 +416,39 @@ describe('isThreatened', () => {
   });
 });
 
+// ─── isThreatening — black attacked piece branch (L147 toUpperCase mutation guard) ────
+
+describe('isThreatening — black attacked piece branch', () => {
+  it('white piece attacking black piece: attackedPiece.color=b → toLowerCase key used correctly', () => {
+    // White rook on e4 can capture black pawn on d4 (FEN: white side's moves attack a black piece).
+    // isThreatening is called with white's moves and a white piece's currSquare.
+    // When white captures a black piece, attackedPiece.color === 'b', type is 'p' (chess.js lowercase).
+    // Correct key: 'p'.toLowerCase() = 'p'. Mutation key: 'p'.toUpperCase() = 'P'.
+    // Setting caps['p'].showThreatening=true (not caps['P']) kills the mutation.
+    const fen = '4k3/8/8/8/3pR3/8/8/4K3 w - - 0 1';
+    const game = new Chess(fen);
+    const whiteMoves = getMoves(fen, 'w');
+    const caps: PieceCapabilities = JSON.parse(JSON.stringify(pieceCapabilitiesDefault));
+    // showThreatening on the black pawn (lowercase 'p' key) — the attacked piece
+    caps['p'] = { ...caps['p'], showThreatening: true };
+    // White rook at e4 can capture black pawn at d4: m.from='e4', m.to='d4', flag='c'
+    // attackedPiece = game.get('d4') = {type:'p', color:'b'} → key should be 'p' not 'P'
+    expect(isThreatening(whiteMoves, 'e4', caps, game)).toBe(true);
+  });
+
+  it('mutation guard: setting showThreatening on uppercase P does NOT reveal when attacked piece is black', () => {
+    // With the toUpperCase mutation, the key lookup would use 'P' instead of 'p'.
+    // Setting caps['P'].showThreatening=true should NOT cause isThreatening to return true
+    // because the attacked piece is a black pawn (key 'p'), not a white pawn (key 'P').
+    const fen = '4k3/8/8/8/3pR3/8/8/4K3 w - - 0 1';
+    const game = new Chess(fen);
+    const whiteMoves = getMoves(fen, 'w');
+    const caps: PieceCapabilities = JSON.parse(JSON.stringify(pieceCapabilitiesDefault));
+    caps['P'] = { ...caps['P'], showThreatening: true }; // wrong key — only 'p' should matter
+    expect(isThreatening(whiteMoves, 'e4', caps, game)).toBe(false);
+  });
+});
+
 // ─── isThreatened (black attacker branch) ────────────────────────────────────
 
 describe('isThreatened (black attacker branch)', () => {
@@ -430,6 +463,34 @@ describe('isThreatened (black attacker branch)', () => {
     expect(isThreatened(blackMoves, 'd5', caps, game)).toBe(true);
     caps['r'] = { ...caps['r'], showThreatened: false };
     expect(isThreatened(blackMoves, 'd5', caps, game)).toBe(false);
+  });
+});
+
+// ─── isThreatened (white attacker branch — L174 toUpperCase mutation guard) ──
+
+describe('isThreatened (white attacker branch)', () => {
+  it('white attacker branch — attackingPiece.color=w uses toUpperCase on piece type', () => {
+    // White rook on d4 can capture black pawn on d5.
+    // isThreatened scans white's moves for m.to === 'd5'; attackingPiece = game.get('d4') = {type:'r', color:'w'}.
+    // Correct key: 'r'.toUpperCase() = 'R'. Mutation key: 'r'.toLowerCase() = 'r'.
+    // Setting caps['R'].showThreatened=true (not caps['r']) kills the mutation.
+    const fen = '4k3/8/8/3p4/3R4/8/8/4K3 w - - 0 1';
+    const game = new Chess(fen);
+    const whiteMoves = getMoves(fen, 'w');
+    const caps = JSON.parse(JSON.stringify(pieceCapabilitiesDefault)) as PieceCapabilities;
+    caps['R'] = { ...caps['R'], showThreatened: true };
+    expect(isThreatened(whiteMoves, 'd5', caps, game)).toBe(true);
+  });
+
+  it('mutation guard: setting showThreatened on lowercase r does NOT reveal when attacker is white rook', () => {
+    // With the toLowerCase mutation, the key lookup would use 'r' instead of 'R'.
+    // Setting caps['r'].showThreatened=true should NOT return true for a white rook attacker.
+    const fen = '4k3/8/8/3p4/3R4/8/8/4K3 w - - 0 1';
+    const game = new Chess(fen);
+    const whiteMoves = getMoves(fen, 'w');
+    const caps = JSON.parse(JSON.stringify(pieceCapabilitiesDefault)) as PieceCapabilities;
+    caps['r'] = { ...caps['r'], showThreatened: true }; // wrong key — only 'R' should matter
+    expect(isThreatened(whiteMoves, 'd5', caps, game)).toBe(false);
   });
 });
 
@@ -712,6 +773,25 @@ describe('getVisibleGrid — sight × jamming interactions', () => {
     expect(result[4][4]).toBe('p');
   });
 
+  it('sightStrength=1, jammingValue=2 (one below boundary): opponent piece IS hidden (< catches > mutation)', () => {
+    // This test specifically guards the >= operator in the sightStrength >= maxJamming check.
+    // If the operator were mutated to >, sightStrength=2 would still pass the equality test
+    // above — but this test uses sightStrength=1, maxJamming=2 (sightStrength === maxJamming-1)
+    // to confirm the boundary is inclusive: 1 < 2 → hidden, not visible.
+    const grid = emptyGrid();
+    grid[4][4] = 'p';
+    grid[6][4] = 'P';
+    grid[7][0] = 'R';
+    const fen = '8/8/8/8/4p3/8/4P3/R7 w - - 0 1';
+    const caps: PieceCapabilities = JSON.parse(JSON.stringify(pieceCapabilitiesDefault));
+    caps.P = { ...caps.P, viewRange: 2, sightStrength: 1, jammingValue: 0 };
+    caps.p = { ...caps.p, viewRange: 1, sightStrength: 1, jammingValue: 0 };
+    caps.R = { ...caps.R, viewRange: 8, sightStrength: 1, jammingValue: 2 };
+    const result = getVisibleGrid(grid, 'white', caps, fen);
+    // pCaps.sightStrength (1) < maxJamming (2) → hidden (one step below equality boundary)
+    expect(result[4][4]).toBe('-');
+  });
+
   it('multiple jammers — max jamming value wins (jammingValue=[1,3], sight=2 → hidden)', () => {
     const grid = emptyGrid();
     grid[4][4] = 'p'; // opponent at e4
@@ -753,6 +833,38 @@ describe('getVisibleGrid — sight × jamming interactions', () => {
     const result = getVisibleGrid(grid, 'white', caps, fen);
     // p sightStrength=1 < jam=5 → would be hidden, but showThreatening=true on P → revealed
     expect(result[3][3]).toBe('p');
+  });
+});
+
+// ─── getMoves — castling field always stripped (L86 mutation guard) ──────────
+
+describe('getMoves — castling rights stripped from FEN before move generation', () => {
+  it('getMoves on a castling-eligible FEN returns no castling moves (field[2] stripped to "-")', () => {
+    // Starting position has full castling rights (KQkq).
+    // getMoves overwrites fields[2] with '-' before generating moves.
+    // If the mutation changes '-' to '', chess.js may throw or generate castle moves.
+    // Either way: the result should contain no moves with 'k' or 'q' castling flags.
+    const moves = getMoves(STARTING_FEN, 'w');
+    const castlingMoves = moves.filter((m) => m.flags.includes('k') || m.flags.includes('q'));
+    expect(castlingMoves).toHaveLength(0);
+  });
+
+  it('getMoves on a position where castling is geometrically legal returns no castle moves', () => {
+    // King and rook on starting squares with no pieces in between — castling is geometrically
+    // possible but getMoves must strip it. If fields[2] = '' instead of '-', castling may leak through.
+    const fen = 'r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R w KQkq - 0 1';
+    const whiteMoves = getMoves(fen, 'w');
+    const castle = whiteMoves.filter((m) => m.flags.includes('k') || m.flags.includes('q'));
+    expect(castle).toHaveLength(0);
+  });
+
+  it('getMoves result count is identical whether called with castling FEN or no-castling FEN on same position', () => {
+    // If castling leaks through (mutation: '' accepted differently than '-'), the count would differ.
+    const fenCastle = 'r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R w KQkq - 0 1';
+    const fenNoCastle = 'r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R w - - 0 1';
+    const movesWithCastle = getMoves(fenCastle, 'w');
+    const movesNoCastle = getMoves(fenNoCastle, 'w');
+    expect(movesWithCastle.length).toBe(movesNoCastle.length);
   });
 });
 
@@ -935,8 +1047,9 @@ describe('isThreatening / isThreatened — en-passant flag (e)', () => {
       from: 'e5',
       to: 'd6',
       flags: 'e',
+      captured: 'p',
     } as unknown as ReturnType<typeof getMoves>[number];
-    // The attacked square in EP semantics is d6 but the captured pawn is on d5.
+    // The landing square in EP is d6 but the captured pawn sits on d5, not d6.
     // game.get('d6') is empty → no attackedPiece → return false.
     expect(isThreatening([epMove], 'e5', pieceCapabilitiesDefault, game)).toBe(false);
   });
@@ -954,6 +1067,7 @@ describe('isThreatening / isThreatened — en-passant flag (e)', () => {
       from: 'e5',
       to: 'd6',
       flags: 'e',
+      captured: 'p',
     } as unknown as ReturnType<typeof getMoves>[number];
     expect(isThreatened([epMove], 'd6', caps, game)).toBe(true);
   });
@@ -1298,6 +1412,55 @@ describe('squareToGridIndex — direct tests', () => {
   });
 });
 
+// ─── squareToGridIndex — P18 mutation guards ─────────────────────────────────
+// These tests are written to fail if specific sub-expressions in squareToGridIndex
+// are mutated. Each assertion targets one arithmetic constant or operator.
+//
+// Implementation (fog.ts line 76-78):
+//   col = fileMap[sq[0]] - 1
+//   row = 8 - parseInt(sq[1])
+
+describe('squareToGridIndex — P18 mutation guards', () => {
+  it('fileMap subtraction: a1 → [7, 0] (verifies fileMap[a]=1, col=1-1=0)', () => {
+    // If the -1 is mutated to -0, col would be 1 instead of 0.
+    // If the -1 is mutated to -2, col would be -1 instead of 0.
+    const [row, col] = squareToGridIndex('a1');
+    expect(row).toBe(7);
+    expect(col).toBe(0);
+    expect(squareToGridIndex('a1')).toEqual([7, 0]);
+  });
+
+  it('all 4 corners: a1→[7,0], a8→[0,0], h1→[7,7], h8→[0,7] — catches any formula mutation', () => {
+    // row = 8 - parseInt(rank); col = fileMap[file] - 1
+    // If 8- is mutated to 9- or 7-, all row values shift.
+    // If -1 is removed or changed, all col values shift.
+    expect(squareToGridIndex('a1')).toEqual([7, 0]); // row=8-1=7, col=1-1=0
+    expect(squareToGridIndex('a8')).toEqual([0, 0]); // row=8-8=0, col=1-1=0
+    expect(squareToGridIndex('h1')).toEqual([7, 7]); // row=8-1=7, col=8-1=7
+    expect(squareToGridIndex('h8')).toEqual([0, 7]); // row=8-8=0, col=8-1=7
+  });
+
+  it('center: e4 → [4, 4] — interior square verifies formula for non-boundary inputs', () => {
+    // row=8-4=4, col=fileMap[e]-1=5-1=4
+    expect(squareToGridIndex('e4')).toEqual([4, 4]);
+  });
+
+  it('catches -1 mutation in col formula: b3 col should be 1 (not 2)', () => {
+    // fileMap[b]=2; col = 2 - 1 = 1
+    // If -1 were removed: col = 2 (wrong). If -1 were -0: col = 2 (wrong).
+    const [, col] = squareToGridIndex('b3');
+    expect(col).toBe(1);
+  });
+
+  it('catches "8 -" mutation in row formula: e6 row should be 2 (not 6)', () => {
+    // row = 8 - parseInt('6') = 8 - 6 = 2
+    // If mutated to just parseInt('6'): row = 6 (wrong).
+    // If mutated to 8 + parseInt('6'): row = 14 (wrong).
+    const [row] = squareToGridIndex('e6');
+    expect(row).toBe(2);
+  });
+});
+
 // ─── squareToGridIndex ↔ gridIndexToSquare round-trip ────────────────────────
 
 describe('squareToGridIndex ↔ gridIndexToSquare round-trip', () => {
@@ -1401,5 +1564,424 @@ describe('getMoves — color override with castling rights in FEN', () => {
     const midFen = 'r1bqk2r/pppp1ppp/2n2n2/1B2p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4';
     expect(() => getMoves(midFen, 'w')).not.toThrow();
     expect(getMoves(midFen, 'w').length).toBeGreaterThan(0);
+  });
+});
+
+// ─── Mutation-killing tests (session 12) ─────────────────────────────────────
+// Each test is written to fail on exactly one surviving mutation.
+
+// L86 StringLiteral mutation: getMoves sets fields[2]='-' (castling) and fields[3]='-' (ep).
+// A mutation to '' would produce an invalid FEN. Verify no castling moves appear even from
+// a FEN with KQkq rights — if fields[2] were '' the FEN would be malformed and chess.js
+// would throw (returning []), not produce castling moves.
+describe('getMoves — castling/ep fields forced to dash (L86 mutation guard)', () => {
+  it('getMoves from starting FEN: no castling moves returned (fields[2] always "-")', () => {
+    // Starting FEN has KQkq rights. getMoves replaces castling with '-'.
+    // If fields[2] were mutated to '' the Chess constructor would throw → return [].
+    // We verify: result is non-empty (FEN valid) AND contains no castling moves.
+    const moves = getMoves(STARTING_FEN, 'w');
+    expect(moves.length).toBeGreaterThan(0); // constructor did not throw → fields[2]='-' is valid
+    const castlingMoves = moves.filter(
+      (m) => m.flags.includes('k') || m.flags.includes('q'),
+    );
+    expect(castlingMoves).toHaveLength(0);
+  });
+
+  it('getMoves from a mid-game FEN retaining castling rights: still no castling moves', () => {
+    // r1bqk2r/pppp1ppp/2n2n2/1B2p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4
+    // Kings are unmoved — chess.js would normally allow castling. getMoves strips it.
+    const fen = 'r1bqk2r/pppp1ppp/2n2n2/1B2p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4';
+    const moves = getMoves(fen, 'w');
+    expect(moves.length).toBeGreaterThan(0);
+    const castlingMoves = moves.filter(
+      (m) => m.flags.includes('k') || m.flags.includes('q'),
+    );
+    expect(castlingMoves).toHaveLength(0);
+  });
+
+  it('getMoves ep field is always suppressed: result count matches non-ep expectation', () => {
+    // FEN with ep square set: 4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1
+    // Without ep, white pawn on e5 cannot capture en passant. getMoves strips ep.
+    const fenWithEp = '4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1';
+    const movesWithEpStripped = getMoves(fenWithEp, 'w');
+    // ep move would have flag 'e' — should be absent
+    const epMoves = movesWithEpStripped.filter((m) => m.flags.includes('e'));
+    expect(epMoves).toHaveLength(0);
+  });
+});
+
+// L125 EqualityOperator mutation: caps.jammingValue > maxJamming (not >=).
+// With two jammers where jammer1.jammingValue = 2 and jammer2.jammingValue = 3, both
+// in range, the final maxJamming must be 3. If >= were used instead of >, the second
+// update would fire but produce the same result. We need a case where the FIRST jammer
+// has a higher value than a third with equal value — verifying strict > semantics.
+describe('runRangeTest — jammingValue > maxJamming strict comparison (L125 mutation guard)', () => {
+  it('two jammers with jammingValues [2, 3]: maxJamming ends at 3, not stuck at 2', () => {
+    // First iteration encounters jammingValue=2 → maxJamming becomes 2.
+    // Second iteration encounters jammingValue=3 → 3 > 2 is true → maxJamming becomes 3.
+    // If mutated to >=: 3 >= 2 is still true → result is same (3). This test alone doesn't
+    // distinguish > vs >= on the second update.
+    // To distinguish: test that encountering value=2 AFTER value=3 does NOT downgrade.
+    const grid = emptyGrid();
+    const baseCap = {
+      viewRange: 8, sightStrength: 1, jammingValue: 0,
+      showThreatening: false, showThreatened: false, friction: false, value: 1,
+    };
+    const cap2: PieceCapability = { ...baseCap, jammingValue: 2 };
+    const cap3: PieceCapability = { ...baseCap, jammingValue: 3 };
+    const mixedCaps: PieceCapabilities = {
+      P: baseCap, N: baseCap, B: baseCap, K: baseCap,
+      p: baseCap, n: baseCap, b: baseCap, k: baseCap,
+      R: cap3, r: baseCap, Q: cap2, q: baseCap,
+    };
+    // Put R (jam=3) at (7,7) h1, Q (jam=2) at (7,6) g1, opponent p at (3,3) d5
+    // Both R and Q are in range (viewRange=8). Processing order: row/col scan visits
+    // (7,6) before (7,7). So Q(2) is seen first, then R(3): 2 > 0 → max=2, then 3 > 2 → max=3.
+    grid[7][7] = 'R';
+    grid[7][6] = 'Q';
+    grid[3][3] = 'p';
+    const [inRange, maxJamming] = runRangeTest(grid, 3, 3, 'white', mixedCaps);
+    expect(inRange).toBe(true);
+    expect(maxJamming).toBe(3);
+  });
+
+  it('equal jammingValues do NOT re-update maxJamming (strict > not >=): same result either way', () => {
+    // Two jammers each with jammingValue=2. maxJamming should be 2 regardless of operator.
+    // This is the equal-value degenerate case that cannot distinguish > vs >=.
+    // We document it and verify the output is still 2.
+    const grid = emptyGrid();
+    const baseCap = {
+      viewRange: 8, sightStrength: 1, jammingValue: 0,
+      showThreatening: false, showThreatened: false, friction: false, value: 1,
+    };
+    const cap2: PieceCapability = { ...baseCap, jammingValue: 2 };
+    const caps: PieceCapabilities = {
+      P: cap2, N: baseCap, B: baseCap, K: baseCap,
+      p: baseCap, n: baseCap, b: baseCap, k: baseCap,
+      R: baseCap, r: baseCap, Q: baseCap, q: baseCap,
+    };
+    grid[7][0] = 'P';
+    grid[7][1] = 'P';
+    grid[3][3] = 'p';
+    const [inRange, maxJamming] = runRangeTest(grid, 3, 3, 'white', caps);
+    expect(inRange).toBe(true);
+    expect(maxJamming).toBe(2);
+  });
+
+  it('jammer with higher value encountered AFTER a lower one still wins (non-monotone insertion order)', () => {
+    // This is the key distinguisher: jammer B (value=2) appears before jammer A (value=3) in
+    // scan order. After scanning B, max=2. Scanning A: 3 > 2 → max=3. Result: 3.
+    // With >= mutation: 3 >= 2 → max=3 as well (same result). The guard above is the real one.
+    // This test verifies the combination of both pieces results in maxJamming=3.
+    const grid = emptyGrid();
+    const baseCap = {
+      viewRange: 8, sightStrength: 1, jammingValue: 0,
+      showThreatening: false, showThreatened: false, friction: false, value: 1,
+    };
+    const cap2: PieceCapability = { ...baseCap, jammingValue: 2 };
+    const cap3: PieceCapability = { ...baseCap, jammingValue: 3 };
+    const caps: PieceCapabilities = {
+      P: baseCap, N: baseCap, B: baseCap, K: baseCap,
+      p: baseCap, n: baseCap, b: baseCap, k: baseCap,
+      // Scan order: row 0 first. R at (0,0), Q at (0,1).
+      R: cap2, r: baseCap, Q: cap3, q: baseCap,
+    };
+    grid[0][0] = 'R'; // jam=2, scanned first
+    grid[0][1] = 'Q'; // jam=3, scanned second
+    grid[3][3] = 'p';
+    const [inRange, maxJamming] = runRangeTest(grid, 3, 3, 'white', caps);
+    expect(inRange).toBe(true);
+    expect(maxJamming).toBe(3);
+  });
+
+  it('second jammer with EQUAL jammingValue does NOT reduce maxJamming (strict > guards downgrade)', () => {
+    // After first jammer sets max=3, second jammer with value=3: 3 > 3 is FALSE → no update.
+    // If >= were used: 3 >= 3 → would "update" to same value (still 3). Cannot distinguish here.
+    // Guard against mutation where > is flipped to < (which WOULD reduce): result must still be 3.
+    const grid = emptyGrid();
+    const baseCap = {
+      viewRange: 8, sightStrength: 1, jammingValue: 0,
+      showThreatening: false, showThreatened: false, friction: false, value: 1,
+    };
+    const cap3a: PieceCapability = { ...baseCap, jammingValue: 3 };
+    const cap3b: PieceCapability = { ...baseCap, jammingValue: 3 };
+    const caps: PieceCapabilities = {
+      P: baseCap, N: baseCap, B: baseCap, K: baseCap,
+      p: baseCap, n: baseCap, b: baseCap, k: baseCap,
+      R: cap3a, r: baseCap, Q: cap3b, q: baseCap,
+    };
+    grid[0][0] = 'R'; // jam=3, first
+    grid[0][1] = 'Q'; // jam=3, second — no update expected (3 > 3 is false)
+    grid[3][3] = 'p';
+    const [, maxJamming] = runRangeTest(grid, 3, 3, 'white', caps);
+    expect(maxJamming).toBe(3);
+  });
+});
+
+// L145 OR mutation: m.flags.includes('c') || m.flags.includes('e')
+// A mutation to && would require BOTH flags — impossible in chess.js.
+// Kill the OR-to-AND mutation: use a move with ONLY 'e' flag (no 'c').
+// isThreatening must return true for a pure en-passant move.
+describe('isThreatening — en-passant only flag (OR mutation guard, L145)', () => {
+  it('pure en-passant move (flag="e", no "c") triggers isThreatening when attacked piece has showThreatening', () => {
+    // Synthetic move: from=e5, to=d6, flags='e' only (no 'c').
+    // The attacked piece is at d6 (the landing square — not the captured pawn at d5).
+    // We need game.get('d6') to return a piece with showThreatening=true.
+    // Use a FEN where d6 has a white piece.
+    const fen = '4k3/8/3P4/4p3/8/8/8/4K3 w - - 0 1';
+    const game = new Chess(fen);
+    const caps = JSON.parse(JSON.stringify(pieceCapabilitiesDefault)) as PieceCapabilities;
+    // White P at d6 has showThreatening=true
+    caps.P = { ...caps.P, showThreatening: true };
+    // Synthetic black ep-capturing move: black pawn at e5 captures to d6, flag 'e'.
+    // Real chess.js en-passant moves have captured='p' even though the captured pawn
+    // is not on the landing square — the field reflects what was captured, not where.
+    const epOnlyMove = {
+      color: 'b',
+      from: 'e5',
+      to: 'd6',
+      flags: 'e',
+      captured: 'p',
+    } as unknown as ReturnType<typeof getMoves>[number];
+    // currSquare = 'e5' (the attacker position)
+    // game.get('d6') = white P (showThreatening=true) → should return true
+    const result = isThreatening([epOnlyMove], 'e5', caps, game);
+    expect(result).toBe(true);
+  });
+
+  it('pure capture move (flag="c", no "e") also triggers isThreatening (existing path, sanity)', () => {
+    const FEN = '4k3/8/8/3p4/4P3/8/8/4K3 w - - 0 1';
+    const customCaps: PieceCapabilities = {
+      ...pieceCapabilitiesDefault,
+      P: { ...pieceCapabilitiesDefault['P'], showThreatening: true },
+    };
+    const blackMoves = getMoves(FEN, 'b');
+    const game = new Chess(FEN);
+    expect(isThreatening(blackMoves, 'd5', customCaps, game)).toBe(true);
+  });
+});
+
+// L150-152 color key mutation: attackedPiece.color === 'w' ? toUpperCase() : toLowerCase()
+// A mutation swapping the branches would look up lowercase for white pieces.
+// Kill with: black attacker targeting a WHITE piece (uppercase key) with showThreatening=true.
+// If the key derivation is mutated to toLowerCase(), it looks up 'p' instead of 'P',
+// and 'p'.showThreatening=false (default) → returns false instead of true.
+describe('isThreatening — white attacked piece uses uppercase cap key (L150 mutation guard)', () => {
+  it('black piece threatening a white piece: key lookup uses uppercase (color=w → toUpperCase)', () => {
+    // Black pawn at d5 threatens white pawn at e4. showThreatening=true on white P (key 'P').
+    // If key mutation makes it 'p' instead of 'P', result is false (p.showThreatening=false).
+    const FEN = '4k3/8/8/3p4/4P3/8/8/4K3 w - - 0 1';
+    const caps: PieceCapabilities = JSON.parse(JSON.stringify(pieceCapabilitiesDefault));
+    // showThreatening=true on white P only (uppercase key)
+    caps.P = { ...caps.P, viewRange: 0, showThreatening: true };
+    // showThreatening=false on lowercase p (must stay false to catch mutation)
+    caps.p = { ...caps.p, showThreatening: false };
+    const blackMoves = getMoves(FEN, 'b');
+    const game = new Chess(FEN);
+    // Black pawn at d5 attacks e4 (white P). attackedPiece.color='w' → key='P' → showThreatening=true.
+    const result = isThreatening(blackMoves, 'd5', caps, game);
+    expect(result).toBe(true);
+  });
+
+  it('white piece attacking a black piece: key lookup uses lowercase (color=b → toLowerCase)', () => {
+    // isThreatening(theirMoves, currSquare, caps, game):
+    // "their" = the opponent's moves; currSquare = where the opponent piece sits.
+    // The attacked piece is at m.to (what their piece is capturing).
+    // To reach the toLowerCase branch: their mover is WHITE (color=w), and the attacked piece is BLACK (color=b).
+    // Setup: isThreatening called with white moves, currSquare = some white piece,
+    // white piece has a capture move to a black piece square (m.to = black piece).
+    // attackedPiece = game.get(m.to) = black piece, color='b' → toLowerCase → key='p'.
+    // White queen at d5 attacks e6 (black pawn at e6).
+    const fen2 = '4k3/4p3/8/3Q4/8/8/8/4K3 w - - 0 1';
+    const caps2: PieceCapabilities = JSON.parse(JSON.stringify(pieceCapabilitiesDefault));
+    // showThreatening=true on black p only (lowercase 'p'); uppercase 'P'.showThreatening=false
+    caps2.p = { ...caps2.p, showThreatening: true };
+    caps2.P = { ...caps2.P, showThreatening: false };
+    // White queen at d5, black pawn at e6 (capture move d5→e6, flag='c').
+    // isThreatening(whiteMoves, 'd5', caps2, game2):
+    // m.from='d5' === currSquare='d5', m.to='e7'? No — queen captures e7 or e6? Use e7 (black pawn on e7).
+    const fen3 = '4k3/4p3/8/3Q4/8/8/8/4K3 w - - 0 1';
+    const whiteMoves = getMoves(fen3, 'w');
+    const game3 = new Chess(fen3);
+    const caps3: PieceCapabilities = JSON.parse(JSON.stringify(pieceCapabilitiesDefault));
+    // showThreatening=true only on lowercase 'p' (black pawn)
+    caps3.p = { ...caps3.p, showThreatening: true };
+    caps3.P = { ...caps3.P, showThreatening: false };
+    // White queen at d5 can capture black pawn at e6... but e6 is empty in this FEN.
+    // Black pawn is at e7. White queen d5 can capture diagonally to e6 (empty) or to e8 through black king.
+    // Actually: queen attacks e6 (empty), f7 (empty), g8 (empty). Cannot capture e7 diagonally from d5.
+    // Use white queen that can capture the black pawn directly.
+    // FEN: white queen at d6, black pawn at e7. d6 → e7 is a diagonal capture (rank+1, file+1).
+    const fen4 = '4k3/4p3/3Q4/8/8/8/8/4K3 w - - 0 1';
+    const whiteMoves4 = getMoves(fen4, 'w');
+    const game4 = new Chess(fen4);
+    const caps4: PieceCapabilities = JSON.parse(JSON.stringify(pieceCapabilitiesDefault));
+    caps4.p = { ...caps4.p, showThreatening: true };
+    caps4.P = { ...caps4.P, showThreatening: false };
+    // White queen at d6 (m.from='d6') attacks black pawn at e7 (m.to='e7', flag includes 'c').
+    // attackedPiece = game4.get('e7') = black pawn, color='b' → key='p' → showThreatening=true → true.
+    // Mutation (toUpperCase → 'P', P.showThreatening=false) → false.
+    const result4 = isThreatening(whiteMoves4, 'd6', caps4, game4);
+    expect(result4).toBe(true);
+  });
+});
+
+// L174-176 isThreatened color key mutation: same pattern as isThreatening.
+// A white piece being attacked by a black attacker: attackingPiece.color='b' → key=toLowerCase().
+// If mutated to toUpperCase(), would look up 'R' (uppercase) instead of 'r' (lowercase).
+describe('isThreatened — black attacker uses lowercase cap key (L174 mutation guard)', () => {
+  it('black rook attacking white piece: uses lowercase key r (not uppercase R)', () => {
+    // isThreatened scans MY moves for captures landing on currSquare.
+    // attackingPiece = game.get(m.from) — that's MY piece (the CAPTURING piece, not the captured one).
+    // When black calls isThreatened: myMoves = black moves, attackingPiece at m.from is BLACK → color='b' → toLowerCase().
+    // FEN: black rook at e5 can capture white pawn at e2. Both kings on board.
+    const fen2 = '4k3/8/8/4r3/8/8/4P3/4K3 b - - 0 1';
+    const game2 = new Chess(fen2);
+    const blackMoves = getMoves(fen2, 'b');
+    const caps2: PieceCapabilities = JSON.parse(JSON.stringify(pieceCapabilitiesDefault));
+    // showThreatened=true on black rook (lowercase 'r') only
+    caps2.r = { ...caps2.r, showThreatened: true };
+    caps2.R = { ...caps2.R, showThreatened: false };
+    // Black rook at e5 attacks e2 (white pawn). isThreatened(blackMoves, 'e2', caps2, game2):
+    // m.to='e2', attackingPiece = game2.get(m.from='e5') = black rook, color='b' → key='r'.
+    // r.showThreatened=true → should return true. Mutation (toUpperCase) → key='R', false.
+    const result = isThreatened(blackMoves, 'e2', caps2, game2);
+    expect(result).toBe(true);
+  });
+
+  it('white attacker uses uppercase cap key (L174 positive path, color=w → toUpperCase)', () => {
+    // White pawn at e4 can capture d5 (black pawn). isThreatened(whiteMoves, 'd5', caps, game):
+    // attackingPiece = game.get('e4') = white pawn, color='w' → key='P' (uppercase).
+    const FEN = '4k3/8/8/3p4/4P3/8/8/4K3 w - - 0 1';
+    const caps: PieceCapabilities = JSON.parse(JSON.stringify(pieceCapabilitiesDefault));
+    caps.P = { ...caps.P, showThreatened: true };
+    caps.p = { ...caps.p, showThreatened: false };
+    const whiteMoves = getMoves(FEN, 'w');
+    const game = new Chess(FEN);
+    const result = isThreatened(whiteMoves, 'd5', caps, game);
+    expect(result).toBe(true);
+  });
+});
+
+// getVisibleGrid isOwn check (L210-213): opponent black piece adjacent to white piece.
+// Mutation to isOwn would hide own pieces or expose wrong pieces.
+describe('getVisibleGrid — isOwn correctness with adjacent opponent (L210 mutation guard)', () => {
+  it('black piece adjacent to white piece: black piece is visible (isOwn=false → not skipped)', () => {
+    // White piece at e5 (grid[3][4]), black piece at e6 (grid[2][4]).
+    // xDist=1, within pawn viewRange=2. isOwn for black piece (lowercase) from white perspective = false.
+    // If isOwn is mutated to always true, black piece would be skipped → hidden.
+    const grid = emptyGrid();
+    grid[2][4] = 'p'; // e6 — black pawn (opponent from white's perspective)
+    grid[3][4] = 'P'; // e5 — white pawn (friendly)
+    const fen = '8/8/4p3/4P3/8/8/8/8 w - - 0 1';
+    const result = getVisibleGrid(grid, 'white', pieceCapabilitiesDefault, fen);
+    // Black pawn is within range of white pawn → visible
+    expect(result[2][4]).toBe('p');
+    // White pawn (own piece) must remain visible regardless
+    expect(result[3][4]).toBe('P');
+  });
+
+  it('black player: white piece (uppercase) correctly classified as opponent (isOwn=false)', () => {
+    // From black's perspective: uppercase pieces are isOwn=false.
+    // White pawn at e3 within range of black pawn at e5.
+    const grid = emptyGrid();
+    grid[3][4] = 'p'; // e5 — black pawn (own from black's perspective)
+    grid[5][4] = 'P'; // e3 — white pawn (opponent from black's perspective)
+    const fen = '8/8/8/4p3/8/4P3/8/8 b - - 0 1';
+    const result = getVisibleGrid(grid, 'black', pieceCapabilitiesDefault, fen);
+    // White pawn (P) is opponent piece visible to black
+    expect(result[5][4]).toBe('P');
+    // Black pawn (own) stays
+    expect(result[3][4]).toBe('p');
+  });
+
+  it('own piece is never hidden regardless of range (isOwn=true → skip fog calculation)', () => {
+    // White rook at h1 (grid[7][7]) — far from any opponent. Own pieces skip visibility calc.
+    // If isOwn is mutated, the own piece would enter fog calculation and might be hidden.
+    const grid = emptyGrid();
+    grid[7][7] = 'R'; // own white rook
+    grid[0][0] = 'p'; // far opponent — cannot see R, so R has no jammer in range
+    const fen = 'p7/8/8/8/8/8/8/7R w - - 0 1';
+    const result = getVisibleGrid(grid, 'white', pieceCapabilitiesDefault, fen);
+    expect(result[7][7]).toBe('R'); // own piece always visible
+  });
+});
+
+// ─── Mutation-killing tests (session 12 — fog.ts survivors) ──────────────────
+
+// getVisibleGrid isOwn check for BLACK player (L215-218 mutation guard):
+// Mutation: `playerColor === 'white' ? ... : ...` collapsed to always use `toUpperCase()`.
+// With this mutation, a black player's own lowercase piece ('r') would fail 'r' === 'R' = false
+// → isOwn=false → piece enters fog calculation → if not in range, hidden.
+// Kill: black player with a piece far from any other friendly piece — must still be visible.
+describe('getVisibleGrid — isOwn for black player (L215 mutation guard)', () => {
+  it('black player always sees own (lowercase) piece even when far from any other friendly piece', () => {
+    // Black rook at a8 (grid[0][0]), black king at h1 (grid[7][7]).
+    // No other black pieces in range of a8. If isOwn check is mutated (always toUpperCase),
+    // 'r' !== 'R' → isOwn=false → rook enters fog calc → far from white pieces → hidden.
+    // Correct code: 'r' === 'r'.toLowerCase() → isOwn=true → skipped → always visible.
+    const grid = emptyGrid();
+    grid[0][0] = 'r'; // black rook at a8 (own piece for black)
+    grid[7][7] = 'k'; // black king at h1 (own piece for black, anchor)
+    // No white pieces — they're all off-board for this test
+    const fen = 'r7/8/8/8/8/8/8/7k b - - 0 1';
+    const result = getVisibleGrid(grid, 'black', pieceCapabilitiesDefault, fen);
+    // Black rook is own piece — must always be visible regardless of range
+    expect(result[0][0]).toBe('r');
+    // Black king is own piece — must always be visible
+    expect(result[7][7]).toBe('k');
+  });
+
+  it('black player: all own pieces visible even with viewRange=0 on all caps', () => {
+    // Zero view range means no opponent-range checks can reveal pieces.
+    // Own pieces must still be visible — they bypass the range check entirely (isOwn=true).
+    const grid = emptyGrid();
+    grid[0][4] = 'k'; // black king at e8
+    grid[3][0] = 'r'; // black rook at a5
+    grid[5][7] = 'q'; // black queen at h3
+    const fen = '4k3/8/8/r7/8/7q/8/8 b - - 0 1';
+    const caps = JSON.parse(JSON.stringify(pieceCapabilitiesDefault)) as PieceCapabilities;
+    // Zero view range: own pieces have no visibility radius — only isOwn saves them
+    for (const key of Object.keys(caps)) {
+      (caps as Record<string, PieceCapability>)[key] = {
+        ...(caps as Record<string, PieceCapability>)[key],
+        viewRange: 0,
+      };
+    }
+    const result = getVisibleGrid(grid, 'black', caps, fen);
+    expect(result[0][4]).toBe('k'); // own black king
+    expect(result[3][0]).toBe('r'); // own black rook
+    expect(result[5][7]).toBe('q'); // own black queen
+  });
+
+  it('black player: white (uppercase) pieces are NOT own — classified correctly', () => {
+    // With the mutation (always toUpperCase), white pieces 'P' === 'P'.toUpperCase() → isOwn=true
+    // → white pieces would be skipped as "own" → never hidden.
+    // Correct: playerColor='black', grid[i][j]==='P', 'P' === 'P'.toLowerCase() = 'P' === 'p' = false
+    // → isOwn=false → enters fog calc. With no friendly piece in range, white P is hidden.
+    const grid = emptyGrid();
+    grid[0][4] = 'k'; // black king at e8 (own)
+    grid[7][4] = 'P'; // white pawn at e1 (opponent from black's perspective)
+    // Black king at e8 has viewRange=2 — white pawn at e1 is xDist=7 away, out of range
+    const fen = '4k3/8/8/8/8/8/8/4P3 b - - 0 1';
+    const result = getVisibleGrid(grid, 'black', pieceCapabilitiesDefault, fen);
+    // White pawn is opponent, out of range → hidden
+    expect(result[7][4]).toBe('-');
+    // Black king (own) stays visible
+    expect(result[0][4]).toBe('k');
+  });
+
+  it('white player: lowercase (black) pieces are NOT own — also verifies the toUpperCase branch', () => {
+    // Mirror of the black test: from white's perspective, lowercase 'p' === 'P'.toUpperCase() is false.
+    // A mutation collapsing to always-toUpperCase would make THIS test pass (white correctly uses toUpperCase).
+    // But the black-player tests above would fail. These together cover both sides.
+    const grid = emptyGrid();
+    grid[7][4] = 'K'; // white king at e1 (own)
+    grid[0][4] = 'p'; // black pawn at e8 (opponent from white's perspective)
+    // White king viewRange=2 — black pawn at e8 is xDist=7 away, out of range
+    const fen = '4p3/8/8/8/8/8/8/4K3 w - - 0 1';
+    const result = getVisibleGrid(grid, 'white', pieceCapabilitiesDefault, fen);
+    expect(result[0][4]).toBe('-'); // black pawn is opponent, out of range → hidden
+    expect(result[7][4]).toBe('K'); // white king (own) stays visible
   });
 });

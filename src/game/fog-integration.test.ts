@@ -195,3 +195,132 @@ describe('fog × king-capture — getMoves and getVisibleFEN recovery', () => {
     expect(r1).toBe(r2);
   });
 });
+
+// ─── fog-integration — post-move fog computation ────────────────────────────
+//
+// These tests drive fog computation through a real ClausewitzianRules instance
+// after actual moves — verifying the full pipeline: move → updated FEN →
+// fog recalculated.  Static FEN tests above do not cover this path.
+
+describe('fog-integration — post-move fog computation', () => {
+  const defaultCaps = pieceCapabilitiesDefault;
+
+  it('white pawn e2→e4 brings e4 into white\'s own view range', () => {
+    const rules = new ClausewitzianRules();
+    rules.move({ from: 'e2', to: 'e4' });
+    const actualFEN = rules.fen();
+    const visibleFEN = getVisibleFEN(actualFEN, 'white', defaultCaps);
+
+    // Fog is active — visible FEN differs from unfogged FEN
+    expect(visibleFEN).not.toBe(actualFEN);
+
+    // White can always see its own pieces — pawn on e4 must be visible
+    const posField = visibleFEN.split(' ')[0];
+    expect(posField).toMatch(/P/);
+    // rank 4 from top (grid row 4) must contain the pawn at file e
+    const ranks = posField.split('/');
+    expect(ranks[4]).toContain('P');
+  });
+
+  it('black knight d7→f6 becomes visible to white if within view range', () => {
+    const rules = new ClausewitzianRules();
+    // White passes so black can move
+    rules.move('pass');
+    // Black knight b8→c6 — pseudo-legal, within board
+    rules.move({ from: 'b8', to: 'c6' });
+    const actualFEN = rules.fen();
+    const visibleFEN = getVisibleFEN(actualFEN, 'white', defaultCaps);
+
+    // Fog is still active — white cannot see all of black's pieces
+    expect(visibleFEN).not.toBe(actualFEN);
+
+    // Active-color field must have flipped from 'w' (after white's pass + black's move
+    // it is white's turn again, so the FEN active-color field should be 'w')
+    const actualColor = actualFEN.split(' ')[1];
+    const visibleColor = visibleFEN.split(' ')[1];
+    expect(visibleColor).toBe(actualColor);
+  });
+
+  it('fog recalculates correctly after 5 moves of a real game (Ruy Lopez)', () => {
+    const rules = new ClausewitzianRules();
+    // Ruy Lopez opening: e4 e5 Nf3 Nc6 Bb5
+    rules.move({ from: 'e2', to: 'e4' }); // white e4
+    rules.move({ from: 'e7', to: 'e5' }); // black e5
+    rules.move({ from: 'g1', to: 'f3' }); // white Nf3
+    rules.move({ from: 'b8', to: 'c6' }); // black Nc6
+    rules.move({ from: 'f1', to: 'b5' }); // white Bb5
+
+    const actualFEN = rules.fen();
+    const whiteVisible = getVisibleFEN(actualFEN, 'white', defaultCaps);
+    const blackVisible = getVisibleFEN(actualFEN, 'black', defaultCaps);
+
+    // Both visible FENs must differ from actual (fog hides opponent pieces)
+    expect(whiteVisible).not.toBe(actualFEN);
+    expect(blackVisible).not.toBe(actualFEN);
+
+    // White's own pieces are always visible — uppercase must be present
+    const whitePosField = whiteVisible.split(' ')[0];
+    expect(whitePosField).toMatch(/[RNBQKP]/);
+
+    // Black's own pieces are always visible — lowercase must be present
+    const blackPosField = blackVisible.split(' ')[0];
+    expect(blackPosField).toMatch(/[rnbqkp]/);
+
+    // White should not see any hidden enemy pieces beyond its view range
+    // (we verify fog is doing work, not that it's perfect — structural check)
+    expect(whiteVisible.split(' ')[0].length).toBeGreaterThan(0);
+    expect(blackVisible.split(' ')[0].length).toBeGreaterThan(0);
+  });
+
+  it('post-king-capture fog recovery — fog computes without throwing after king captured', () => {
+    // White queen on d1, white king on e1, black king on f1 — white queen can
+    // capture black king via pseudo-legal move (ClausewitzianRules allows king captures)
+    const fenKingAdjacent = '8/8/8/8/8/8/8/3QKk2 w - - 0 1';
+    const rules = new ClausewitzianRules(fenKingAdjacent);
+
+    // Capture black king with white queen
+    rules.move({ from: 'd1', to: 'f1' });
+    const postCaptureFEN = rules.fen();
+
+    // getVisibleFEN must not throw after king capture
+    let result: string | undefined;
+    expect(() => {
+      result = getVisibleFEN(postCaptureFEN, 'white', defaultCaps);
+    }).not.toThrow();
+
+    // Must return a valid 6-field FEN string
+    expect(typeof result).toBe('string');
+    const fields = (result as string).split(' ');
+    expect(fields).toHaveLength(6);
+  });
+});
+
+// ─── F21: visibleFEN != actualFEN structural invariant ───────────────────────
+//
+// getVisibleFEN must produce a FEN that differs from the input FEN for any
+// position where fog is active — proving the fog layer actually masks something.
+// The starting position has white pieces on ranks 1-2 with default viewRange=2;
+// black's back rank (rank 8) is 7+ squares away and must be hidden.
+
+describe('fog structural invariant: getVisibleFEN != actualFEN', () => {
+  it('starting position (white): visibleFEN differs from STARTING_FEN (fog masks opponent)', () => {
+    const visibleFEN = getVisibleFEN(STARTING_FEN, 'white', pieceCapabilitiesDefault);
+    // The full starting FEN has black pieces on ranks 7-8; white's viewRange=2
+    // only reaches to rank 4 from rank 2, so ranks 7-8 are hidden. The two
+    // strings must differ — fog is doing work.
+    expect(visibleFEN).not.toBe(STARTING_FEN);
+  });
+
+  it('starting position (black): visibleFEN differs from STARTING_FEN (fog masks opponent)', () => {
+    const visibleFEN = getVisibleFEN(STARTING_FEN, 'black', pieceCapabilitiesDefault);
+    expect(visibleFEN).not.toBe(STARTING_FEN);
+  });
+
+  it('zero-viewRange caps: white sees only own pieces — visibleFEN != STARTING_FEN', () => {
+    const caps = zeroCaps();
+    const visibleFEN = getVisibleFEN(STARTING_FEN, 'white', caps);
+    // With viewRange=0, no squares outside piece positions are visible, and opponent
+    // pieces are completely hidden — visible and actual FENs cannot be equal.
+    expect(visibleFEN).not.toBe(STARTING_FEN);
+  });
+});

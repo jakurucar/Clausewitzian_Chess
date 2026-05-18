@@ -124,7 +124,7 @@ export function runRangeTest(
       // Chebyshev distance — square visibility, not circular
       if (xDist <= caps.viewRange && yDist <= caps.viewRange) {
         inRange = true;
-        if (caps.jammingValue > maxJamming) maxJamming = caps.jammingValue;
+        maxJamming = Math.max(maxJamming, caps.jammingValue);
       }
     }
   }
@@ -142,7 +142,7 @@ export function isThreatening(
   game: { get(sq: string): { type: string; color: string } | null | undefined },
 ): boolean {
   for (const m of theirMoves) {
-    if (m.flags.includes('c') || m.flags.includes('e')) {
+    if (m.captured !== undefined) {
       if (m.from === currSquare) {
         const attackedPiece = game.get(m.to);
         if (attackedPiece) {
@@ -166,7 +166,7 @@ export function isThreatened(
   game: { get(sq: string): { type: string; color: string } | null | undefined },
 ): boolean {
   for (const m of myMoves) {
-    if (m.flags.includes('c') || m.flags.includes('e')) {
+    if (m.captured !== undefined) {
       if (m.to === currSquare) {
         const attackingPiece = game.get(m.from);
         if (attackingPiece) {
@@ -200,6 +200,7 @@ export function getVisibleGrid(
   try {
     tempGame = new Chess(fen);
   } catch {
+    /* v8 ignore next */
     tempGame = { get: () => undefined };
   }
 

@@ -9,14 +9,23 @@
 import { expect, Page, Locator } from '@playwright/test';
 import { test, loginAs } from './fixtures';
 
+// ─── Unique username helpers ───────────────────────────────────────────────────
+
+let _userCounter = 0;
+function nextUsernames(): { alice: string; bob: string } {
+  _userCounter++;
+  return { alice: `Alice${_userCounter}`, bob: `Bob${_userCounter}` };
+}
+
 // ─── Shared helpers ───────────────────────────────────────────────────────────
 
 /** Navigate both players through the invite flow to /setup. */
 async function reachSetup(alice: Page, bob: Page) {
-  await loginAs(alice, 'Alice');
-  await loginAs(bob, 'Bob');
-  await expect(alice.getByRole('listitem').filter({ hasText: 'Bob' })).toBeVisible({ timeout: 5_000 });
-  await alice.getByRole('listitem').filter({ hasText: 'Bob' }).getByRole('button', { name: 'Invite' }).click();
+  const { alice: aliceName, bob: bobName } = nextUsernames();
+  await loginAs(alice, aliceName);
+  await loginAs(bob, bobName);
+  await expect(alice.getByRole('listitem').filter({ hasText: bobName })).toBeVisible({ timeout: 5_000 });
+  await alice.getByRole('listitem').filter({ hasText: bobName }).getByRole('button', { name: 'Invite' }).click();
   await bob.getByRole('button', { name: 'Accept' }).click();
   await Promise.all([alice.waitForURL('/setup'), bob.waitForURL('/setup')]);
 }

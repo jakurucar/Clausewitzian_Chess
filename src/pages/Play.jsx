@@ -279,6 +279,19 @@ export default function Play() {
     return () => { delete window.__onPieceDrop; };
   }, [handleDrop]);
 
+  // Test-only friction override — sets both the module singleton (which handleDrop reads
+  // via isFrictionBlocked) and the Zustand store (which drives the UI chip). Keeps them
+  // in sync. Exposed as window.__frictionOverride(piece) where piece is a FrictionPieceValue
+  // string ('Pawn' | 'Rook' | 'Bishop' | 'Knight' | 'Queen' | 'King') or null to clear.
+  useEffect(() => {
+    if (!import.meta.env.VITE_TEST_MODE) return;
+    window.__frictionOverride = (fp) => {
+      fpSetCurrent(fp ?? null);
+      setCurrentFrictionPiece(fpGetCurrent());
+    };
+    return () => { delete window.__frictionOverride; };
+  }, [setCurrentFrictionPiece]);
+
   function handlePass() {
     if (!isMyTurn || gameOver || !rulesRef.current) return;
     const result = rulesRef.current.move('pass');

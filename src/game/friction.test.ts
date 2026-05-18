@@ -618,6 +618,95 @@ describe('isFrictionBlocked — black piece uses correct lowercase caps key', ()
   });
 });
 
+// ─── FrictionState module-level default isolation from instances (P20) ────────
+//
+// The module exports two separate namespaces:
+//   1. FrictionState instances — each instance is fully self-contained.
+//   2. Module-level default exports (setCurrentFrictionPiece, getCurrentFrictionPiece,
+//      resetFriction, etc.) — these forward to a private `_default` FrictionState.
+//
+// resetFriction() resets the module-level singleton, NOT FrictionState instances.
+// Instance.resetFriction() resets that instance only, NOT the module default.
+
+describe('FrictionState module-level default isolation from instances', () => {
+  afterEach(() => {
+    resetFriction();
+  });
+
+  it('setCurrentFrictionPiece on instance1 does NOT affect the module-level default', () => {
+    const instance1 = createFrictionState();
+    const instance2 = createFrictionState();
+
+    // Baseline: all start as 'Pawn'
+    expect(instance1.getCurrentFrictionPiece()).toBe('Pawn');
+    expect(instance2.getCurrentFrictionPiece()).toBe('Pawn');
+    expect(getCurrentFrictionPiece()).toBe('Pawn');
+
+    // Mutate instance1 only
+    instance1.setCurrentFrictionPiece('Rook');
+    expect(instance1.getCurrentFrictionPiece()).toBe('Rook');
+
+    // Module-level default is unchanged — they are separate objects
+    expect(getCurrentFrictionPiece()).toBe('Pawn');
+    // instance2 is also unchanged
+    expect(instance2.getCurrentFrictionPiece()).toBe('Pawn');
+  });
+
+  it('module-level resetFriction() resets the module default singleton, NOT FrictionState instances', () => {
+    // resetFriction() resets the module-level singleton, NOT FrictionState instances
+    const instance1 = createFrictionState();
+
+    // Set instance1 to 'Rook', set module default to 'Queen'
+    instance1.setCurrentFrictionPiece('Rook');
+    setCurrentFrictionPiece('Queen');
+    expect(instance1.getCurrentFrictionPiece()).toBe('Rook');
+    expect(getCurrentFrictionPiece()).toBe('Queen');
+
+    // resetFriction() resets the module default to 'Pawn'
+    resetFriction();
+    expect(getCurrentFrictionPiece()).toBe('Pawn');
+
+    // instance1 is NOT affected — it's a separate FrictionState
+    expect(instance1.getCurrentFrictionPiece()).toBe('Rook');
+  });
+
+  it('instance.resetFriction() resets that instance only, NOT the module default', () => {
+    const instance1 = createFrictionState();
+
+    // Set both
+    instance1.setCurrentFrictionPiece('Knight');
+    setCurrentFrictionPiece('Bishop');
+    expect(instance1.getCurrentFrictionPiece()).toBe('Knight');
+    expect(getCurrentFrictionPiece()).toBe('Bishop');
+
+    // Reset instance only
+    instance1.resetFriction();
+    expect(instance1.getCurrentFrictionPiece()).toBe('Pawn');
+
+    // Module default still 'Bishop' — instance reset does not propagate upward
+    expect(getCurrentFrictionPiece()).toBe('Bishop');
+  });
+
+  it('two instances and the module default all operate independently', () => {
+    const instance1 = createFrictionState();
+    const instance2 = createFrictionState();
+
+    instance1.setCurrentFrictionPiece('Rook');
+    instance2.setCurrentFrictionPiece('Queen');
+    setCurrentFrictionPiece('King');
+
+    expect(instance1.getCurrentFrictionPiece()).toBe('Rook');
+    expect(instance2.getCurrentFrictionPiece()).toBe('Queen');
+    expect(getCurrentFrictionPiece()).toBe('King');
+
+    // Resetting instance2 does not disturb instance1 or module default
+    instance2.resetFriction();
+    expect(instance1.getCurrentFrictionPiece()).toBe('Rook');
+    expect(instance2.getCurrentFrictionPiece()).toBe('Pawn');
+    expect(getCurrentFrictionPiece()).toBe('King');
+  });
+});
+
 // ─── Module-level state isolation ─────────────────────────────────────────────
 
 describe('friction module-level state isolation', () => {
@@ -633,5 +722,113 @@ describe('friction module-level state isolation', () => {
   it('state change in previous test does not leak (beforeEach reset works)', () => {
     // If isolation fails, this would see 'Bishop' from the previous test
     expect(getCurrentFrictionPiece()).toBe('Pawn');
+  });
+});
+
+// ─── Mutation-killing tests (session 12) ─────────────────────────────────────
+// Targets: Math.floor(_frictionRandom() * 6) multiplier and raw >= 6 clamp.
+
+// Math.floor(rand * 6) multiplier mutation guard:
+// If 6 were mutated to 5, getNextFP() with rand=(5/6+epsilon) would produce floor((5/6)*5)=floor(4.17)=4 → 'Queen'.
+// But with correct 6: floor((5/6)*6)=floor(5)=5 → 'King'.
+// So verifying the 6th bucket (King) is reachable via rand just below 1.0 distinguishes * 6 from * 5.
+describe('getNextFP — multiplier 6 mutation guard (session 12)', () => {
+  afterEach(() => { resetFrictionRandom(); });
+
+  it('rand = 5/6 (exact bucket 5 lower boundary) → "King" (floor(5/6 * 6)=floor(5)=5)', () => {
+    // rand = 5/6 exactly: floor(5/6 * 6) = floor(5.0) = 5 → King
+    // If multiplier were 5: floor(5/6 * 5) = floor(4.17) = 4 → Queen (wrong)
+    setFrictionRandom(() => 5 / 6);
+    expect(getNextFP()).toBe('King');
+  });
+
+  it('rand = 4/6 + epsilon (bucket 4 boundary) → "Queen" (floor = 4)', () => {
+    // rand = 4/6 exactly: floor(4/6 * 6) = floor(4.0) = 4 → Queen
+    setFrictionRandom(() => 4 / 6);
+    expect(getNextFP()).toBe('Queen');
+  });
+
+  it('rand = 3/6 (bucket 3 boundary) → "Knight" (floor(0.5 * 6)=3)', () => {
+    setFrictionRandom(() => 3 / 6);
+    expect(getNextFP()).toBe('Knight');
+  });
+
+  it('rand just below 5/6 still maps to "Queen" (bucket 4, not 5)', () => {
+    // rand = 5/6 - epsilon → floor((5/6 - eps)*6) ≈ floor(5 - eps) = 4 → Queen
+    setFrictionRandom(() => 5 / 6 - 0.0001);
+    expect(getNextFP()).toBe('Queen');
+  });
+
+  it('rand just above 4/6 maps to "Queen" (bucket 4 interior)', () => {
+    setFrictionRandom(() => 4 / 6 + 0.0001);
+    expect(getNextFP()).toBe('Queen');
+  });
+
+  it('each exact lower-bucket-boundary rand maps to its expected piece (all 6 boundaries)', () => {
+    // This exhaustively tests the * 6 multiplier by verifying each exact bucket boundary.
+    // Any mutation to the multiplier (e.g. * 5 or * 7) would shift some buckets.
+    const boundaries: [number, FrictionPieceValue][] = [
+      [0 / 6, 'Pawn'],
+      [1 / 6, 'Rook'],
+      [2 / 6, 'Bishop'],
+      [3 / 6, 'Knight'],
+      [4 / 6, 'Queen'],
+      [5 / 6, 'King'],
+    ];
+    for (const [rand, expected] of boundaries) {
+      setFrictionRandom(() => rand);
+      expect(getNextFP(), `rand=${rand} should be ${expected}`).toBe(expected);
+    }
+  });
+});
+
+// raw >= 6 clamp mutation guard:
+// The clamp `const index = raw >= 6 ? 5 : raw` handles Math.floor(1.0 * 6) === 6.
+// If mutated to `raw > 6` (or `raw > 5`), rand=1.0 would produce raw=6, index=6, undefined → crash.
+// If mutated to `raw >= 5`, the last valid bucket (King) would always be clamped.
+// The existing test `() => 1.0` verifies the clamp fires and returns 'King'. These tests pin it tighter.
+describe('getNextFP — raw >= 6 clamp mutation guard (session 12)', () => {
+  afterEach(() => { resetFrictionRandom(); });
+
+  it('rand = 1.0 produces raw=6, clamp fires → returns "King" (index=5)', () => {
+    // Math.floor(1.0 * 6) = 6; index = 6 >= 6 ? 5 : 6 = 5 → King.
+    // Mutation to raw > 6: 6 > 6 is false → index=6 → fpArray[6]=undefined → undefined result.
+    setFrictionRandom(() => 1.0);
+    const result = getNextFP();
+    expect(result).toBe('King');
+    expect(result).not.toBeUndefined();
+  });
+
+  it('rand = 0.9999... still hits bucket 5 before clamp fires (no premature clamp)', () => {
+    // raw = Math.floor(0.9999 * 6) = Math.floor(5.9994) = 5; index = 5 >= 6 ? 5 : 5 = 5 → King.
+    // Mutation to raw >= 5: 5 >= 5 → clamp fires → index=5 → King (same result, cannot distinguish here).
+    // The distinguishing test: rand = 5/6 (raw=5, exactly at boundary of clamp with >= 5 mutation).
+    setFrictionRandom(() => 0.9999);
+    expect(getNextFP()).toBe('King');
+  });
+
+  it('rand = 5/6 (raw=5): clamp does NOT fire for raw >= 6, index stays 5 → "King"', () => {
+    // raw = Math.floor(5/6 * 6) = 5; clamp condition: 5 >= 6 is FALSE → index=5 → King.
+    // If mutated to raw >= 5: 5 >= 5 is TRUE → clamp fires → index=5 (same). Still King. Indistinguishable.
+    // Best distinguisher: raw=5 gives King without clamping. This is documented behavior.
+    setFrictionRandom(() => 5 / 6);
+    expect(getNextFP()).toBe('King');
+  });
+
+  it('rand = 4/6 + 0.001 (raw=4, well inside bucket 4): clamp does NOT fire → "Queen"', () => {
+    // raw = floor((4/6 + 0.001)*6) = floor(4.006) = 4; clamp: 4 >= 6 is false → index=4 → Queen.
+    // If clamp mutation were raw >= 4: index=5 → King (wrong!). This catches that mutation.
+    setFrictionRandom(() => 4 / 6 + 0.001);
+    expect(getNextFP()).toBe('Queen');
+  });
+
+  it('rand = 3/6 + 0.001 (raw=3) does not trigger clamp → "Knight"', () => {
+    setFrictionRandom(() => 3 / 6 + 0.001);
+    expect(getNextFP()).toBe('Knight');
+  });
+
+  it('rand = 0 (raw=0) does not trigger clamp → "Pawn"', () => {
+    setFrictionRandom(() => 0);
+    expect(getNextFP()).toBe('Pawn');
   });
 });

@@ -11,6 +11,7 @@ import {
   fenToGrid,
   gridToFenPos,
   getVisibleGrid,
+  getVisibleFEN,
   runRangeTest,
 } from '../game/fog';
 import {
@@ -52,23 +53,29 @@ describe('Property 1: squareToGridIndex ↔ gridIndexToSquare round-trip', () =>
 // Property 2: fenToGrid ↔ gridToFenPos round-trip
 // -----------------------------------------------------------------------
 describe('Property 2: fenToGrid ↔ gridToFenPos round-trip', () => {
-  it('gridToFenPos(fenToGrid(fen)) === fen position field for valid FENs', () => {
-    // Use a small set of structurally valid FENs as the generator universe
-    const validFens = [
-      START_FEN,
-      'r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4',
-      '8/8/8/8/8/8/8/R3K2R w KQ - 0 1',
-      'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1',
-      'r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1',
-    ];
+  it('gridToFenPos(fenToGrid(fen)) === fen position field for arbitrary reachable positions', () => {
+    // Generate reachable positions by making 0–20 random pseudo-legal moves from start.
+    // fc.nat picks the move index at each step; if the index is out-of-range we stop early.
+    const moveSeqArb = fc.array(fc.nat({ max: 49 }), { minLength: 0, maxLength: 20 });
 
     fc.assert(
-      fc.property(fc.constantFrom(...validFens), (fen) => {
+      fc.property(moveSeqArb, (indices) => {
+        const game = new ClausewitzianRules();
+        for (const idx of indices) {
+          const moves = game.moves({ verbose: true });
+          if (moves.length === 0) break;
+          const move = moves[idx % moves.length];
+          const result = game.move({ from: move.from, to: move.to });
+          // Stop if move was rejected (e.g. king already captured)
+          if (result === null) break;
+        }
+        const fen = game.fen();
         const posField = fen.split(' ')[0];
         const grid = fenToGrid(fen);
         const reconstructed = gridToFenPos(grid);
         return reconstructed === posField;
       }),
+      { numRuns: 200 },
     );
   });
 });
@@ -232,44 +239,45 @@ describe('Property 5: own pieces always visible regardless of caps', () => {
 // -----------------------------------------------------------------------
 describe('Property 6: move() then undo() restores FEN', () => {
   it('pass move ("pass") followed by undo restores the original FEN', () => {
+    // The pass move applies to any reachable position — walk 0–10 moves then pass+undo.
+    const moveSeqArb = fc.array(fc.nat({ max: 49 }), { minLength: 0, maxLength: 10 });
+
     fc.assert(
-      fc.property(fc.constant(null), () => {
+      fc.property(moveSeqArb, (indices) => {
         const game = new ClausewitzianRules();
+        for (const idx of indices) {
+          const moves = game.moves({ verbose: true });
+          if (moves.length === 0) break;
+          const m = moves[idx % moves.length];
+          const r = game.move({ from: m.from, to: m.to });
+          if (r === null) break;
+        }
         const before = game.fen();
         const result = game.move('pass');
         expect(result).toBe('passed');
         game.undo();
         return game.fen() === before;
       }),
-      { numRuns: 1 },
+      { numRuns: 50 },
     );
   });
 
-  it('any legal starting move followed by undo restores the original FEN', () => {
-    // All 20 legal starting moves as source/target pairs
-    const startingMoves = [
-      { from: 'a2', to: 'a3' }, { from: 'a2', to: 'a4' },
-      { from: 'b2', to: 'b3' }, { from: 'b2', to: 'b4' },
-      { from: 'c2', to: 'c3' }, { from: 'c2', to: 'c4' },
-      { from: 'd2', to: 'd3' }, { from: 'd2', to: 'd4' },
-      { from: 'e2', to: 'e3' }, { from: 'e2', to: 'e4' },
-      { from: 'f2', to: 'f3' }, { from: 'f2', to: 'f4' },
-      { from: 'g2', to: 'g3' }, { from: 'g2', to: 'g4' },
-      { from: 'h2', to: 'h3' }, { from: 'h2', to: 'h4' },
-      { from: 'b1', to: 'a3' }, { from: 'b1', to: 'c3' },
-      { from: 'g1', to: 'f3' }, { from: 'g1', to: 'h3' },
-    ];
-
+  it('any pseudo-legal move followed by undo restores the original FEN', () => {
+    // fc.nat picks which of the 20 starting moves to apply, then undo.
+    // numRuns: 100 — fast-check explores all 20 move indices multiple times.
     fc.assert(
-      fc.property(fc.constantFrom(...startingMoves), (moveSpec) => {
+      fc.property(fc.nat({ max: 19 }), (idx) => {
         const game = new ClausewitzianRules();
+        const moves = game.moves({ verbose: true });
+        // Starting position always has exactly 20 pseudo-legal moves
+        const moveSpec = moves[idx % moves.length];
         const before = game.fen();
-        const result = game.move(moveSpec);
+        const result = game.move({ from: moveSpec.from, to: moveSpec.to });
         expect(result).not.toBeNull();
         game.undo();
         return game.fen() === before;
       }),
-      { numRuns: 20 },
+      { numRuns: 100 },
     );
   });
 });
@@ -317,15 +325,17 @@ describe('Property 9: showVictories zero-sum for King Capture', () => {
     const conditionArb = fc.constantFrom<VictoryCondition>(
       'King Capture', 'Three Check', 'Most Material', 'Most Pieces',
     );
+    // Vary opponent numeric scores to ensure king-capture victory is independent of all opponent state
+    const numericArb = fc.integer({ min: 0, max: 10 });
 
     fc.assert(
-      fc.property(conditionArb, (theirCondition) => {
+      fc.property(conditionArb, numericArb, numericArb, numericArb, (theirCondition, theirChecks, theirMaterial, theirPieces) => {
         const myScores = { vcKing: true, vcChecks: 0, vcMaterial: 0, vcPieces: 0 };
         const oppScores = {
           KINGCAPTURE: false,
-          THREECHECK: 0,
-          MATERIAL: 0,
-          PIECES: 0,
+          THREECHECK: theirChecks,
+          MATERIAL: theirMaterial,
+          PIECES: theirPieces,
           Condition: theirCondition,
         };
 
@@ -333,6 +343,7 @@ describe('Property 9: showVictories zero-sum for King Capture', () => {
         // My outcome is always TOTAL VICTORY when vcKing is true
         return result.myOutcome === 'TOTAL VICTORY!!!';
       }),
+      { numRuns: 50 },
     );
   });
 
@@ -340,10 +351,12 @@ describe('Property 9: showVictories zero-sum for King Capture', () => {
     const conditionArb = fc.constantFrom<VictoryCondition>(
       'King Capture', 'Three Check', 'Most Material', 'Most Pieces',
     );
+    // Vary my numeric scores to ensure opponent king-capture victory is independent of my state
+    const numericArb = fc.integer({ min: 0, max: 10 });
 
     fc.assert(
-      fc.property(conditionArb, (myCondition) => {
-        const myScores = { vcKing: false, vcChecks: 0, vcMaterial: 0, vcPieces: 0 };
+      fc.property(conditionArb, numericArb, numericArb, numericArb, (myCondition, myChecks, myMaterial, myPieces) => {
+        const myScores = { vcKing: false, vcChecks: myChecks, vcMaterial: myMaterial, vcPieces: myPieces };
         const oppScores = {
           KINGCAPTURE: true,
           THREECHECK: 0,
@@ -356,6 +369,7 @@ describe('Property 9: showVictories zero-sum for King Capture', () => {
         // Opponent always gets TOTAL VICTORY when they captured the king, regardless of my VC
         return result.theirOutcome === 'TOTAL VICTORY!!!';
       }),
+      { numRuns: 50 },
     );
   });
 });
@@ -364,16 +378,21 @@ describe('Property 9: showVictories zero-sum for King Capture', () => {
 // Property 10: rectifyIllegalMoves snapback invariant
 // -----------------------------------------------------------------------
 describe('Property 10: rectifyIllegalMoves snapback invariant', () => {
-  it('when snapback occurs (returns true), no executeMove callback was invoked', () => {
-    // rectifyIllegalMoves returns true when it snaps back (no move executed).
-    // We verify the executeMove callback is never called when return value is true.
-    // Test with piece types that always snap back: King and Knight.
-    const snapbackPieces = ['K', 'k', 'N', 'n'];
-    const squareArb = fc.constantFrom('e1', 'e4', 'd4', 'a1', 'h8', 'c3');
+  // All valid chess piece chars — uppercase white, lowercase black
+  const allPieceArb = fc.constantFrom('k', 'n', 'b', 'r', 'q', 'p', 'K', 'N', 'B', 'R', 'Q', 'P');
+  // Arbitrary board squares
+  const fileArb = fc.constantFrom('a', 'b', 'c', 'd', 'e', 'f', 'g', 'h');
+  const rankArb = fc.constantFrom('1', '2', '3', '4', '5', '6', '7', '8');
+  const squareArb = fc.tuple(fileArb, rankArb).map(([f, r]) => f + r);
 
+  it('when snapback occurs (returns true), no executeMove callback was invoked — all piece types', () => {
+    // The invariant is piece-type agnostic: if rectifyIllegalMoves returns true,
+    // executeMove must never have been called. A mock game that always rejects moves
+    // (game.move → null, game.get → null) causes non-K/N pieces to snapback too,
+    // giving us full piece-type coverage of this invariant.
     fc.assert(
       fc.property(
-        fc.constantFrom(...snapbackPieces),
+        allPieceArb,
         squareArb,
         squareArb,
         (piece, source, target) => {
@@ -386,43 +405,41 @@ describe('Property 10: rectifyIllegalMoves snapback invariant', () => {
 
           const snapped = rectifyIllegalMoves(source, target, piece, mockGame, executeMove);
 
-          // For K and N, rectifyIllegalMoves always returns true (snapback)
-          // and must never call executeMove
+          // Core invariant: snapback (true) → executeMove was never called
           if (snapped) {
             return !executeCalled;
           }
-          // If somehow it didn't snap back, that's also fine — not our invariant here
+          // executeMove was called (move succeeded) — not the snapback invariant, still valid
           return true;
         },
       ),
-      { numRuns: 200 },
+      { numRuns: 300 },
     );
   });
 
-  it('when snapback occurs for pawn (null game.move), executeMove is never called', () => {
-    // Pawn with a game that always rejects moves → snapback → executeMove never called
+  it('King and Knight always snapback regardless of source/target/game state', () => {
+    // K and N are unconditionally handled by the early-return branch in rectifyIllegalMoves —
+    // the game adapter is never consulted. This confirms the hard guarantee across all squares.
     fc.assert(
       fc.property(
-        fc.constantFrom('P', 'p'),
-        fc.constantFrom('e2', 'd3', 'f4', 'a5'),
-        fc.constantFrom('e4', 'd5', 'f6', 'a7'),
+        fc.constantFrom('K', 'k', 'N', 'n'),
+        squareArb,
+        squareArb,
         (piece, source, target) => {
           let executeCalled = false;
+          // Even a mock that WOULD execute the move is never reached for K/N
           const mockGame = {
             get: (_sq: string) => null as { type: string; color: string } | null,
-            move: (_spec: unknown) => null, // always reject
+            move: (_spec: unknown) => ({ from: source, to: target }),
           };
           const executeMove = () => { executeCalled = true; };
 
           const snapped = rectifyIllegalMoves(source, target, piece, mockGame, executeMove);
 
-          if (snapped) {
-            return !executeCalled;
-          }
-          return true;
+          return snapped === true && !executeCalled;
         },
       ),
-      { numRuns: 100 },
+      { numRuns: 200 },
     );
   });
 });
@@ -431,51 +448,99 @@ describe('Property 10: rectifyIllegalMoves snapback invariant', () => {
 // Property 11: runRangeTest — a single friendly piece covers its own square
 // -----------------------------------------------------------------------
 describe('Property 11: runRangeTest — piece always covers its own square', () => {
-  it('a piece at (r, c) is always in range of (r, c) with any viewRange ≥ 0', () => {
-    // runRangeTest(grid, row, col, playerColor, caps) → [inRange, maxJamming]
-    // If a white piece is at (r, c) and we test range from (r, c), distance is 0
-    // → always in range regardless of viewRange (even 0).
+  // Implementation check: runRangeTest uses `xDist <= caps.viewRange && yDist <= caps.viewRange`.
+  // At distance 0 (piece testing its own square), this is `0 <= viewRange`. This is true when
+  // viewRange >= 0 and false when viewRange < 0. So the self-coverage property holds IFF viewRange >= 0.
+
+  it('a white piece at (r, c) always in range of (r, c) for all viewRange values in [-1, 3]', () => {
+    // viewRange < 0 → self NOT in range (0 <= negative is false) — property inverts below threshold.
+    // viewRange >= 0 → self always in range regardless of board position or piece type.
     const rowArb = fc.integer({ min: 0, max: 7 });
     const colArb = fc.integer({ min: 0, max: 7 });
     const pieceArb = fc.constantFrom<ValidPiece>('P', 'R', 'B', 'N', 'Q', 'K');
+    const viewRangeArb = fc.integer({ min: -1, max: 3 });
 
     fc.assert(
-      fc.property(rowArb, colArb, pieceArb, (r, c, piece) => {
+      fc.property(rowArb, colArb, pieceArb, viewRangeArb, (r, c, piece, viewRange) => {
         const grid = emptyGrid();
-        grid[r][c] = piece; // white piece
+        grid[r][c] = piece;
 
-        // Caps with viewRange = 0 — distance to self is always ≤ 0, so still in range
-        const zeroCaps: PieceCapabilities = {};
+        const caps: PieceCapabilities = {};
         for (const key of Object.keys(pieceCapabilitiesDefault)) {
-          zeroCaps[key] = { ...pieceCapabilitiesDefault[key], viewRange: 0 };
+          caps[key] = { ...pieceCapabilitiesDefault[key], viewRange };
         }
 
-        const [inRange] = runRangeTest(grid, r, c, 'white', zeroCaps);
-        return inRange === true;
+        const [inRange] = runRangeTest(grid, r, c, 'white', caps);
+
+        if (viewRange >= 0) {
+          // Self-coverage holds: distance 0 ≤ viewRange always
+          return inRange === true;
+        } else {
+          // viewRange < 0: 0 ≤ negative is false → piece cannot see itself
+          return inRange === false;
+        }
       }),
       { numRuns: 300 },
     );
   });
 
-  it('black piece at (r, c) is always in range of (r, c) for black player with viewRange ≥ 0', () => {
+  it('a black piece at (r, c) always in range of (r, c) for all viewRange values in [-1, 3]', () => {
     const rowArb = fc.integer({ min: 0, max: 7 });
     const colArb = fc.integer({ min: 0, max: 7 });
     const pieceArb = fc.constantFrom<ValidPiece>('p', 'r', 'b', 'n', 'q', 'k');
+    const viewRangeArb = fc.integer({ min: -1, max: 3 });
 
     fc.assert(
-      fc.property(rowArb, colArb, pieceArb, (r, c, piece) => {
+      fc.property(rowArb, colArb, pieceArb, viewRangeArb, (r, c, piece, viewRange) => {
         const grid = emptyGrid();
-        grid[r][c] = piece; // black piece
+        grid[r][c] = piece;
 
-        const zeroCaps: PieceCapabilities = {};
+        const caps: PieceCapabilities = {};
         for (const key of Object.keys(pieceCapabilitiesDefault)) {
-          zeroCaps[key] = { ...pieceCapabilitiesDefault[key], viewRange: 0 };
+          caps[key] = { ...pieceCapabilitiesDefault[key], viewRange };
         }
 
-        const [inRange] = runRangeTest(grid, r, c, 'black', zeroCaps);
-        return inRange === true;
+        const [inRange] = runRangeTest(grid, r, c, 'black', caps);
+
+        if (viewRange >= 0) {
+          return inRange === true;
+        } else {
+          return inRange === false;
+        }
       }),
       { numRuns: 300 },
+    );
+  });
+});
+
+// -----------------------------------------------------------------------
+// Property 12: fog structural invariant — getVisibleFEN always masks something
+// -----------------------------------------------------------------------
+describe('Property 12: fog structural invariant — getVisibleFEN masks at least one square', () => {
+  it('getVisibleFEN always differs from actualFEN with default caps', () => {
+    // Test across multiple positions — starting, mid-game, endgame, pawns-only.
+    // In each case, white and black can't see all of each other's pieces.
+    const testFens = [
+      START_FEN,
+      // Mid-game: after e4 e5 Nf3 Nc6
+      'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3',
+      // Endgame: kings + lone pawn
+      '4k3/8/8/8/8/8/4P3/4K3 w - - 0 1',
+      // Sparse endgame: kings + pawns only
+      '4k3/pppppppp/8/8/8/8/PPPPPPPP/4K3 w - - 0 1',
+      // Complex mid-game: kiwipete position
+      'r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1',
+    ];
+
+    fc.assert(
+      fc.property(
+        fc.constantFrom(...testFens),
+        fc.constantFrom<'white' | 'black'>('white', 'black'),
+        (fen, color) => {
+          const visible = getVisibleFEN(fen, color, pieceCapabilitiesDefault);
+          return visible !== fen;
+        },
+      ),
     );
   });
 });

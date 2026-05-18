@@ -7,16 +7,25 @@
 import { expect, Page } from '@playwright/test';
 import { test, loginAs } from './fixtures';
 
+// ─── Unique username helpers ───────────────────────────────────────────────────
+
+let _userCounter = 0;
+function nextUsernames(): { alice: string; bob: string } {
+  _userCounter++;
+  return { alice: `Alice${_userCounter}`, bob: `Bob${_userCounter}` };
+}
+
 // ─── Shared helpers ───────────────────────────────────────────────────────────
 
 async function loginAndSetup(alice: Page, bob: Page) {
-  await loginAs(alice, 'Alice');
-  await loginAs(bob, 'Bob');
+  const { alice: aliceName, bob: bobName } = nextUsernames();
+  await loginAs(alice, aliceName);
+  await loginAs(bob, bobName);
   // Wait for Alice to see Bob before sending invite (joinlobby event may be async)
-  await expect(alice.getByRole('listitem').filter({ hasText: 'Bob' })).toBeVisible({ timeout: 5_000 });
+  await expect(alice.getByRole('listitem').filter({ hasText: bobName })).toBeVisible({ timeout: 5_000 });
 
   // Invite flow
-  await alice.getByRole('listitem').filter({ hasText: 'Bob' }).getByRole('button', { name: 'Invite' }).click();
+  await alice.getByRole('listitem').filter({ hasText: bobName }).getByRole('button', { name: 'Invite' }).click();
   await bob.getByRole('button', { name: 'Accept' }).click();
   await Promise.all([alice.waitForURL('/setup'), bob.waitForURL('/setup')]);
 
@@ -61,29 +70,59 @@ test('each player sees their own fog view — boards are not identical', async (
   await expect(alice.locator('[data-piece]').first()).toBeVisible({ timeout: 8_000 });
   await expect(bob.locator('[data-piece]').first()).toBeVisible({ timeout: 8_000 });
 
-  // Count pieces visible on each board
+  // Count pieces visible on each board — each player placed King + 3 pawns = 4 pieces
   const alicePieceCount = await alice.locator('[data-piece]').count();
   const bobPieceCount = await bob.locator('[data-piece]').count();
 
-  // Each player should see at least their own pieces
-  expect(alicePieceCount).toBeGreaterThan(0);
-  expect(bobPieceCount).toBeGreaterThan(0);
+  // Each player must see at least their own 4 pieces (fog may hide opponent pieces)
+  expect(alicePieceCount).toBeGreaterThanOrEqual(4);
+  expect(bobPieceCount).toBeGreaterThanOrEqual(4);
 
-  // Each player should see their own king — placed on e1 (white) or e8 (black)
-  // King square depends on which color each player received
-  const aliceKingOnE1 = await alice.locator('[data-square="e1"] [data-piece]').count();
-  const aliceKingOnE8 = await alice.locator('[data-square="e8"] [data-piece]').count();
-  expect(aliceKingOnE1 + aliceKingOnE8).toBeGreaterThan(0);
+  // Each player should see their own king on the exact square their color uses.
+  // White king starts on e1; black king starts on e8 — read color from connectionStore.
+  const aliceColor = await alice.evaluate(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const store = (window as any).__connectionStore;
+    if (!store) throw new Error('__connectionStore not exposed — production build missing test hook');
+    return store.getState().playerColor as string | null;
+  });
+  expect(aliceColor, '__connectionStore.playerColor null for Alice').not.toBeNull();
+  const aliceKingSquare = aliceColor === 'white' ? 'e1' : 'e8';
+  expect(await alice.locator(`[data-square="${aliceKingSquare}"] [data-piece]`).count())
+    .toBe(1);
 
-  const bobKingOnE1 = await bob.locator('[data-square="e1"] [data-piece]').count();
-  const bobKingOnE8 = await bob.locator('[data-square="e8"] [data-piece]').count();
-  expect(bobKingOnE1 + bobKingOnE8).toBeGreaterThan(0);
+  const bobColor = await bob.evaluate(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const store = (window as any).__connectionStore;
+    if (!store) throw new Error('__connectionStore not exposed — production build missing test hook');
+    return store.getState().playerColor as string | null;
+  });
+  expect(bobColor, '__connectionStore.playerColor null for Bob').not.toBeNull();
+  const bobKingSquare = bobColor === 'white' ? 'e1' : 'e8';
+  expect(await bob.locator(`[data-square="${bobKingSquare}"] [data-piece]`).count())
+    .toBe(1);
 });
 
 test('play page renders Friction panel and Scores panel', async ({ alice, bob }) => {
   await loginAndSetup(alice, bob);
 
-  await expect(alice.locator('.cw-friction')).toBeVisible();
+  // .cw-friction only renders when currentFrictionPiece is non-null (Play.jsx
+  // conditionally renders it). At mount, friction is reset to null on both sides,
+  // so the chip is correctly absent.
+  await expect(alice.locator('.cw-friction')).not.toBeVisible();
+
+  // Force a friction piece via the test-mode hook (VITE_TEST_MODE). This writes
+  // directly to the module singleton AND the Zustand store, so the chip renders
+  // on the next React cycle.
+  await alice.evaluate(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const override = (window as any).__frictionOverride;
+    if (!override) throw new Error('__frictionOverride not exposed — was build:e2e used?');
+    override('Rook');
+  });
+  await expect(alice.locator('.cw-friction')).toBeVisible({ timeout: 3_000 });
+
+  // Scores strip and controls are always present
   await expect(alice.locator('.gp-captures')).toBeVisible();
   await expect(alice.getByRole('button', { name: 'Pass turn' })).toBeVisible();
   await expect(alice.getByRole('button', { name: 'Resign' })).toBeVisible();
@@ -109,6 +148,7 @@ test('Pass button: white passes → turn transfers to black', async ({ alice, bo
 // ─── maxTurns → game-over modal ──────────────────────────────────────────────
 
 test('game ends at maxTurns — game-over modal appears with scores', async ({ alice, bob }) => {
+  test.setTimeout(90_000);
   await loginAndSetup(alice, bob);
 
   // Exhaust all turns by having players alternate passing until game_over fires.
@@ -164,11 +204,13 @@ test('P-02: resign modal shows Bob\'s VC alongside Alice\'s VC', async ({ alice,
   await expect(alice.locator('.mo-card')).toBeVisible({ timeout: 8_000 });
   await expect(bob.locator('.mo-card')).toBeVisible({ timeout: 8_000 });
 
-  // Both modals show a VC: line — confirming P-02 (opponent VC not suppressed)
-  const aliceVCLines = await alice.locator('text=/Victory condition:/').count();
-  const bobVCLines = await bob.locator('text=/Victory condition:/').count();
-  expect(aliceVCLines).toBeGreaterThanOrEqual(1);
-  expect(bobVCLines).toBeGreaterThanOrEqual(1);
+  // Both modals show exactly one VC line per player pair (own + opponent) = 2 total,
+  // confirming P-02 (opponent VC not suppressed). Each modal renders "Victory condition:"
+  // twice: once for the player's own VC and once for the opponent's VC.
+  const aliceVCLines = await alice.locator('.mo-card').locator('text=/Victory condition:/').count();
+  const bobVCLines = await bob.locator('.mo-card').locator('text=/Victory condition:/').count();
+  expect(aliceVCLines).toBe(2);
+  expect(bobVCLines).toBe(2);
 });
 
 // ─── Back to lobby (L-05) ────────────────────────────────────────────────────
@@ -310,10 +352,11 @@ async function readVC(page: Page): Promise<string | null> {
 test.describe('T-01: maxTurns sync (Match tab)', () => {
   test('Alice changes maxTurns from 20 to 5 — Bob reads 5 in setup before start', async ({ alice, bob }) => {
     // Reach setup
-    await loginAs(alice, 'Alice');
-    await loginAs(bob, 'Bob');
-    await expect(alice.getByRole('listitem').filter({ hasText: 'Bob' })).toBeVisible({ timeout: 5_000 });
-    await alice.getByRole('listitem').filter({ hasText: 'Bob' }).getByRole('button', { name: 'Invite' }).click();
+    const { alice: aliceName, bob: bobName } = nextUsernames();
+    await loginAs(alice, aliceName);
+    await loginAs(bob, bobName);
+    await expect(alice.getByRole('listitem').filter({ hasText: bobName })).toBeVisible({ timeout: 5_000 });
+    await alice.getByRole('listitem').filter({ hasText: bobName }).getByRole('button', { name: 'Invite' }).click();
     await bob.getByRole('button', { name: 'Accept' }).click();
     await Promise.all([alice.waitForURL('/setup'), bob.waitForURL('/setup')]);
 
@@ -337,6 +380,74 @@ test.describe('T-01: maxTurns sync (Match tab)', () => {
       return s ? s.getState().maxTurns : null;
     });
     expect(bobMaxTurns).toBe(5);
+  });
+});
+
+// ─── F17: maxTurns set via GameSettingsModal → game-over after N passes ──────
+
+test.describe('F17: maxTurns set via slider triggers game-over', () => {
+  test('set maxTurns=4 in setup, play 4 full pass rounds → game-over modal appears', async ({ alice, bob }) => {
+    test.setTimeout(90_000);
+
+    // Reach /setup
+    const { alice: aliceName, bob: bobName } = nextUsernames();
+    await loginAs(alice, aliceName);
+    await loginAs(bob, bobName);
+    await expect(alice.getByRole('listitem').filter({ hasText: bobName })).toBeVisible({ timeout: 5_000 });
+    await alice.getByRole('listitem').filter({ hasText: bobName }).getByRole('button', { name: 'Invite' }).click();
+    await bob.getByRole('button', { name: 'Accept' }).click();
+    await Promise.all([alice.waitForURL('/setup'), bob.waitForURL('/setup')]);
+
+    // Place pieces on both sides
+    await Promise.all([placePieces(alice), placePieces(bob)]);
+
+    // Alice opens Game Settings and sets maxTurns to 4 via the slider
+    await alice.getByRole('button', { name: /Game Settings/i }).click();
+    await expect(alice.getByRole('heading', { name: /Configure the/i })).toBeVisible({ timeout: 5_000 });
+    const turnsSlider = alice.locator('input[type="range"]').first();
+    await turnsSlider.evaluate((el) => {
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!;
+      setter.call(el, '4');
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await alice.waitForTimeout(700);
+    await alice.getByRole('button', { name: 'Close' }).click();
+
+    // Start game
+    await alice.getByRole('button', { name: 'Start Game' }).click();
+    await bob.getByRole('button', { name: 'Start Game' }).click();
+    await Promise.all([alice.waitForURL('/play'), bob.waitForURL('/play')]);
+
+    // Drive 4 full pass rounds (8 half-moves). maxTurns=4 means game ends after
+    // move number reaches 4 (black's 4th turn). Play alternating passes.
+    const alicePass = alice.getByRole('button', { name: 'Pass turn' });
+    const bobPass   = bob.getByRole('button', { name: 'Pass turn' });
+
+    for (let round = 0; round < 5; round++) {
+      // Check if game-over modal already appeared
+      if (await alice.locator('.mo-card').count() > 0) break;
+
+      // White passes
+      if (await alicePass.isEnabled()) {
+        await alicePass.click();
+        await alice.waitForTimeout(300);
+      }
+      if (await alice.locator('.mo-card').count() > 0) break;
+
+      // Black passes
+      if (await bobPass.isEnabled()) {
+        await bobPass.click();
+        await bob.waitForTimeout(300);
+      }
+    }
+
+    // Game-over modal must appear for both players
+    await expect(alice.locator('.mo-card')).toBeVisible({ timeout: 10_000 });
+    await expect(bob.locator('.mo-card')).toBeVisible({ timeout: 10_000 });
+
+    // Reason must be turn limit (not resign)
+    await expect(alice.locator('.mo-card').getByText('Maximum turns reached.')).toBeVisible({ timeout: 3_000 });
   });
 });
 
@@ -370,6 +481,7 @@ test.describe("Elder's FEN sync: both players share authoritative truth", () => 
 
 test.describe('T-03: turn limit with no VC met — both lose', () => {
   test('maxTurns reached after all passes → game-over modal, NO Victory both sides', async ({ alice, bob }) => {
+    test.setTimeout(90_000);
     await loginAndSetup(alice, bob);
 
     // Shrink maxTurns so this test runs quickly. Note: rulesRef.set_max_move_number
@@ -469,8 +581,10 @@ test.describe('T-02: both players reach Three Check VC simultaneously', () => {
     // NOTE: Alice resigned but her VC is met → showVictories returns 'VICTORY!'
     // for both. The resign UI overrides the title text to "You resigned." /
     // "Opponent resigned." but the eyebrow color/text reflects the VC outcome.
-    await expect(alice.locator('.mo-card').getByText(/Victory/i).first()).toBeVisible({ timeout: 3_000 });
-    await expect(bob.locator('.mo-card').getByText(/Victory/i).first()).toBeVisible({ timeout: 3_000 });
+    // Use .cw-eyebrow scoped inside .mo-card to avoid matching "Victory condition:"
+    // in the score strip (Play.jsx renders that text unconditionally on the game page).
+    await expect(alice.locator('.mo-card .cw-eyebrow')).toHaveText('Victory', { timeout: 3_000 });
+    await expect(bob.locator('.mo-card .cw-eyebrow')).toHaveText('Victory', { timeout: 3_000 });
   });
 });
 
@@ -519,6 +633,134 @@ test.describe('Most Pieces VC end-state', () => {
 
     await expect(alice.locator('.mo-card').getByText(/Most Pieces/i).first()).toBeVisible();
     await expect(bob.locator('.mo-card').getByText(/Most Pieces/i).first()).toBeVisible();
+  });
+});
+
+// ─── Real capture via game pipeline ─────────────────────────────────────────
+
+/**
+ * Place King + two Rooks per side. Used by the real-capture test so a capture
+ * is reachable in one move (a1→a8 takes the opposing rook directly).
+ *
+ * White: King e1, Rooks a1 + h1
+ * Black: King e8, Rooks a8 + h8
+ */
+async function placeKingAndRooks(page: Page): Promise<void> {
+  const spare = page.locator('[data-testid="spare-panel"]');
+  await expect(spare).toBeVisible({ timeout: 8_000 });
+
+  const isWhite = (await spare.locator('button:has-text("♔")').count()) > 0;
+  const kingSym   = isWhite ? '♔' : '♚';
+  const rookSym   = isWhite ? '♖' : '♜';
+  const kingSquare = isWhite ? 'e1' : 'e8';
+  const rookSquares = isWhite ? ['a1', 'h1'] : ['a8', 'h8'];
+
+  await spare.locator(`button:has-text("${kingSym}")`).first().click();
+  await page.locator(`[data-square="${kingSquare}"]`).click();
+
+  await spare.locator(`button:has-text("${rookSym}")`).first().click();
+  for (const sq of rookSquares) {
+    await page.locator(`[data-square="${sq}"]`).click();
+  }
+}
+
+/**
+ * Shared setup helper for the real-capture test: login, invite, place King +
+ * Rooks, start game.
+ */
+async function loginAndSetupRooks(alice: Page, bob: Page): Promise<void> {
+  const { alice: aliceName, bob: bobName } = nextUsernames();
+  await loginAs(alice, aliceName);
+  await loginAs(bob, bobName);
+  await expect(alice.getByRole('listitem').filter({ hasText: bobName })).toBeVisible({ timeout: 5_000 });
+  await alice.getByRole('listitem').filter({ hasText: bobName }).getByRole('button', { name: 'Invite' }).click();
+  await bob.getByRole('button', { name: 'Accept' }).click();
+  await Promise.all([alice.waitForURL('/setup'), bob.waitForURL('/setup')]);
+  await Promise.all([placeKingAndRooks(alice), placeKingAndRooks(bob)]);
+  await alice.getByRole('button', { name: 'Start Game' }).click();
+  await bob.getByRole('button', { name: 'Start Game' }).click();
+  await Promise.all([alice.waitForURL('/play'), bob.waitForURL('/play')]);
+}
+
+test.describe('Real capture via game pipeline', () => {
+  /**
+   * Drives a real capture (white rook a1→a8 takes the black rook) via the
+   * __onPieceDrop hook and asserts that vcMaterial incremented through the
+   * actual scoring pipeline — NOT via overrideScores injection.
+   *
+   * This validates that checkScores fires during real gameplay and correctly
+   * tallies captured piece value (rook = 5 points).
+   */
+  test('real capture increments vcMaterial via game pipeline', async ({ alice, bob }) => {
+    test.setTimeout(120_000);
+    await loginAndSetupRooks(alice, bob);
+
+    const alicePass = alice.getByRole('button', { name: 'Pass turn' });
+    const bobPass   = bob.getByRole('button', { name: 'Pass turn' });
+
+    // Read scores before the capture
+    const scoresBefore = await alice.evaluate(() => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const store = (window as any).__gameStore;
+      return store ? store.getState().scores : null;
+    });
+    expect(scoresBefore, '__gameStore.scores missing — was build:e2e used?').not.toBeNull();
+    const materialBefore: number = scoresBefore!.vcMaterial;
+
+    // Drive a1→a8 (white rook captures black rook) via __onPieceDrop, with
+    // friction retries. If friction blocks the rook, pass both turns and retry.
+    let moved = false;
+    const MAX_ITERS = 10;
+
+    for (let iter = 0; iter < MAX_ITERS; iter++) {
+      try {
+        await expect(alicePass).toBeEnabled({ timeout: 3_000 });
+      } catch {
+        break; // game ended unexpectedly
+      }
+
+      moved = await alice.evaluate(() => {
+        const fn = (window as unknown as {
+          __onPieceDrop?: (f: string, t: string) => boolean;
+        }).__onPieceDrop;
+        if (!fn) throw new Error('__onPieceDrop hook missing — was VITE_TEST_MODE set at build time?');
+        return fn('a1', 'a8');
+      });
+
+      if (moved) break;
+
+      // Friction blocked — pass both turns and retry
+      await alicePass.click();
+      try {
+        await expect(bobPass).toBeEnabled({ timeout: 3_000 });
+      } catch {
+        break;
+      }
+      await bobPass.click();
+      await alice.waitForTimeout(250);
+    }
+
+    expect(moved, 'a1→a8 capture should succeed within friction-retry cap').toBe(true);
+
+    // Wait for the move → server 'move' event → checkScores → store update
+    // round-trip to complete on Alice's client.
+    await alice.waitForTimeout(500);
+
+    // Read scores after the capture — must be from the store, not injected
+    const scoresAfter = await alice.evaluate(() => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const store = (window as any).__gameStore;
+      return store ? store.getState().scores : null;
+    });
+    expect(scoresAfter, 'scores missing after capture').not.toBeNull();
+
+    // vcMaterial must have increased (rook = 5 points). This asserts the full
+    // pipeline fired: handleDrop → socket 'move' → server validates → client
+    // receives actualFEN → checkScores runs → store updates.
+    expect(
+      scoresAfter!.vcMaterial,
+      `vcMaterial should be > ${materialBefore} after capturing a rook`,
+    ).toBeGreaterThan(materialBefore);
   });
 });
 

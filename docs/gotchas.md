@@ -32,3 +32,9 @@ Dragging a piece onto an **occupied square** (captures) cannot be tested in head
 In **headed mode** (`npm run test:e2e:headed`), standard `page.mouse` drag works for all cases including captures. Capture gesture tests live in `tests/e2e/drag-headed.spec.ts`.
 
 **Headless tests** cover the move pipeline (game logic, FEN sync, VC, game-over) via the `__onPieceDrop` test hook in `Play.jsx` (gated by `VITE_TEST_MODE`). To use the hook, build with `npm run build:e2e` before running `npm run test:e2e`.
+
+---
+
+## onDragEnd hook bypass — not testable
+
+The `onPieceDragEnd` callback in react-chessboard fires when a drag ends on an invalid square (no drop). There is no equivalent window hook — the `__onPieceDrop` hook only covers successful drops (valid `targetSquare`). Testing the drag-rejection path (onDragEnd snap-back) from headless tests is not possible via any reliable method; the friction snap-back is verified indirectly by asserting the piece remains on its source square after a blocked drag.
