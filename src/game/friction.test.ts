@@ -183,6 +183,34 @@ describe('isFrictionBlocked', () => {
     const game = mockGame({ type: 'b', color: 'w' });
     expect(isFrictionBlocked('e4', 'white', capsWithFriction, game)).toBe(false);
   });
+  // ── null-guard (currentPiece === null → sticky-disabled mode) ──────────────
+
+  it('null currentPiece: piece that WOULD be blocked returns false — null disables friction entirely', () => {
+    // Rook is the current friction target, so a rook WOULD be blocked — but null overrides.
+    setCurrentFrictionPiece(null);
+    const game = mockGame({ type: 'r', color: 'w' });
+    expect(isFrictionBlocked('e4', 'white', capsWithFriction, game)).toBe(false);
+  });
+
+  it('null currentPiece: returns false for every piece type, not just the normal friction target', () => {
+    setCurrentFrictionPiece(null);
+    for (const type of ['p', 'n', 'b', 'r', 'q', 'k'] as const) {
+      const game = mockGame({ type, color: 'w' });
+      expect(isFrictionBlocked('e4', 'white', capsWithFriction, game)).toBe(false);
+    }
+  });
+
+  it('re-enabling after null restores blocking — null is not permanent', () => {
+    const fs = createFrictionState();
+    fs.setCurrentFrictionPiece(null);
+    const game = mockGame({ type: 'r', color: 'w' });
+    // Disabled: rook not blocked
+    expect(fs.isFrictionBlocked('e4', 'white', capsWithFriction, game)).toBe(false);
+    // Re-enable: rook IS blocked again
+    fs.setCurrentFrictionPiece('Rook');
+    expect(fs.isFrictionBlocked('e4', 'white', capsWithFriction, game)).toBe(true);
+  });
+
   it('returns false when pieceCapabilities is missing the piece entry (null guard line 73)', () => {
     const fs = createFrictionState();
     fs.setCurrentFrictionPiece('Rook');
