@@ -256,7 +256,7 @@ export default function Spectator() {
     }
   }, [featuredGameId, setSearchParams]);
 
-  // Subscribe to spectator events and join the featured game room.
+  // Subscribe to spectator events.
   useEffect(() => {
     if (!socket.connected) socket.connect();
 
@@ -265,6 +265,8 @@ export default function Spectator() {
       // Auto-feature the first game if none selected.
       if (!featuredGameIdRef.current && games.length > 0) {
         setFeaturedGameId(games[0].id);
+        // spectatorJoin for the auto-featured game is handled by the
+        // featuredGameId effect below — setFeaturedGameId triggers it.
       }
     }
 
@@ -307,6 +309,9 @@ export default function Spectator() {
     socket.on('gameadd', onGameAdd);
     socket.on('gameover', onGameOver);
 
+    // Initial join: subscribe to the featured game (if deep-linked) and
+    // request the active games list. If gameId is null the server just
+    // returns the list without joining a specific room.
     socket.emit('spectatorJoin', { gameId: featuredGameIdRef.current });
 
     return () => {
@@ -321,6 +326,16 @@ export default function Spectator() {
     };
   }, []);
 
+  // Whenever featuredGameId changes (auto-feature, user click, or deep-link),
+  // join the corresponding spectator room on the server so gameover / gameupdate
+  // events are delivered to this socket.
+  useEffect(() => {
+    if (!featuredGameId) return;
+    socket.emit('spectatorJoin', { gameId: featuredGameId });
+    // No cleanup: spectatorLeave is handled either by selectGame (switching
+    // games) or by the mount-effect cleanup (page unmount).
+  }, [featuredGameId]);
+
   const refresh = useCallback(() => {
     socket.emit('spectatorJoin', { gameId: null });
   }, []);
@@ -333,7 +348,7 @@ export default function Spectator() {
     setFeaturedGameId(gameId);
     setSpectatorState(null);
     setGameEnded(false);
-    socket.emit('spectatorJoin', { gameId });
+    // spectatorJoin is handled by the featuredGameId effect above.
   }, []);
 
   const others = activeGames.filter((g) => g.id !== featuredGameId);

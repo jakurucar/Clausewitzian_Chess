@@ -247,8 +247,11 @@ function doLobbyRejoin(socket, userId) {
  *
  */
 function handleGameCleanupWithDroppedPlayer(gameId, userId, otherUser) {
-    console.log('Broadcasting game resign on behalf of a dropped player for GameID: ' + gameId);
-    io.to(gameId).emit('resign', { gameId: gameId });
+    console.log('Cleaning up game for dropped player, GameID: ' + gameId);
+    // Do NOT emit 'resign' here — the disconnect handler already emitted 'opponentdropped',
+    // which sets gameEndReason='opponent_dropped' on the remaining player's client.
+    // A secondary 'resign' emit would overwrite that with 'resign', breaking the
+    // "Opponent disconnected." label in GameOverModal.
 
     // TODO: store game results as interrupted?
 
@@ -535,6 +538,8 @@ io.on('connection', function (socket) {
         }
         console.log(util.format('%s resigned...', msg.userId), msg);
         persistToMongoDB('resign', msg);
+        const spectatorRoom = io.sockets.adapter.rooms.get('spectator:' + msg.gameId);
+        console.log('[DEBUG resign] spectator room members:', spectatorRoom ? [...spectatorRoom] : 'EMPTY/MISSING');
         io.to('spectator:' + msg.gameId).emit('gameover', msg);
         deleteActiveAndUserGamesSafely(msg.gameId);
         socket.to(msg.gameId).emit('resign', msg);
@@ -906,6 +911,7 @@ io.on('connection', function (socket) {
     socket.on('spectatorJoin', function (msg) {
         const gameId = msg && msg.gameId;
         if (gameId) {
+            console.log('[DEBUG spectatorJoin] socket', socket.id, 'joining room spectator:' + gameId);
             socket.join('spectator:' + gameId);
             // Send current state immediately if the game exists.
             if (activeGames[gameId]) {

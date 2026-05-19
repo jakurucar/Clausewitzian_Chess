@@ -323,6 +323,24 @@ describe('useGameEvents handler logic', () => {
   });
 
   // -------------------------------------------------------------------------
+  // 11a. onResign: self-filter — ignores message from local player
+  // -------------------------------------------------------------------------
+  it('onResign: self-filter — ignores message from local player', () => {
+    const onResign = makeOnResign('alice', 'game-1');
+    onResign({ userId: 'alice', gameId: 'game-1' });
+    expect(useGameStore.getState().gameOver).toBe(false);
+  });
+
+  // -------------------------------------------------------------------------
+  // 11b. onResign: stale-gameId — ignores message with wrong gameId
+  // -------------------------------------------------------------------------
+  it('onResign: stale-gameId — ignores message with wrong gameId', () => {
+    const onResign = makeOnResign('alice', 'game-1');
+    onResign({ userId: 'bob', gameId: 'game-WRONG' });
+    expect(useGameStore.getState().gameOver).toBe(false);
+  });
+
+  // -------------------------------------------------------------------------
   // 12. onOpponentDropped: sets gameOver and clears invite state
   // -------------------------------------------------------------------------
   it('onOpponentDropped: sets gameEndReason=opponent_dropped and gameOver=true', () => {
@@ -331,5 +349,14 @@ describe('useGameEvents handler logic', () => {
 
     expect(useGameStore.getState().gameEndReason).toBe('opponent_dropped');
     expect(useGameStore.getState().gameOver).toBe(true);
+  });
+
+  // -------------------------------------------------------------------------
+  // 12a. onOpponentDropped: stale-gameId — ignores message with wrong gameId
+  // -------------------------------------------------------------------------
+  it('onOpponentDropped: stale-gameId — ignores message with wrong gameId', () => {
+    const onOpponentDropped = makeOnOpponentDropped('game-1');
+    onOpponentDropped({ gameId: 'game-WRONG' });
+    expect(useGameStore.getState().gameOver).toBe(false);
   });
 });

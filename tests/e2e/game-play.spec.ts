@@ -405,14 +405,24 @@ test.describe('F17: maxTurns set via slider triggers game-over', () => {
     await alice.getByRole('button', { name: /Game Settings/i }).click();
     await expect(alice.getByRole('heading', { name: /Configure the/i })).toBeVisible({ timeout: 5_000 });
     const turnsSlider = alice.locator('input[type="range"]').first();
-    await turnsSlider.evaluate((el) => {
+    await turnsSlider.evaluate((el, v) => {
       const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!;
-      setter.call(el, '4');
+      setter.call(el, String(v));
       el.dispatchEvent(new Event('input', { bubbles: true }));
       el.dispatchEvent(new Event('change', { bubbles: true }));
-    });
+    }, 4);
     await alice.waitForTimeout(700);
     await alice.getByRole('button', { name: 'Close' }).click();
+
+    // Wait for Bob's store to reflect maxTurns=4 before starting
+    await expect.poll(
+      () => bob.evaluate(() => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const s = (window as any).__gameStore;
+        return s ? s.getState().maxTurns : null;
+      }),
+      { timeout: 5_000 }
+    ).toBe(4);
 
     // Start game
     await alice.getByRole('button', { name: 'Start Game' }).click();

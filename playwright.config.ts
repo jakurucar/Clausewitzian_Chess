@@ -25,7 +25,7 @@ export default defineConfig({
         screenshot: 'only-on-failure',
       },
       // Headed drag tests run only under the `headed-drag` project.
-      testIgnore: ['**/drag-headed.spec.ts'],
+      testIgnore: ['**/drag-headed.spec.ts', '**/drag-approaches.spec.ts'],
     },
     {
       // Headed-browser project for drag-gesture testing. In headless Chromium,

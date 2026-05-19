@@ -55,19 +55,21 @@ async function reachPlay(alice: Page, bob: Page, aliceName: string, bobName: str
 test('empty username — form stays on /login or shows validation error', async ({ alice }) => {
   await alice.goto('/login');
   await alice.waitForSelector('input[placeholder="what do we call you?"]', { timeout: 8_000 });
-  // Leave input empty
+  // Leave input empty — submit button is disabled, so the click is a no-op
   await alice.click('button[type="submit"]');
-  // Actively wait for the URL to remain /login rather than relying on a fixed sleep
-  await expect(alice).toHaveURL(/\/login/, { timeout: 2_000 });
+  // URL must remain /login; give enough time for any navigation to fail to appear
+  await expect(alice).toHaveURL(/\/login/, { timeout: 5_000 });
 });
 
 test('whitespace-only username — rejected (stays on /login)', async ({ alice }) => {
   await alice.goto('/login');
   await alice.waitForSelector('input[placeholder="what do we call you?"]');
   await alice.fill('input[placeholder="what do we call you?"]', '   ');
+  // Submit button is disabled for whitespace-only input (username.trim() === ''),
+  // so the click is a no-op. If the button somehow becomes clickable, the server
+  // rejects it and shows .lg-error; wait for that before checking the URL.
   await alice.click('button[type="submit"]');
-  // Actively wait for the URL to remain /login rather than relying on a fixed sleep
-  await expect(alice).toHaveURL(/\/login/, { timeout: 2_000 });
+  await expect(alice).toHaveURL(/\/login/, { timeout: 5_000 });
 });
 
 test('very long username (500 chars) — browser truncates to 30 chars, login succeeds', async ({ alice }) => {
@@ -97,14 +99,14 @@ test('XSS name — script tag is rejected by the server, not rendered or execute
   await alice.waitForSelector('input[placeholder="what do we call you?"]');
   await alice.fill('input[placeholder="what do we call you?"]', xssName);
   await alice.click('button[type="submit"]');
-  await alice.waitForTimeout(1_000);
+
+  // Wait for the server to reject the name and the error element to appear
+  // before checking URL — the socket round-trip must complete first.
+  const errorEl = alice.locator('.lg-error');
+  await expect(errorEl).toBeVisible({ timeout: 5_000 });
 
   // Must stay on /login — the server rejected the illegal characters
-  expect(alice.url()).not.toContain('/lobby');
-
-  // The client must show an error message (loginfailure → "Username already taken")
-  const errorEl = alice.locator('.lg-error');
-  await expect(errorEl).toBeVisible({ timeout: 3_000 });
+  await expect(alice).toHaveURL(/\/login/, { timeout: 2_000 });
 
   // The script tag must never have executed
   const xssExecuted = await alice.evaluate(() => (window as Record<string, unknown>).__xss);

@@ -1064,6 +1064,31 @@ describe('sendscores — happy path', () => {
         expect(err.event).toBe('sendscores');
         s.disconnect();
     });
+
+    it('sendscores is scoped to game room — outsider does not receive it', async () => {
+        const { inviter, invitee, gameId } = await startGame('SS_Scope1', 'SS_Scope2');
+        const outsider = await connectAndLogin('SS_Outsider1');
+
+        let outsiderReceived = false;
+        outsider.once('sendscores', () => { outsiderReceived = true; });
+
+        const inviteeReceived = waitForEvent(invitee, 'sendscores');
+        inviter.emit('sendscores', {
+            userId: 'SS_Scope1',
+            gameId,
+            pColor: 'white',
+            finalScores: { total: 42 },
+        });
+
+        await inviteeReceived;
+        await new Promise<void>((res) => setTimeout(res, 200));
+
+        expect(outsiderReceived).toBe(false);
+
+        inviter.disconnect();
+        invitee.disconnect();
+        outsider.disconnect();
+    });
 });
 
 // ─── comparescores happy path ─────────────────────────────────────────────────

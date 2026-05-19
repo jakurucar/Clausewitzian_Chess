@@ -268,7 +268,10 @@ async function dragPieceCDP(page: Page, from: string, to: string): Promise<void>
     await cdp.detach();
   }
 
-  await page.waitForTimeout(300);
+  // 500ms: enough for the server to receive → process → broadcast → client to
+  // receive → React to re-render → Pass button to reflect new turn state.
+  // 300ms was too tight for the full async round-trip in CI-like conditions.
+  await page.waitForTimeout(500);
 }
 
 /**
@@ -602,6 +605,15 @@ test.describe('Fog updates after moves', () => {
     test.setTimeout(120_000);
     await loginAndSetupWith(alice, bob, placeKingAndRooks);
 
+    // Wait for the board to render and the store to be populated before reading
+    // visibleFEN/actualFEN. The Pass button becoming enabled is the reliable signal
+    // that the socket event delivered the initial FEN and the store is hydrated.
+    await expect(alice.getByRole('button', { name: 'Pass turn' })).toBeEnabled({ timeout: 8_000 });
+    await expect(alice.locator('[data-piece]').first()).toBeVisible({ timeout: 8_000 });
+    await expect(bob.locator('[data-piece]').first()).toBeVisible({ timeout: 8_000 });
+    await alice.waitForTimeout(300);
+    await bob.waitForTimeout(300);
+
     // Sanity: each player sees pieces (their own at minimum)
     expect(await alice.locator('[data-piece]').count()).toBeGreaterThan(0);
     expect(await bob.locator('[data-piece]').count()).toBeGreaterThan(0);
@@ -629,6 +641,11 @@ test.describe('Fog updates after moves', () => {
   test('Alice\'s visible FEN reflects her piece move (own-piece view updates)', async ({ alice, bob }) => {
     test.setTimeout(120_000);
     await loginAndSetupWith(alice, bob, placeKingAndRooks);
+
+    // Wait for the store to be hydrated before reading visibleFEN.
+    await expect(alice.getByRole('button', { name: 'Pass turn' })).toBeEnabled({ timeout: 8_000 });
+    await expect(alice.locator('[data-piece]').first()).toBeVisible({ timeout: 8_000 });
+    await alice.waitForTimeout(300);
 
     const aliceVisibleBefore = await alice.evaluate(() => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -917,6 +934,15 @@ test.describe('Game-over modal: Back to lobby', () => {
     const alicePass = alice.getByRole('button', { name: 'Pass turn' });
     const bobPass   = bob.getByRole('button', { name: 'Pass turn' });
 
+    // Force a non-King friction piece so the king march is never friction-blocked.
+    // 'Pawn' never matches the King type, so isFrictionBlocked always returns false
+    // for the king. Re-applied after each advance because advanceFriction rotates
+    // the module singleton.
+    await alice.evaluate(() => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (window as any).__frictionOverride('Pawn');
+    });
+
     let pathIdx = 0;
     const MAX_ITERS = 25;
 
@@ -938,13 +964,25 @@ test.describe('Game-over modal: Back to lobby', () => {
       if (moved) {
         pathIdx++;
         if (pathIdx === whiteKingPath.length) break;
+        // advanceFriction fired — re-apply the override so the next king move
+        // is also not friction-blocked.
+        await alice.evaluate(() => {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          (window as any).__frictionOverride('Pawn');
+        });
       } else {
-        await alicePass.click();
-        await expect(alicePass).toBeDisabled({ timeout: 3_000 });
+        // Only pass Alice's turn if it's actually her turn (guard against
+        // double-pass racing with Bob's turn state).
+        if (await alicePass.isEnabled()) {
+          await alicePass.click();
+          await expect(alicePass).toBeDisabled({ timeout: 3_000 });
+        }
       }
 
+      // Wait for Bob's turn, then pass.
       await expect(bobPass).toBeEnabled({ timeout: 8_000 });
       await bobPass.click();
+      await expect(bobPass).toBeDisabled({ timeout: 3_000 });
       await alice.waitForTimeout(250);
     }
 
@@ -1151,8 +1189,17 @@ test.describe('Real pawn move: e2→e4 via __onPieceDrop hook', () => {
     // Alice must start (white) per SEED.color = 'inviter'
     await expect(alicePass).toBeEnabled({ timeout: 5_000 });
 
-    // Drive e2→e4 with friction retries. __onPieceDrop returns false when
-    // friction blocks the pawn; we pass both sides and try again.
+    // Force a non-Pawn friction piece so the pawn move is never friction-blocked.
+    // 'Rook' is the safest choice: pawns are never rooks, so isFrictionBlocked
+    // always returns false for the pawn on e2.
+    await alice.evaluate(() => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (window as any).__frictionOverride('Rook');
+    });
+    expect(await readCurrentFrictionPiece(alice)).toBe('Rook');
+
+    // Drive e2→e4. With Rook friction forced, the pawn move is never blocked —
+    // the loop should succeed on the first iteration. Retries kept for safety.
     let moved = false;
     const MAX_ITERS = 10;
 
@@ -1169,12 +1216,17 @@ test.describe('Real pawn move: e2→e4 via __onPieceDrop hook', () => {
 
       if (moved) break;
 
-      // Friction blocked — burn the turn pair and retry
+      // Friction blocked — burn the turn pair and retry (re-apply override each
+      // iteration because advanceFriction in executeMove rotates the singleton).
       await alicePass.click();
       await expect(alicePass).toBeDisabled({ timeout: 3_000 });
       await expect(bobPass).toBeEnabled({ timeout: 5_000 });
       await bobPass.click();
       await alice.waitForTimeout(250);
+      await alice.evaluate(() => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        (window as any).__frictionOverride('Rook');
+      });
     }
 
     expect(moved, 'e2→e4 should succeed within friction-retry cap').toBe(true);
@@ -1221,6 +1273,13 @@ test.describe('Real pawn move: e2→e4 via __onPieceDrop hook', () => {
 
     await expect(alicePass).toBeEnabled({ timeout: 5_000 });
 
+    // Force a non-Pawn friction piece so the pawn move is never friction-blocked.
+    await alice.evaluate(() => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (window as any).__frictionOverride('Rook');
+    });
+    expect(await readCurrentFrictionPiece(alice)).toBe('Rook');
+
     // Capture Bob's visibleFEN before the move
     const bobVisibleBefore = await bob.evaluate(() => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1229,7 +1288,8 @@ test.describe('Real pawn move: e2→e4 via __onPieceDrop hook', () => {
     });
     expect(bobVisibleBefore).toBeTruthy();
 
-    // Drive e2→e4 with friction retries
+    // Drive e2→e4 with friction retries. With Rook friction forced the pawn
+    // should succeed on the first iteration; retries kept for robustness.
     let moved = false;
     const MAX_ITERS = 10;
 
@@ -1246,11 +1306,16 @@ test.describe('Real pawn move: e2→e4 via __onPieceDrop hook', () => {
 
       if (moved) break;
 
+      // advanceFriction rotates the singleton — re-apply override each retry.
       await alicePass.click();
       await expect(alicePass).toBeDisabled({ timeout: 3_000 });
       await expect(bobPass).toBeEnabled({ timeout: 5_000 });
       await bobPass.click();
       await alice.waitForTimeout(250);
+      await alice.evaluate(() => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        (window as any).__frictionOverride('Rook');
+      });
     }
 
     expect(moved, 'e2→e4 must succeed before fog assertion').toBe(true);
@@ -1459,8 +1524,9 @@ test.describe('Pawn promotion via __onPieceDrop hook', () => {
     expect(await readCurrentFrictionPiece(alice)).toBe('Rook');
 
     // Drive a7→a8 with friction retries. handleDrop detects promotion and sets
-    // promotion:'q'. If friction blocks (should not with Rook friction on a Pawn),
-    // fall back to pass-cycle retries for robustness.
+    // promotion:'q'. Rook friction means the Pawn is never blocked. Retries kept
+    // for safety; override re-applied after each pass because advanceFriction
+    // rotates the module singleton.
     let moved = false;
     const MAX_ITERS = 10;
 
@@ -1477,12 +1543,17 @@ test.describe('Pawn promotion via __onPieceDrop hook', () => {
 
       if (moved) break;
 
-      // Friction blocked — pass both turns and retry
+      // Friction blocked (shouldn't happen with Rook override, but guard for it).
+      // advanceFriction fires on pass — re-apply the override before retrying.
       await alicePass.click();
       await expect(alicePass).toBeDisabled({ timeout: 3_000 });
       await expect(bobPass).toBeEnabled({ timeout: 5_000 });
       await bobPass.click();
       await alice.waitForTimeout(250);
+      await alice.evaluate(() => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        (window as any).__frictionOverride('Rook');
+      });
     }
 
     expect(moved, 'a7→a8 promotion should succeed within friction-retry cap').toBe(true);

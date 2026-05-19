@@ -113,8 +113,20 @@ test.describe('Score accumulation after pawn capture', () => {
 
     await loginAndSetup(alice, bob);
 
-    // Confirm boards are rendered before attempting moves.
+    // Wait for the store to be hydrated before reading or writing state.
+    // Pass button enabled = it's Alice's turn and the store is live.
+    // Piece visible = the board has rendered. 300 ms settles any async React flush.
+    await expect(alice.getByRole('button', { name: 'Pass turn' })).toBeEnabled({ timeout: 8_000 });
     await expect(alice.locator('[data-piece]').first()).toBeVisible({ timeout: 8_000 });
+    await expect(bob.locator('[data-piece]').first()).toBeVisible({ timeout: 8_000 });
+    await alice.waitForTimeout(300);
+    await bob.waitForTimeout(300);
+
+    // Force friction to target 'Rook' on both boards so pawn moves are never
+    // friction-blocked. The hook sets both the module singleton (read by
+    // handleDrop → isFrictionBlocked) and the Zustand store (drives the UI chip).
+    await alice.evaluate(() => { (window as any).__frictionOverride('Rook'); }); // eslint-disable-line @typescript-eslint/no-explicit-any
+    await bob.evaluate(() => { (window as any).__frictionOverride('Rook'); });   // eslint-disable-line @typescript-eslint/no-explicit-any
 
     // Confirm scores are at baseline before any captures.
     const before = await readScores(alice);
@@ -155,9 +167,12 @@ test.describe('Score accumulation after pawn capture', () => {
           break;
         }
       } else {
-        // Friction blocked the pawn. Pass Alice's turn to advance friction state.
+        // Friction blocked the pawn. Pass Alice's turn to advance friction state,
+        // then re-apply the Rook override so the singleton is reset after rotation.
         await alicePass.click();
         await expect(alicePass).toBeDisabled({ timeout: 3_000 });
+        await alice.evaluate(() => { (window as any).__frictionOverride('Rook'); }); // eslint-disable-line @typescript-eslint/no-explicit-any
+        await bob.evaluate(() => { (window as any).__frictionOverride('Rook'); });   // eslint-disable-line @typescript-eslint/no-explicit-any
       }
 
       // Bob passes unconditionally (keeps Black's a7 pawn stationary).

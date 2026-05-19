@@ -241,11 +241,35 @@ test.describe('King capture → game-over modal (B-11)', () => {
    *  - Starting position: King e1 + Pawns a2 b2 c2 vs King e8 + Pawns a7 b7 c7
    */
   test('black king captures white king — Bob wins, Alice loses (P13 reverse path)', async ({ alice, bob }) => {
+    // Friction (random per turn) can block the black king — we override it to
+    // eliminate blocking and make the sequence deterministic.
     test.setTimeout(60_000);
 
     await loginAndSetup(alice, bob);
 
-    // Bob's black king marches down the e-file, one rank per turn.
+    // Detect color assignment: white has the first turn, so their Pass is enabled.
+    // When TEST_COLOR=inviter Alice is always white; without it the assignment is
+    // random. We read the actual state rather than assuming, so the test is
+    // resilient to either outcome.
+    const alicePassBtn = alice.getByRole('button', { name: 'Pass turn' });
+    const bobPassBtn   = bob.getByRole('button', { name: 'Pass turn' });
+
+    // Wait for at least one player's Pass to be enabled (game is live).
+    await Promise.race([
+      expect(alicePassBtn).toBeEnabled({ timeout: 8_000 }),
+      expect(bobPassBtn).toBeEnabled({ timeout: 8_000 }),
+    ]).catch(() => { /* checked explicitly below */ });
+
+    const aliceIsWhite = await alicePassBtn.isEnabled();
+
+    // Assign roles based on actual color. The test exercises the "black king
+    // captures white king" path regardless of which named player controls each side.
+    const whitePage = aliceIsWhite ? alice : bob;
+    const blackPage = aliceIsWhite ? bob   : alice;
+    const whitePass = aliceIsWhite ? alicePassBtn : bobPassBtn;
+    const blackPass = aliceIsWhite ? bobPassBtn   : alicePassBtn;
+
+    // Black king marches down the e-file toward the white king on e1.
     const blackKingPath: Array<[string, string]> = [
       ['e8', 'e7'],
       ['e7', 'e6'],
@@ -256,34 +280,49 @@ test.describe('King capture → game-over modal (B-11)', () => {
       ['e2', 'e1'], // captures white king
     ];
 
-    const alicePass = alice.getByRole('button', { name: 'Pass turn' });
-    const bobPass   = bob.getByRole('button', { name: 'Pass turn' });
-
     let pathIdx = 0;
     const MAX_ITERS = 25;
 
     for (let iter = 0; iter < MAX_ITERS && pathIdx < blackKingPath.length; iter++) {
-      // White (Alice) always passes — she goes first each round.
-      await expect(alicePass).toBeEnabled({ timeout: 5_000 });
-      await alicePass.click();
-      await expect(alicePass).toBeDisabled({ timeout: 3_000 });
+      // White always passes — they go first each round.
+      await expect(whitePass).toBeEnabled({ timeout: 5_000 });
 
-      // Now it's Bob's turn.
-      await expect(bobPass).toBeEnabled({ timeout: 8_000 });
+      // Force a non-King friction piece on black's side on the first iteration
+      // (Play.jsx effect is guaranteed registered once whitePass is enabled).
+      // 'Pawn' never matches King type so isFrictionBlocked always returns false
+      // for the king.
+      if (iter === 0) {
+        await blackPage.evaluate(() => {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          (window as any).__frictionOverride('Pawn');
+        });
+      }
+
+      await whitePass.click();
+      await expect(whitePass).toBeDisabled({ timeout: 3_000 });
+
+      // Now it's black's turn.
+      await expect(blackPass).toBeEnabled({ timeout: 8_000 });
 
       const [from, to] = blackKingPath[pathIdx];
-      const moved = await dragPiece(bob, from, to);
+      const moved = await dragPiece(blackPage, from, to);
 
       if (moved) {
         pathIdx++;
         if (pathIdx === blackKingPath.length) break; // king-capture: no more turns
+        // advanceFriction fired — re-apply override so the next king move is
+        // also not friction-blocked.
+        await blackPage.evaluate(() => {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          (window as any).__frictionOverride('Pawn');
+        });
       } else {
-        // Drop rejected — friction on king this turn. Bob passes instead.
-        await bobPass.click();
-        await expect(bobPass).toBeDisabled({ timeout: 3_000 });
+        // Drop rejected — friction on king this turn. Black passes instead.
+        await blackPass.click();
+        await expect(blackPass).toBeDisabled({ timeout: 3_000 });
       }
 
-      await alice.waitForTimeout(250);
+      await whitePage.waitForTimeout(250);
     }
 
     if (pathIdx < blackKingPath.length) {
@@ -302,11 +341,10 @@ test.describe('King capture → game-over modal (B-11)', () => {
     await expect(alice.locator('.mo-card').getByText('Your scores')).toBeVisible();
     await expect(bob.locator('.mo-card').getByText('Your scores')).toBeVisible();
 
-    // Bob (the winner) captured the king → vcKing=true → "✓ King Capture".
-    await expect(bob.locator('.mo-card').getByText(/✓.*King Capture/)).toBeVisible();
-
-    // Alice (the loser) did not capture → vcKing=false → "— King Capture".
-    await expect(alice.locator('.mo-card').getByText(/—.*King Capture/)).toBeVisible();
+    // The black player (whoever captured) gets vcKing=true → "✓ King Capture".
+    // The white player (whose king was captured) gets vcKing=false → "— King Capture".
+    await expect(blackPage.locator('.mo-card').getByText(/✓.*King Capture/)).toBeVisible();
+    await expect(whitePage.locator('.mo-card').getByText(/—.*King Capture/)).toBeVisible();
   });
 
   /**
