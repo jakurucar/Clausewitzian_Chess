@@ -11,6 +11,7 @@ import { pieceCapabilitiesDefault } from '../game/piece-config';
 import { rectifyIllegalMoves } from '../game/rectify';
 import { checkScores, checkScoresPass, showVictories } from '../game/victory';
 import {
+  advanceFriction,
   setCurrentFrictionPiece as fpSetCurrent,
   setNextFrictionPiece as fpSetNext,
   getCurrentFrictionPiece as fpGetCurrent,
@@ -29,13 +30,6 @@ const _testVC = typeof import.meta !== 'undefined' && import.meta.env?.VITE_TEST
 const _pickVC = () => _testVC !== undefined && _testVC !== ''
   ? VCS[parseInt(_testVC, 10) % 4]
   : VCS[Math.floor(Math.random() * 4)];
-
-function advanceFriction(store) {
-  fpSetCurrent(fpGetNext());
-  fpSetNext(null);
-  store.setCurrentFrictionPiece(fpGetCurrent());
-  store.setNextFrictionPiece(fpGetNext());
-}
 
 function initials(name) {
   return (name || '?').slice(0, 2).toUpperCase();
@@ -173,7 +167,9 @@ export default function Play() {
 
     setActualFEN(fen);
     setVisibleFEN(getVisibleFEN(fen, playerColor, currentCaps));
-    advanceFriction(useGameStore.getState());
+    advanceFriction();
+    useGameStore.getState().setCurrentFrictionPiece(fpGetCurrent());
+    useGameStore.getState().setNextFrictionPiece(fpGetNext());
 
     const newScores = { ...useGameStore.getState().scores };
     const isDual = useGameStore.getState().dualKingCapture;
@@ -302,7 +298,9 @@ export default function Play() {
 
     setActualFEN(fen);
     setVisibleFEN(getVisibleFEN(fen, playerColor, currentCaps));
-    advanceFriction(useGameStore.getState());
+    advanceFriction();
+    useGameStore.getState().setCurrentFrictionPiece(fpGetCurrent());
+    useGameStore.getState().setNextFrictionPiece(fpGetNext());
 
     const newScores = { ...useGameStore.getState().scores };
     checkScoresPass(newScores, rulesRef.current);

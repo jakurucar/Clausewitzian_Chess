@@ -25,48 +25,8 @@
  *   VITE_TEST_VC=0     → King Capture VC (does not affect material scoring)
  */
 import { expect, Page } from '@playwright/test';
-import { test, loginAs } from './fixtures';
-
-// ─── Helpers ─────────────────────────────────────────────────────────────────
-
-async function loginAndSetup(alice: Page, bob: Page): Promise<void> {
-  await loginAs(alice, 'Alice');
-  await loginAs(bob, 'Bob');
-
-  await expect(alice.getByRole('listitem').filter({ hasText: 'Bob' })).toBeVisible({ timeout: 5_000 });
-
-  await alice.getByRole('listitem').filter({ hasText: 'Bob' }).getByRole('button', { name: 'Invite' }).click();
-  await bob.getByRole('button', { name: 'Accept' }).click();
-  await Promise.all([alice.waitForURL('/setup'), bob.waitForURL('/setup')]);
-
-  await Promise.all([placePieces(alice), placePieces(bob)]);
-
-  await alice.getByRole('button', { name: 'Start Game' }).click();
-  await bob.getByRole('button', { name: 'Start Game' }).click();
-  await Promise.all([alice.waitForURL('/play'), bob.waitForURL('/play')]);
-}
-
-async function placePieces(page: Page): Promise<void> {
-  const spare = page.locator('[data-testid="spare-panel"]');
-  await expect(spare).toBeVisible({ timeout: 8_000 });
-
-  const isWhite = await spare.locator('button:has-text("♔")').count() > 0;
-  const kingSym    = isWhite ? '♔' : '♚';
-  const pawnSym    = isWhite ? '♙' : '♟';
-  const kingSquare = isWhite ? 'e1' : 'e8';
-  // Use a-file pawns so White can walk a2→a4→a5→a6→a7(capture) without
-  // interference from the b/c pawns. b2/c2 or b7/c7 are included to satisfy
-  // minimum army requirements.
-  const pawnSquares = isWhite ? ['a2', 'b2', 'c2'] : ['a7', 'b7', 'c7'];
-
-  await spare.locator(`button:has-text("${kingSym}")`).first().click();
-  await page.locator(`[data-square="${kingSquare}"]`).click();
-
-  await spare.locator(`button:has-text("${pawnSym}")`).first().click();
-  for (const sq of pawnSquares) {
-    await page.locator(`[data-square="${sq}"]`).click();
-  }
-}
+import { test } from './fixtures';
+import { loginAndSetup } from './helpers';
 
 /**
  * Invoke Play.jsx's `__onPieceDrop` window hook. Returns the boolean result
@@ -122,11 +82,11 @@ test.describe('Score accumulation after pawn capture', () => {
     await alice.waitForTimeout(300);
     await bob.waitForTimeout(300);
 
-    // Force friction to target 'Rook' on both boards so pawn moves are never
-    // friction-blocked. The hook sets both the module singleton (read by
-    // handleDrop → isFrictionBlocked) and the Zustand store (drives the UI chip).
-    await alice.evaluate(() => { (window as any).__frictionOverride('Rook'); }); // eslint-disable-line @typescript-eslint/no-explicit-any
-    await bob.evaluate(() => { (window as any).__frictionOverride('Rook'); });   // eslint-disable-line @typescript-eslint/no-explicit-any
+    // Disable friction on both boards so pawn moves are never blocked.
+    // null is sticky — advanceFriction no-ops when currentPiece is null,
+    // so no re-application is needed after each move.
+    await alice.evaluate(() => { (window as any).__frictionOverride(null); }); // eslint-disable-line @typescript-eslint/no-explicit-any
+    await bob.evaluate(() => { (window as any).__frictionOverride(null); });   // eslint-disable-line @typescript-eslint/no-explicit-any
 
     // Confirm scores are at baseline before any captures.
     const before = await readScores(alice);
@@ -167,12 +127,10 @@ test.describe('Score accumulation after pawn capture', () => {
           break;
         }
       } else {
-        // Friction blocked the pawn. Pass Alice's turn to advance friction state,
-        // then re-apply the Rook override so the singleton is reset after rotation.
+        // Friction blocked the pawn. Pass Alice's turn to advance friction state.
+        // No re-application needed — __frictionOverride(null) is sticky.
         await alicePass.click();
         await expect(alicePass).toBeDisabled({ timeout: 3_000 });
-        await alice.evaluate(() => { (window as any).__frictionOverride('Rook'); }); // eslint-disable-line @typescript-eslint/no-explicit-any
-        await bob.evaluate(() => { (window as any).__frictionOverride('Rook'); });   // eslint-disable-line @typescript-eslint/no-explicit-any
       }
 
       // Bob passes unconditionally (keeps Black's a7 pawn stationary).

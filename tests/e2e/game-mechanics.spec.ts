@@ -19,172 +19,8 @@
  *  - Test build serves dist/ with `__gameStore` exposed on window
  */
 import { expect, Page } from '@playwright/test';
-import { test, loginAs } from './fixtures';
-
-// ─── Login + setup helpers ───────────────────────────────────────────────────
-
-// Per-test unique username suffix — prevents collisions with leftover server
-// state when a previous test's disconnect hasn't fully cleared `users[name]`.
-// Each call to loginAndSetupWith generates a fresh pair of usernames.
-let _userCounter = 0;
-function nextUsernames(): { alice: string; bob: string } {
-  _userCounter++;
-  return { alice: `Alice${_userCounter}`, bob: `Bob${_userCounter}` };
-}
-
-/**
- * Login both players, run the invite flow, place pieces using the given
- * layout function, and reach /play.
- *
- * Usernames are unique per test to avoid `users[name]` collisions when
- * Playwright's context close races with the server's disconnect cleanup
- * (a class of flake seen when 12+ tests in a suite all reuse "Alice"/"Bob").
- */
-async function loginAndSetupWith(
-  alice: Page,
-  bob: Page,
-  layout: (page: Page) => Promise<void>,
-): Promise<{ aliceName: string; bobName: string }> {
-  const { alice: aliceName, bob: bobName } = nextUsernames();
-
-  await loginAs(alice, aliceName);
-  await loginAs(bob, bobName);
-
-  await expect(alice.getByRole('listitem').filter({ hasText: bobName })).toBeVisible({ timeout: 5_000 });
-
-  await alice.getByRole('listitem').filter({ hasText: bobName }).getByRole('button', { name: 'Invite' }).click();
-  await bob.getByRole('button', { name: 'Accept' }).click();
-  await Promise.all([alice.waitForURL('/setup'), bob.waitForURL('/setup')]);
-
-  await Promise.all([layout(alice), layout(bob)]);
-
-  await alice.getByRole('button', { name: 'Start Game' }).click();
-  await bob.getByRole('button', { name: 'Start Game' }).click();
-  await Promise.all([alice.waitForURL('/play'), bob.waitForURL('/play')]);
-
-  return { aliceName, bobName };
-}
-
-/**
- * Login both players, run the invite flow, place a full standard-chess board
- * layout (King + all pieces for each side), reach /play, and set maxTurns=200
- * via the store so a PGN replay (68 moves = 135 half-moves) won't hit the
- * server's default cap of 20.
- *
- * WHY store injection and not the GameSettingsModal slider: the Turn limit
- * slider has `min={4} max={60}` — it cannot reach 200. Injecting via
- * `__gameStore.setMaxTurns` after /play mounts is the correct approach. Both
- * players must receive the injection independently because the store is
- * client-local; it does NOT propagate via socket (the socket path only carries
- * the slider-ranged value set during setup). Setting it on both ensures the
- * rules engine on each client uses the same cap.
- */
-async function loginAndSetupFullBoard(
-  alice: Page,
-  bob: Page,
-): Promise<{ aliceName: string; bobName: string }> {
-  const { alice: aliceName, bob: bobName } = nextUsernames();
-
-  await loginAs(alice, aliceName);
-  await loginAs(bob, bobName);
-
-  await expect(alice.getByRole('listitem').filter({ hasText: bobName })).toBeVisible({ timeout: 5_000 });
-
-  await alice.getByRole('listitem').filter({ hasText: bobName }).getByRole('button', { name: 'Invite' }).click();
-  await bob.getByRole('button', { name: 'Accept' }).click();
-  await Promise.all([alice.waitForURL('/setup'), bob.waitForURL('/setup')]);
-
-  await Promise.all([placeFullBoard(alice), placeFullBoard(bob)]);
-
-  await alice.getByRole('button', { name: 'Start Game' }).click();
-  await bob.getByRole('button', { name: 'Start Game' }).click();
-  await Promise.all([alice.waitForURL('/play'), bob.waitForURL('/play')]);
-
-  // Set maxTurns=200 on both clients after Play mounts. The default is 20 which
-  // is far too low for a 68-move (135 half-move) PGN replay. The slider only
-  // goes to 60 so we inject directly into the store on each client.
-  await Promise.all([
-    alice.evaluate(() => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const store = (window as any).__gameStore;
-      if (!store) throw new Error('__gameStore not exposed — was VITE_TEST_MODE set at build time?');
-      store.getState().setMaxTurns(200);
-    }),
-    bob.evaluate(() => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const store = (window as any).__gameStore;
-      if (!store) throw new Error('__gameStore not exposed — was VITE_TEST_MODE set at build time?');
-      store.getState().setMaxTurns(200);
-    }),
-  ]);
-
-  return { aliceName, bobName };
-}
-
-/**
- * Full standard-chess layout: all 16 pieces per side.
- *
- * White: Ra1 Nb1 Bc1 Qd1 Ke1 Bf1 Ng1 Rh1 + pawns a2–h2
- * Black: Ra8 Nb8 Bc8 Qd8 Ke8 Bf8 Ng8 Rh8 + pawns a7–h7
- *
- * Used by loginAndSetupFullBoard for PGN replay tests where a rich starting
- * position is needed.
- */
-async function placeFullBoard(page: Page): Promise<void> {
-  const spare = page.locator('[data-testid="spare-panel"]');
-  await expect(spare).toBeVisible({ timeout: 8_000 });
-
-  const isWhite = (await spare.locator('button:has-text("♔")').count()) > 0;
-  const sym = isWhite
-    ? { K: '♔', Q: '♕', R: '♖', B: '♗', N: '♘', P: '♙' }
-    : { K: '♚', Q: '♛', R: '♜', B: '♝', N: '♞', P: '♟' };
-  const rank1 = isWhite ? '1' : '8';
-  const rank2 = isWhite ? '2' : '7';
-
-  // Back rank: R, N, B, Q, K, B, N, R
-  const backRank: Array<[keyof typeof sym, string]> = [
-    ['R', `a${rank1}`],
-    ['N', `b${rank1}`],
-    ['B', `c${rank1}`],
-    ['Q', `d${rank1}`],
-    ['K', `e${rank1}`],
-    ['B', `f${rank1}`],
-    ['N', `g${rank1}`],
-    ['R', `h${rank1}`],
-  ];
-  for (const [piece, sq] of backRank) {
-    await spare.locator(`button:has-text("${sym[piece]}")`).first().click();
-    await page.locator(`[data-square="${sq}"]`).click();
-  }
-
-  // Pawn rank
-  await spare.locator(`button:has-text("${sym.P}")`).first().click();
-  for (const file of ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']) {
-    await page.locator(`[data-square="${file}${rank2}"]`).click();
-  }
-}
-
-/**
- * Default layout: King + 3 pawns (matches game-play.spec.ts / king-capture).
- */
-async function placePiecesKingPawns(page: Page): Promise<void> {
-  const spare = page.locator('[data-testid="spare-panel"]');
-  await expect(spare).toBeVisible({ timeout: 8_000 });
-
-  const isWhite = await spare.locator('button:has-text("♔")').count() > 0;
-  const kingSym    = isWhite ? '♔' : '♚';
-  const pawnSym    = isWhite ? '♙' : '♟';
-  const kingSquare = isWhite ? 'e1' : 'e8';
-  const pawnSquares = isWhite ? ['a2', 'b2', 'c2'] : ['a7', 'b7', 'c7'];
-
-  await spare.locator(`button:has-text("${kingSym}")`).first().click();
-  await page.locator(`[data-square="${kingSquare}"]`).click();
-
-  await spare.locator(`button:has-text("${pawnSym}")`).first().click();
-  for (const sq of pawnSquares) {
-    await page.locator(`[data-square="${sq}"]`).click();
-  }
-}
+import { test } from './fixtures';
+import { loginAndSetupWith, placePieces } from './helpers';
 
 /**
  * Layout with two rooks per side — simpler to script moves for captures and
@@ -735,14 +571,14 @@ test.describe('Friction and move rejection', () => {
     //   so isFrictionBlocked returns false, ensuring rectify runs rather than
     //   snapping back due to friction.
 
-    // Force a non-Rook friction piece so the rook move is not friction-blocked.
+    // Disable friction entirely so the rook move is never friction-blocked.
     // This makes the outcome deterministic: the move attempt always reaches
     // rectify, which MUST place the rook on d1.
     await alice.evaluate(() => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (window as any).__frictionOverride('Pawn');
+      (window as any).__frictionOverride(null);
     });
-    expect(await readCurrentFrictionPiece(alice)).toBe('Pawn');
+    expect(await readCurrentFrictionPiece(alice)).toBeNull();
 
     // Wait for Alice's turn (she goes first).
     const alicePass = alice.getByRole('button', { name: 'Pass turn' });
@@ -850,7 +686,7 @@ test.describe('King capture VC: move-driven game end', () => {
    */
   test('Three consecutive white-king pushes (e1→e4) — FEN evolves, turn flips, no game-over yet', async ({ alice, bob }) => {
     test.setTimeout(180_000);
-    await loginAndSetupWith(alice, bob, placePiecesKingPawns);
+    await loginAndSetupWith(alice, bob, placePieces);
 
     const alicePass = alice.getByRole('button', { name: 'Pass turn' });
     const bobPass   = bob.getByRole('button', { name: 'Pass turn' });
@@ -919,7 +755,7 @@ test.describe('Game-over modal: Back to lobby', () => {
    */
   test('game-over modal: Back to lobby navigates to /lobby', async ({ alice, bob }) => {
     test.setTimeout(90_000);
-    await loginAndSetupWith(alice, bob, placePiecesKingPawns);
+    await loginAndSetupWith(alice, bob, placePieces);
 
     const whiteKingPath: Array<[string, string]> = [
       ['e1', 'e2'],
@@ -934,13 +770,11 @@ test.describe('Game-over modal: Back to lobby', () => {
     const alicePass = alice.getByRole('button', { name: 'Pass turn' });
     const bobPass   = bob.getByRole('button', { name: 'Pass turn' });
 
-    // Force a non-King friction piece so the king march is never friction-blocked.
-    // 'Pawn' never matches the King type, so isFrictionBlocked always returns false
-    // for the king. Re-applied after each advance because advanceFriction rotates
-    // the module singleton.
+    // Disable friction entirely so the king march is never friction-blocked.
+    // The null override is sticky — no re-application needed in the loop.
     await alice.evaluate(() => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (window as any).__frictionOverride('Pawn');
+      (window as any).__frictionOverride(null);
     });
 
     let pathIdx = 0;
@@ -964,12 +798,6 @@ test.describe('Game-over modal: Back to lobby', () => {
       if (moved) {
         pathIdx++;
         if (pathIdx === whiteKingPath.length) break;
-        // advanceFriction fired — re-apply the override so the next king move
-        // is also not friction-blocked.
-        await alice.evaluate(() => {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          (window as any).__frictionOverride('Pawn');
-        });
       } else {
         // Only pass Alice's turn if it's actually her turn (guard against
         // double-pass racing with Bob's turn state).
@@ -1160,7 +988,7 @@ test.describe('Move execution via MouseSensor (dispatchEvent) — overlapping co
 //   → server 'move' socket → actualFEN update → fog recalc → both clients
 //   updated → turn flips.
 //
-// Layout: King + 3 pawns per side (placePiecesKingPawns).
+// Layout: King + 3 pawns per side (placePieces).
 // White: King e1, Pawns a2 b2 c2.
 // Black: King e8, Pawns a7 b7 c7.
 // Alice = white (guaranteed by TEST_COLOR=inviter in global-setup).
@@ -1181,7 +1009,7 @@ test.describe('Real pawn move: e2→e4 via __onPieceDrop hook', () => {
    */
   test('e2→e4: pawn lands on e4, FEN syncs, turn flips to Black', async ({ alice, bob }) => {
     test.setTimeout(90_000);
-    await loginAndSetupWith(alice, bob, placePiecesKingPawns);
+    await loginAndSetupWith(alice, bob, placePieces);
 
     const alicePass = alice.getByRole('button', { name: 'Pass turn' });
     const bobPass   = bob.getByRole('button', { name: 'Pass turn' });
@@ -1189,16 +1017,15 @@ test.describe('Real pawn move: e2→e4 via __onPieceDrop hook', () => {
     // Alice must start (white) per SEED.color = 'inviter'
     await expect(alicePass).toBeEnabled({ timeout: 5_000 });
 
-    // Force a non-Pawn friction piece so the pawn move is never friction-blocked.
-    // 'Rook' is the safest choice: pawns are never rooks, so isFrictionBlocked
-    // always returns false for the pawn on e2.
+    // Disable friction entirely so the pawn move is never friction-blocked.
+    // The null override is sticky — no re-application needed in the loop.
     await alice.evaluate(() => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (window as any).__frictionOverride('Rook');
+      (window as any).__frictionOverride(null);
     });
-    expect(await readCurrentFrictionPiece(alice)).toBe('Rook');
+    expect(await readCurrentFrictionPiece(alice)).toBeNull();
 
-    // Drive e2→e4. With Rook friction forced, the pawn move is never blocked —
+    // Drive e2→e4. With friction disabled, the pawn move is never blocked —
     // the loop should succeed on the first iteration. Retries kept for safety.
     let moved = false;
     const MAX_ITERS = 10;
@@ -1216,17 +1043,12 @@ test.describe('Real pawn move: e2→e4 via __onPieceDrop hook', () => {
 
       if (moved) break;
 
-      // Friction blocked — burn the turn pair and retry (re-apply override each
-      // iteration because advanceFriction in executeMove rotates the singleton).
+      // Friction blocked — burn the turn pair and retry.
       await alicePass.click();
       await expect(alicePass).toBeDisabled({ timeout: 3_000 });
       await expect(bobPass).toBeEnabled({ timeout: 5_000 });
       await bobPass.click();
       await alice.waitForTimeout(250);
-      await alice.evaluate(() => {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        (window as any).__frictionOverride('Rook');
-      });
     }
 
     expect(moved, 'e2→e4 should succeed within friction-retry cap').toBe(true);
@@ -1266,19 +1088,19 @@ test.describe('Real pawn move: e2→e4 via __onPieceDrop hook', () => {
    */
   test('e2→e4: Bob\'s visibleFEN changes after White\'s pawn move', async ({ alice, bob }) => {
     test.setTimeout(90_000);
-    await loginAndSetupWith(alice, bob, placePiecesKingPawns);
+    await loginAndSetupWith(alice, bob, placePieces);
 
     const alicePass = alice.getByRole('button', { name: 'Pass turn' });
     const bobPass   = bob.getByRole('button', { name: 'Pass turn' });
 
     await expect(alicePass).toBeEnabled({ timeout: 5_000 });
 
-    // Force a non-Pawn friction piece so the pawn move is never friction-blocked.
+    // Disable friction entirely so the pawn move is never friction-blocked.
     await alice.evaluate(() => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (window as any).__frictionOverride('Rook');
+      (window as any).__frictionOverride(null);
     });
-    expect(await readCurrentFrictionPiece(alice)).toBe('Rook');
+    expect(await readCurrentFrictionPiece(alice)).toBeNull();
 
     // Capture Bob's visibleFEN before the move
     const bobVisibleBefore = await bob.evaluate(() => {
@@ -1306,16 +1128,12 @@ test.describe('Real pawn move: e2→e4 via __onPieceDrop hook', () => {
 
       if (moved) break;
 
-      // advanceFriction rotates the singleton — re-apply override each retry.
+      // Friction blocked — burn the turn pair and retry.
       await alicePass.click();
       await expect(alicePass).toBeDisabled({ timeout: 3_000 });
       await expect(bobPass).toBeEnabled({ timeout: 5_000 });
       await bobPass.click();
       await alice.waitForTimeout(250);
-      await alice.evaluate(() => {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        (window as any).__frictionOverride('Rook');
-      });
     }
 
     expect(moved, 'e2→e4 must succeed before fog assertion').toBe(true);
@@ -1516,17 +1334,16 @@ test.describe('Pawn promotion via __onPieceDrop hook', () => {
     // Alice must start (white) per SEED.color = 'inviter'
     await expect(alicePass).toBeEnabled({ timeout: 5_000 });
 
-    // Force a non-Pawn friction piece so the pawn move is not friction-blocked.
+    // Disable friction entirely so the pawn move is not friction-blocked.
+    // The null override is sticky — no re-application needed in the loop.
     await alice.evaluate(() => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (window as any).__frictionOverride('Rook');
+      (window as any).__frictionOverride(null);
     });
-    expect(await readCurrentFrictionPiece(alice)).toBe('Rook');
+    expect(await readCurrentFrictionPiece(alice)).toBeNull();
 
     // Drive a7→a8 with friction retries. handleDrop detects promotion and sets
-    // promotion:'q'. Rook friction means the Pawn is never blocked. Retries kept
-    // for safety; override re-applied after each pass because advanceFriction
-    // rotates the module singleton.
+    // promotion:'q'. Retries kept for safety.
     let moved = false;
     const MAX_ITERS = 10;
 
@@ -1543,17 +1360,12 @@ test.describe('Pawn promotion via __onPieceDrop hook', () => {
 
       if (moved) break;
 
-      // Friction blocked (shouldn't happen with Rook override, but guard for it).
-      // advanceFriction fires on pass — re-apply the override before retrying.
+      // Friction blocked — burn the turn pair and retry.
       await alicePass.click();
       await expect(alicePass).toBeDisabled({ timeout: 3_000 });
       await expect(bobPass).toBeEnabled({ timeout: 5_000 });
       await bobPass.click();
       await alice.waitForTimeout(250);
-      await alice.evaluate(() => {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        (window as any).__frictionOverride('Rook');
-      });
     }
 
     expect(moved, 'a7→a8 promotion should succeed within friction-retry cap').toBe(true);

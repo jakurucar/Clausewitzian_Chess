@@ -6,6 +6,7 @@ import {
   getCurrentFrictionPiece,
   setNextFrictionPiece,
   getNextFrictionPiece,
+  advanceFriction,
   isFrictionBlocked,
   resetFriction,
   setFrictionRandom,
@@ -107,9 +108,9 @@ describe('setCurrentFrictionPiece / getCurrentFrictionPiece', () => {
     expect(getCurrentFrictionPiece()).toBe('Queen');
   });
 
-  it('setting null: getCurrentFrictionPiece() returns one of the 6 valid values', () => {
+  it('setting null: getCurrentFrictionPiece() returns null (sticky-disabled)', () => {
     setCurrentFrictionPiece(null);
-    expect(VALID_FP_VALUES).toContain(getCurrentFrictionPiece());
+    expect(getCurrentFrictionPiece()).toBeNull();
   });
 
   it('setting undefined (no arg): getCurrentFrictionPiece() returns one of the 6 valid values', () => {
@@ -305,14 +306,16 @@ describe('getNextFP with _frictionRandom override (deterministic)', () => {
     expect(VALID_FP_VALUES).toContain(getNextFP());
   });
 
-  it('setCurrentFrictionPiece(null) with overridden random uses the overridden value', () => {
-    setFrictionRandom(() => 0); // always Pawn
+  it('setCurrentFrictionPiece(null) enters sticky-disabled mode — random override has no effect', () => {
+    // null means sticky-disabled: no random draw, currentPiece is stored as null.
+    // To draw a random piece, pass undefined (or no arg).
+    setFrictionRandom(() => 0); // would produce Pawn if drawn — but null skips the draw
     setCurrentFrictionPiece(null);
-    expect(getCurrentFrictionPiece()).toBe('Pawn');
+    expect(getCurrentFrictionPiece()).toBeNull();
 
-    setFrictionRandom(() => 0.99); // always King
+    setFrictionRandom(() => 0.99); // would produce King — still skipped
     setCurrentFrictionPiece(null);
-    expect(getCurrentFrictionPiece()).toBe('King');
+    expect(getCurrentFrictionPiece()).toBeNull();
   });
 
   it('setNextFrictionPiece(null) with overridden random uses the overridden value', () => {
@@ -531,6 +534,68 @@ describe('ADV-D2: createFrictionState() provides isolated instances', () => {
     // Isolated instance is unaffected
     expect(instance.getCurrentFrictionPiece()).toBe('Pawn');
     resetFriction();
+  });
+});
+
+// ─── FrictionState.advanceFriction — null guard (sticky-disabled) ─────────────
+//
+// advanceFriction() rotates nextPiece → currentPiece and randomizes next.
+// When currentPiece is null (sticky-disabled mode), it must no-op — null stays.
+
+describe('FrictionState.advanceFriction — null guard', () => {
+  afterEach(() => { resetFriction(); resetFrictionRandom(); });
+
+  it('advanceFriction no-ops when currentPiece is null — null is sticky disabled', () => {
+    const state = createFrictionState();
+    state.setCurrentFrictionPiece(null);
+    state.advanceFriction();  // should not change currentPiece
+    expect(state.getCurrentFrictionPiece()).toBeNull();
+  });
+
+  it('advanceFriction advances normally when currentPiece is a real piece', () => {
+    const state = createFrictionState();
+    state.setCurrentFrictionPiece('Rook');
+    state.setNextFrictionPiece('Queen');
+    state.advanceFriction();
+    expect(state.getCurrentFrictionPiece()).toBe('Queen');
+  });
+
+  it('advanceFriction randomizes nextPiece after advancing', () => {
+    setFrictionRandom(() => 0); // getNextFP() always returns Pawn
+    const state = createFrictionState();
+    state.setCurrentFrictionPiece('Rook');
+    state.setNextFrictionPiece('Bishop');
+    state.advanceFriction();
+    // currentPiece is now Bishop (was next); nextPiece is now Pawn (from seeded random)
+    expect(state.getCurrentFrictionPiece()).toBe('Bishop');
+    expect(state.getNextFrictionPiece()).toBe('Pawn');
+  });
+
+  it('null stays sticky across multiple advanceFriction calls', () => {
+    const state = createFrictionState();
+    state.setCurrentFrictionPiece(null);
+    state.advanceFriction();
+    state.advanceFriction();
+    state.advanceFriction();
+    expect(state.getCurrentFrictionPiece()).toBeNull();
+  });
+
+  it('null can be cleared by setting a real piece — advanceFriction resumes', () => {
+    const state = createFrictionState();
+    state.setCurrentFrictionPiece(null);
+    state.advanceFriction(); // no-op
+    expect(state.getCurrentFrictionPiece()).toBeNull();
+
+    state.setNextFrictionPiece('Knight');
+    state.setCurrentFrictionPiece('Pawn'); // re-enable with explicit piece
+    state.advanceFriction(); // should now advance
+    expect(state.getCurrentFrictionPiece()).toBe('Knight');
+  });
+
+  it('module-level advanceFriction no-ops when current is null', () => {
+    setCurrentFrictionPiece(null);
+    advanceFriction();
+    expect(getCurrentFrictionPiece()).toBeNull();
   });
 });
 

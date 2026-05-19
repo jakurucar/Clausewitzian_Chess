@@ -8,14 +8,7 @@
  */
 import { expect, Page, Locator } from '@playwright/test';
 import { test, loginAs } from './fixtures';
-
-// ─── Unique username helpers ───────────────────────────────────────────────────
-
-let _userCounter = 0;
-function nextUsernames(): { alice: string; bob: string } {
-  _userCounter++;
-  return { alice: `Alice${_userCounter}`, bob: `Bob${_userCounter}` };
-}
+import { nextUsernames } from './helpers';
 
 // ─── Shared helpers ───────────────────────────────────────────────────────────
 

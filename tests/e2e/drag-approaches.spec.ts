@@ -10,52 +10,15 @@
  *   B. KeyboardSensor via Space + arrow-key navigation
  *
  * Each approach has a DIAGNOSTIC single-move test followed by a full
- * king-march king-capture test. Tests are independent — helpers are copied,
- * not imported, so this file can be removed without affecting king-capture.
+ * king-march king-capture test. Tests are independent — setup uses shared
+ * helpers from helpers.ts; this file can be removed without affecting king-capture.
  *
  * TEST_COLOR is pinned to 'inviter' by global-setup.ts → Alice = white.
  * VITE_TEST_VC=0 → King Capture victory condition.
  */
 import { expect, Page } from '@playwright/test';
-import { test, loginAs } from './fixtures';
-
-// ─── Shared setup helpers (copied from king-capture.spec.ts) ─────────────────
-
-async function loginAndSetup(alice: Page, bob: Page): Promise<void> {
-  await loginAs(alice, 'Alice');
-  await loginAs(bob, 'Bob');
-
-  await expect(alice.getByRole('listitem').filter({ hasText: 'Bob' })).toBeVisible({ timeout: 5_000 });
-
-  await alice.getByRole('listitem').filter({ hasText: 'Bob' }).getByRole('button', { name: 'Invite' }).click();
-  await bob.getByRole('button', { name: 'Accept' }).click();
-  await Promise.all([alice.waitForURL('/setup'), bob.waitForURL('/setup')]);
-
-  await Promise.all([placePieces(alice), placePieces(bob)]);
-
-  await alice.getByRole('button', { name: 'Start Game' }).click();
-  await bob.getByRole('button', { name: 'Start Game' }).click();
-  await Promise.all([alice.waitForURL('/play'), bob.waitForURL('/play')]);
-}
-
-async function placePieces(page: Page): Promise<void> {
-  const spare = page.locator('[data-testid="spare-panel"]');
-  await expect(spare).toBeVisible({ timeout: 8_000 });
-
-  const isWhite = await spare.locator('button:has-text("♔")').count() > 0;
-  const kingSym    = isWhite ? '♔' : '♚';
-  const pawnSym    = isWhite ? '♙' : '♟';
-  const kingSquare = isWhite ? 'e1' : 'e8';
-  const pawnSquares = isWhite ? ['a2', 'b2', 'c2'] : ['a7', 'b7', 'c7'];
-
-  await spare.locator(`button:has-text("${kingSym}")`).first().click();
-  await page.locator(`[data-square="${kingSquare}"]`).click();
-
-  await spare.locator(`button:has-text("${pawnSym}")`).first().click();
-  for (const sq of pawnSquares) {
-    await page.locator(`[data-square="${sq}"]`).click();
-  }
-}
+import { test } from './fixtures';
+import { loginAndSetup } from './helpers';
 
 // ─── Approach A: MouseSensor via dispatchEvent ──────────────────────────────
 //

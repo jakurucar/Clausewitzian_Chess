@@ -1889,27 +1889,20 @@ describe('invite flow — disconnect mid-handshake', () => {
 // ─── startServer — MongoDB connection error path ─────────────────────────────
 
 describe('startServer — MongoDB init error path', () => {
-    it.skip(
-        'startServer calls callback(err) when mongoUtil.init returns an error — structural gap',
-        () => {
-            // WHY SKIPPED: app.js binds mongoUtil via require() at module load time as a
-            // plain object (not a vi.fn()).  The vi.mock() factory in this file returns
-            // plain functions, not spies, so vi.mocked() cannot override init per-test.
-            //
-            // Additionally, the http.Server instance is shared and already listening after
-            // beforeAll().  Calling startServer() a second time without closing the server
-            // would cause a port-already-in-use error (or silently succeed on port 0 but
-            // leave a dangling server).
-            //
-            // To cover this branch, a dedicated test file would need to:
-            //   1. Use vi.mock with vi.fn() so init can be overridden per-test.
-            //   2. NOT call startServer() in beforeAll — import it fresh per test.
-            //   3. Provide a mock http.Server that does not actually bind a port.
-            //
-            // This is a known structural gap documented here so future contributors know
-            // where to add coverage without repeating the investigation.
-        },
-    );
+    // startServer error-path coverage gap:
+    // app.js binds mongoUtil via require() at module load time as a plain object
+    // (not a vi.fn()). The vi.mock() factory in this file returns plain functions,
+    // not spies, so vi.mocked() cannot override init per-test.
+    //
+    // Additionally, the http.Server instance is shared and already listening after
+    // beforeAll(). Calling startServer() a second time without closing the server
+    // would cause a port-already-in-use error (or silently succeed on port 0 but
+    // leave a dangling server).
+    //
+    // To cover the callback(err) branch, a dedicated test file would need to:
+    //   1. Use vi.mock with vi.fn() so init can be overridden per-test.
+    //   2. NOT call startServer() in beforeAll — import it fresh per test.
+    //   3. Provide a mock http.Server that does not actually bind a port.
 
     it('mongo topology event listeners do not crash when fired', () => {
         // Lines 1023-1026 in app.js register event listeners on the mongo stub:

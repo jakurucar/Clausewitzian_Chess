@@ -18,73 +18,7 @@
  */
 import { expect, Page } from '@playwright/test';
 import { test, loginAs } from './fixtures';
-
-// ─── Unique username helpers ───────────────────────────────────────────────────
-
-let _userCounter = 0;
-function nextUsernames(): { alice: string; bob: string } {
-  _userCounter++;
-  return { alice: `Alice${_userCounter}`, bob: `Bob${_userCounter}` };
-}
-
-// T-09: drag capture in headless mode is a known platform limitation.
-// Covered by drag-headed.spec.ts in headed mode (npm run test:e2e:headed).
-// __onPieceDrop hook is used as a substitute in this file.
-test.skip('T-09: drag capture in headless mode — pointerWithin fails on occupied squares in headless Chromium', () => {
-  // This is a known platform limitation documented in docs/gotchas.md.
-  // Covered by drag-headed.spec.ts in headed mode (npm run test:e2e:headed).
-  // __onPieceDrop hook is used as a substitute in king-capture.spec.ts.
-});
-
-// ─── Shared setup helper ──────────────────────────────────────────────────────
-
-/**
- * Log in both players, run the invite flow, place pieces, and start the game.
- * Both pages land on /play before this resolves.
- *
- * Piece layout (mirrors game-play.spec.ts placePieces):
- *   White: King e1, Pawns a2 b2 c2
- *   Black: King e8, Pawns a7 b7 c7
- */
-async function loginAndSetup(alice: Page, bob: Page): Promise<void> {
-  const { alice: aliceName, bob: bobName } = nextUsernames();
-  await loginAs(alice, aliceName);
-  await loginAs(bob, bobName);
-
-  // Wait for Alice to see Bob before sending invite (joinlobby event is async)
-  await expect(alice.getByRole('listitem').filter({ hasText: bobName })).toBeVisible({ timeout: 5_000 });
-
-  // Invite flow
-  await alice.getByRole('listitem').filter({ hasText: bobName }).getByRole('button', { name: 'Invite' }).click();
-  await bob.getByRole('button', { name: 'Accept' }).click();
-  await Promise.all([alice.waitForURL('/setup'), bob.waitForURL('/setup')]);
-
-  // Place pieces for both sides, then start
-  await Promise.all([placePieces(alice), placePieces(bob)]);
-
-  await alice.getByRole('button', { name: 'Start Game' }).click();
-  await bob.getByRole('button', { name: 'Start Game' }).click();
-  await Promise.all([alice.waitForURL('/play'), bob.waitForURL('/play')]);
-}
-
-async function placePieces(page: Page): Promise<void> {
-  const spare = page.locator('[data-testid="spare-panel"]');
-  await expect(spare).toBeVisible({ timeout: 8_000 });
-
-  const isWhite = await spare.locator('button:has-text("♔")').count() > 0;
-  const kingSym    = isWhite ? '♔' : '♚';
-  const pawnSym    = isWhite ? '♙' : '♟';
-  const kingSquare = isWhite ? 'e1' : 'e8';
-  const pawnSquares = isWhite ? ['a2', 'b2', 'c2'] : ['a7', 'b7', 'c7'];
-
-  await spare.locator(`button:has-text("${kingSym}")`).first().click();
-  await page.locator(`[data-square="${kingSquare}"]`).click();
-
-  await spare.locator(`button:has-text("${pawnSym}")`).first().click();
-  for (const sq of pawnSquares) {
-    await page.locator(`[data-square="${sq}"]`).click();
-  }
-}
+import { loginAndSetup } from './helpers';
 
 /**
  * Drop a piece from one square to another by invoking Play.jsx's
@@ -294,7 +228,7 @@ test.describe('King capture → game-over modal (B-11)', () => {
       if (iter === 0) {
         await blackPage.evaluate(() => {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          (window as any).__frictionOverride('Pawn');
+          (window as any).__frictionOverride(null);
         });
       }
 
@@ -310,12 +244,6 @@ test.describe('King capture → game-over modal (B-11)', () => {
       if (moved) {
         pathIdx++;
         if (pathIdx === blackKingPath.length) break; // king-capture: no more turns
-        // advanceFriction fired — re-apply override so the next king move is
-        // also not friction-blocked.
-        await blackPage.evaluate(() => {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          (window as any).__frictionOverride('Pawn');
-        });
       } else {
         // Drop rejected — friction on king this turn. Black passes instead.
         await blackPass.click();

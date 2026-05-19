@@ -33,23 +33,37 @@ export function getFrictionPieceByVal(val: FrictionPieceValue): string {
 // in the same JS context do not share globals (ADV-D2 fix).
 // Use createFrictionState() in tests and wherever game isolation is needed.
 export class FrictionState {
-  private currentPiece: FrictionPieceValue = 'Pawn';
+  private currentPiece: FrictionPieceValue | null = 'Pawn';
   private nextPiece: FrictionPieceValue = 'Pawn';
 
+  // Pass null to enter sticky-disabled mode: currentPiece stays null until explicitly
+  // set to a real piece. Pass undefined (or omit) to pick a random piece via getNextFP().
   setCurrentFrictionPiece(fp?: FrictionPieceValue | null): void {
-    this.currentPiece = fp != null ? fp : getNextFP();
+    if (fp === null) {
+      this.currentPiece = null;
+    } else {
+      this.currentPiece = fp != null ? fp : getNextFP();
+    }
   }
 
   setNextFrictionPiece(fp?: FrictionPieceValue | null): void {
     this.nextPiece = fp != null ? fp : getNextFP();
   }
 
-  getCurrentFrictionPiece(): FrictionPieceValue {
+  getCurrentFrictionPiece(): FrictionPieceValue | null {
     return this.currentPiece;
   }
 
   getNextFrictionPiece(): FrictionPieceValue {
     return this.nextPiece;
+  }
+
+  // Advance friction: rotate nextPiece → currentPiece, randomize next.
+  // No-ops when currentPiece is null (sticky-disabled mode set via setCurrentFrictionPiece(null)).
+  advanceFriction(): void {
+    if (this.currentPiece === null) return;
+    this.currentPiece = this.nextPiece;
+    this.nextPiece = getNextFP();
   }
 
   resetFriction(): void {
@@ -63,6 +77,7 @@ export class FrictionState {
     pieceCapabilities: PieceCapabilities,
     game: { get(sq: string): { type: string; color: string } | null | undefined },
   ): boolean {
+    if (this.currentPiece === null) return false;
     const piece = game.get(source);
     if (!piece) return false;
     const sourceType = playerColor === 'white' ? piece.type.toUpperCase() : piece.type.toLowerCase();
@@ -91,8 +106,11 @@ export function setCurrentFrictionPiece(fp?: FrictionPieceValue | null): void {
 export function setNextFrictionPiece(fp?: FrictionPieceValue | null): void {
   _default.setNextFrictionPiece(fp);
 }
-export function getCurrentFrictionPiece(): FrictionPieceValue {
+export function getCurrentFrictionPiece(): FrictionPieceValue | null {
   return _default.getCurrentFrictionPiece();
+}
+export function advanceFriction(): void {
+  _default.advanceFriction();
 }
 export function getNextFrictionPiece(): FrictionPieceValue {
   return _default.getNextFrictionPiece();

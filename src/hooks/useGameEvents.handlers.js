@@ -19,18 +19,10 @@ import { useLobbyStore } from '../store/lobbyStore';
 import { getVisibleFEN } from '../game/fog';
 import { pieceCapabilitiesDefault } from '../game/piece-config';
 import {
-  setCurrentFrictionPiece as fpSetCurrent,
-  setNextFrictionPiece as fpSetNext,
+  advanceFriction,
   getCurrentFrictionPiece as fpGetCurrent,
   getNextFrictionPiece as fpGetNext,
 } from '../game/friction';
-
-export function advanceFriction() {
-  fpSetCurrent(fpGetNext());
-  fpSetNext(null);
-  useGameStore.getState().setCurrentFrictionPiece(fpGetCurrent());
-  useGameStore.getState().setNextFrictionPiece(fpGetNext());
-}
 
 export function makeOnMove(rulesRef, pendingMoveRef, playerName, gameId, playerColor) {
   return function onMove(msg) {
@@ -58,6 +50,8 @@ export function makeOnMove(rulesRef, pendingMoveRef, playerName, gameId, playerC
     useGameStore.getState().setActualFEN(fen);
     useGameStore.getState().setVisibleFEN(getVisibleFEN(fen, playerColor, caps));
     advanceFriction();
+    useGameStore.getState().setCurrentFrictionPiece(fpGetCurrent());
+    useGameStore.getState().setNextFrictionPiece(fpGetNext());
     // Mirror Play.jsx's executeMove/handlePass: keep gameStore.moveNumber in
     // sync with rulesRef so receiver-side reads see the same value as sender.
     useGameStore.getState().setMoveNumber(rulesRef.current.get_move_number());

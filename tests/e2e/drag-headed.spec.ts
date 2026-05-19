@@ -34,6 +34,8 @@
  */
 import { expect, Page } from '@playwright/test';
 import { test, loginAs } from './fixtures';
+import { PgnMove, MOVES as REPLAY_MOVES } from './pgn-helpers';
+import { loginAndSetupFullBoard } from './helpers';
 
 // ─── Shared setup helpers (copied from king-capture.spec.ts) ─────────────────
 
@@ -482,6 +484,184 @@ test.describe('Drag gesture — headed browser (real pointer events)', () => {
     expect(await hasPieceAt(alice, 'a3')).toBe(false);
     await expect(bob.getByRole('button', { name: 'Pass turn' })).toBeEnabled();
     await expect(alice.getByRole('button', { name: 'Pass turn' })).toBeDisabled();
+  });
+});
+
+// ─── PGN-replay headed variant ────────────────────────────────────────────────
+//
+// Moved from pgn-replay.spec.ts. The headless variant (via __onPieceDrop hook)
+// lives in pgn-replay.spec.ts; this variant exercises the real drag pipeline.
+// No conditional skip needed here — this file only runs under headed-drag.
+//
+// PGN data, parsePgn, REPLAY_MOVES, WHITE_LAYOUT, BLACK_LAYOUT, placeFullBoard,
+// uniqueReplayNames, and loginAndSetupFullBoard are imported from pgn-helpers
+// and helpers at the top of this file.
+
+/**
+ * Mouse-drag executor for the PGN replay. Returns true on best-effort
+ * completion; the actual turn-flip poll in replayGameHeaded is the
+ * authoritative success signal.
+ */
+async function mouseDrag(
+  page: Page,
+  from: string,
+  to: string,
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  _promotion?: string,
+): Promise<boolean> {
+  try {
+    const fromBox = await page.locator(`[data-square="${from}"]`).boundingBox();
+    const toBox = await page.locator(`[data-square="${to}"]`).boundingBox();
+    if (!fromBox || !toBox) return false;
+
+    const fx = fromBox.x + fromBox.width / 2;
+    const fy = fromBox.y + fromBox.height / 2;
+    const tx = toBox.x + toBox.width / 2;
+    const ty = toBox.y + toBox.height / 2;
+
+    await page.mouse.move(fx, fy);
+    await page.mouse.down();
+    await page.waitForTimeout(30);
+    await page.mouse.move(tx, ty, { steps: 12 });
+    await page.waitForTimeout(30);
+    await page.mouse.up();
+    await page.waitForTimeout(400);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function readFen(page: Page): Promise<string | null> {
+  try {
+    return await page.evaluate(() => {
+      const store = (window as unknown as {
+        __gameStore?: { getState: () => { actualFEN: string | null } };
+      }).__gameStore;
+      return store?.getState().actualFEN ?? null;
+    });
+  } catch {
+    return null;
+  }
+}
+
+interface ReplayResult {
+  completed: number;
+  skipped: number;
+  fenMismatches: number;
+  endedEarly: boolean;
+  endedAtPly: number | null;
+}
+
+async function replayGameHeaded(
+  alice: Page,
+  bob: Page,
+  moves: PgnMove[],
+): Promise<ReplayResult> {
+  let completed = 0;
+  let skipped = 0;
+  let fenMismatches = 0;
+  let endedEarly = false;
+  let endedAtPly: number | null = null;
+
+  const alicePass = alice.getByRole('button', { name: 'Pass turn' });
+  const bobPass = bob.getByRole('button', { name: 'Pass turn' });
+
+  for (let i = 0; i < moves.length; i++) {
+    const move = moves[i];
+    const whiteToMove = i % 2 === 0;
+    const activePage = whiteToMove ? alice : bob;
+    const activePass = whiteToMove ? alicePass : bobPass;
+
+    const aliceOver = await alice.locator('.mo-card').isVisible().catch(() => false);
+    const bobOver = await bob.locator('.mo-card').isVisible().catch(() => false);
+    if (aliceOver || bobOver) {
+      endedEarly = true;
+      endedAtPly = i;
+      break;
+    }
+
+    let isOurTurn = false;
+    const deadline = Date.now() + 3_000;
+    while (Date.now() < deadline) {
+      if (await activePass.isEnabled().catch(() => false)) {
+        isOurTurn = true;
+        break;
+      }
+      await activePage.waitForTimeout(100);
+    }
+    if (!isOurTurn) {
+      skipped++;
+      continue;
+    }
+
+    const reported = await mouseDrag(activePage, move.from, move.to, move.promotion);
+
+    let turnFlipped = false;
+    const settleDeadline = Date.now() + 1_500;
+    while (Date.now() < settleDeadline) {
+      if (await activePass.isDisabled().catch(() => false)) {
+        turnFlipped = true;
+        break;
+      }
+      await activePage.waitForTimeout(75);
+    }
+
+    if (turnFlipped) {
+      completed++;
+    } else {
+      skipped++;
+      const stillOurTurn = await activePass.isEnabled().catch(() => false);
+      if (stillOurTurn) {
+        await activePass.click().catch(() => {});
+        await activePage.waitForTimeout(200);
+      }
+      void reported;
+    }
+
+    if (completed > 0) {
+      const aliceFen = await readFen(alice);
+      const bobFen = await readFen(bob);
+      if (aliceFen && bobFen && aliceFen !== bobFen) {
+        fenMismatches++;
+      }
+    }
+  }
+
+  return { completed, skipped, fenMismatches, endedEarly, endedAtPly };
+}
+
+test.describe('pgn-replay headed: TCEC S15 Superfinal Game 61 (Stockfish vs Lc0)', () => {
+  /**
+   * Headed variant of the 163-half-move PGN replay. Drives moves via real
+   * `page.mouse` drag gestures so dnd-kit's pointer pipeline is exercised
+   * end-to-end — including captures onto occupied squares that headless
+   * Chromium cannot handle.
+   *
+   * Runs unconditionally here because drag-headed.spec.ts is only ever
+   * executed under the headed-drag Playwright project.
+   *
+   * Expected skips: at minimum 2 (O-O and O-O-O castling). Friction may add
+   * more. Assertions are on FEN sync and a minimum completed count.
+   */
+  test('headed: replays 163 half-moves via real mouse drag', async ({ alice, bob }) => {
+    // 163 drags × ~700-1000ms each ≈ 2-3 minutes of pure replay, plus setup.
+    // 12min covers heavy friction runs.
+    test.setTimeout(720_000);
+
+    await loginAndSetupFullBoard(alice, bob);
+
+    const result = await replayGameHeaded(alice, bob, REPLAY_MOVES);
+
+    // eslint-disable-next-line no-console
+    console.log(
+      `[pgn-replay headed] completed=${result.completed} skipped=${result.skipped} ` +
+      `fenMismatches=${result.fenMismatches} endedEarly=${result.endedEarly} ` +
+      `endedAtPly=${result.endedAtPly}`,
+    );
+
+    expect(result.fenMismatches).toBe(0);
+    expect(result.completed).toBeGreaterThan(20);
   });
 });
 

@@ -11,11 +11,9 @@
  *
  * Two test variants:
  *   1. headless (chromium project) — drives moves via `window.__onPieceDrop`.
- *   2. headed   (headed-drag project, opt-in via HEADED_MODE=1 or running with
- *      `npm run test:e2e:headed`) — drives moves via `page.mouse` drag.
- *
- * The headed test gates itself with `test.skip(!process.env.HEADED_MODE && …)`
- * so a normal `npm run test:e2e` only runs the headless variant.
+ *      Both variants are in this file.
+ *   2. headed   (headed-drag project) — drives moves via `page.mouse` drag.
+ *      Lives in drag-headed.spec.ts so it runs naturally under that project.
  *
  * Why this test matters:
  *   - 163 plies covers castling (O-O move 11, O-O-O move 24), promotion
@@ -34,210 +32,11 @@
  *   - maxTurns is injected to 200 via __gameStore.setMaxTurns after /play
  *     mounts — the slider caps at 60 and cannot reach 200 otherwise.
  */
-import { expect, Page, test as base } from '@playwright/test';
-import { test, loginAs } from './fixtures';
+import { expect, Page } from '@playwright/test';
+import { test } from './fixtures';
 import { Chess } from 'chess.js';
-
-// ─── PGN under test ──────────────────────────────────────────────────────────
-
-const PGN = `[Event "TCEC S15 Superfinal - Game 61"]
-[Site "TCEC"]
-[Date "2019.05.21"]
-[Round "61"]
-[White "Stockfish 19050918"]
-[Black "Lc0 v0.21.1-nT40.T8.610"]
-[Result "0-1"]
-[Opening "Trompovsky Attack, Hodgson-Abrahams Variation"]
-
-1. d4 Nf6 2. Bg5 Ne4 3. Bf4 c5 4. f3 Qa5+ 5. c3 Nf6 6. d5 Qb6 7. Bc1 d6 8. e4 e6 9. c4 g6 10. Ne2 Bg7 11. Nec3 O-O 12. Be2 Ne8 13. h4 h6 14. g4 Qd8 15. Be3 f5 16. f4 Qe7 17. h5 g5 18. Qd2 e5 19. fxg5 f4 20. Bf2 hxg5 21. Qd3 Nd7 22. Rg1 Bf6 23. Nd2 Qf7 24. O-O-O Bd8 25. Nf3 Kh7 26. Rg2 a6 27. Rdg1 Rg8 28. Qc2 Kh8 29. Kb1 Rb8 30. Ka1 Rb7 31. Nd1 Ba5 32. Nh4 Nf8 33. Bf3 b5 34. Nc3 Qe8 35. Nb1 Rb7 36. Nf5 Bxf5 37. gxf5 N8h7 38. h6 Bb4 39. Qe2 bxc4 40. Be1 Qd8 41. Nc3 Rb8 42. Kb1 Ba3 43. Na4 c3 44. Bxc3 Qd7 45. Qd1 Bb4 46. Ka1 Qb7 47. Qc2 a5 48. Qe2 Qd7 49. Qd1 c4 50. a3 Qb5 51. Qc2 Qe8 52. Be2 Qd7 53. Bf3 Qb5 54. Bd1 Bxc3 55. Nxc3 Qc5 56. Qd2 Qd4 57. Qe1 Qb6 58. Qd2 Rb7 59. a4 Qc5 60. Qe1 Rb4 61. Qd2 Qb6 62. Qc1 Qd4 63. Qc2 Rb3 64. Be2 Rxc3 65. Qxc3 Qxc3 66. bxc3 Nxe4 67. Bf3 Nef6 68. Be2 e4 69. Bxc4 g4 70. Rb2 Ng5 71. Rb6 Nf7 72. Bf1 f3 73. c4 Nd7 74. Rb7 Nfe5 75. f6 e3 76. Rb3 e2 77. Bxe2 fxe2 78. Re3 Nf3 79. f7 Rf8 80. Rxg4 e1=Q+ 81. Rxe1 Nxe1 82. Rg6 0-1`;
-
-interface PgnMove {
-  from: string;
-  to: string;
-  promotion?: string;
-  flags: string;
-  san: string;
-}
-
-/**
- * Parse a PGN string into an ordered list of verbose moves.
- *
- * chess.js's `loadPgn` validates strict move legality; this PGN has one move
- * that chess.js rejects (30...Rb7 — rook would need to pass through its own
- * pawn). We fall back to replaying moves one by one and skipping any that
- * chess.js rejects, so the test file loads even if the PGN has a defect. The
- * replay engine already handles skipped moves gracefully (friction, castling,
- * illegal moves all produce a pass), so a gap in the parsed sequence is fine.
- */
-function parsePgn(pgn: string): PgnMove[] {
-  // First try the fast path — chess.js loadPgn with default (non-strict) mode.
-  try {
-    const chess = new Chess();
-    chess.loadPgn(pgn);
-    return chess.history({ verbose: true }) as unknown as PgnMove[];
-  } catch {
-    // Fall through to move-by-move replay.
-  }
-
-  // Strip PGN headers, tokenise SAN tokens, and replay one move at a time.
-  // Moves that chess.js can't apply (illegal position or transcription error)
-  // are skipped; everything else is collected.
-  const sans = pgn
-    .replace(/\[.*?\]\s*/g, '')                 // remove header tags
-    .replace(/\d+\./g, ' ')                     // remove move numbers (1. 2. etc.)
-    .replace(/\{[^}]*\}/g, ' ')                 // remove comments
-    .replace(/\(.*?\)/g, ' ')                   // remove variations (simple, not nested)
-    .replace(/[01]-[01]|1\/2-1\/2/g, '')        // remove result token
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean);
-
-  const chess = new Chess();
-  const collected: PgnMove[] = [];
-
-  for (const san of sans) {
-    try {
-      const result = chess.move(san);
-      if (result) {
-        collected.push({
-          from: result.from,
-          to: result.to,
-          promotion: result.promotion,
-          flags: result.flags,
-          san: result.san,
-        });
-      }
-    } catch {
-      // Skip moves that chess.js rejects — transcription errors, e.g. Rb7
-      // where Black's own pawn blocks. The replay test treats them as passes.
-      // eslint-disable-next-line no-console
-      console.warn(`[parsePgn] skipping unresolvable SAN: ${san}`);
-    }
-  }
-
-  return collected;
-}
-
-const MOVES: PgnMove[] = parsePgn(PGN);
-
-// ─── Setup: place the full chess starting position (32 pieces) ───────────────
-
-/**
- * Squares for the white army in the standard chess starting position. The
- * order matters slightly: for each piece *type*, we click the spare-panel
- * piece once, then click every destination square that wants that type.
- * That's faster (and less click-flake-prone) than re-selecting from the
- * spare panel for every single placement.
- */
-const WHITE_LAYOUT: Array<{ glyph: string; squares: string[] }> = [
-  { glyph: '♔', squares: ['e1'] },
-  { glyph: '♕', squares: ['d1'] },
-  { glyph: '♖', squares: ['a1', 'h1'] },
-  { glyph: '♗', squares: ['c1', 'f1'] },
-  { glyph: '♘', squares: ['b1', 'g1'] },
-  { glyph: '♙', squares: ['a2', 'b2', 'c2', 'd2', 'e2', 'f2', 'g2', 'h2'] },
-];
-
-const BLACK_LAYOUT: Array<{ glyph: string; squares: string[] }> = [
-  { glyph: '♚', squares: ['e8'] },
-  { glyph: '♛', squares: ['d8'] },
-  { glyph: '♜', squares: ['a8', 'h8'] },
-  { glyph: '♝', squares: ['c8', 'f8'] },
-  { glyph: '♞', squares: ['b8', 'g8'] },
-  { glyph: '♟', squares: ['a7', 'b7', 'c7', 'd7', 'e7', 'f7', 'g7', 'h7'] },
-];
-
-/**
- * Place a full 16-piece army for whichever color this client was assigned.
- * Color is detected from the spare panel — `TEST_COLOR=inviter` makes Alice
- * white deterministically, but the helper is symmetric.
- *
- * Standard-position budget = 41/42 — fits the default Setup budget exactly.
- */
-async function placeFullBoard(page: Page): Promise<void> {
-  const spare = page.locator('[data-testid="spare-panel"]');
-  await expect(spare).toBeVisible({ timeout: 8_000 });
-
-  const isWhite = (await spare.locator('button:has-text("♔")').count()) > 0;
-  const layout = isWhite ? WHITE_LAYOUT : BLACK_LAYOUT;
-
-  for (const { glyph, squares } of layout) {
-    // Re-select the piece from the spare panel for every glyph. Setup.jsx
-    // keeps the piece selected after a placement, so a single click per
-    // glyph + N square clicks places N pieces of that type.
-    await spare.locator(`button:has-text("${glyph}")`).first().click();
-    for (const sq of squares) {
-      await page.locator(`[data-square="${sq}"]`).click();
-    }
-  }
-}
-
-/**
- * Generate unique username pair per test run to avoid conflicts with stale
- * in-memory server state from previous runs (server rejects duplicate logins).
- * Uses a timestamp suffix so each invocation gets fresh names.
- */
-function uniqueNames(): { alice: string; bob: string } {
-  const ts = Date.now().toString(36).slice(-5).toUpperCase();
-  return { alice: `PgnA${ts}`, bob: `PgnB${ts}` };
-}
-
-/**
- * Log in both players, run the invite flow, place full boards, start game,
- * then inject maxTurns=200 on both clients via __gameStore.
- *
- * WHY store injection and not the GameSettingsModal slider: the Turn limit
- * slider has min=4 max=60 — it cannot reach 200. Injecting via
- * __gameStore.setMaxTurns after /play mounts is the correct approach. Both
- * players receive the injection independently because the store is
- * client-local and does NOT propagate via socket (the socket path only
- * carries the slider-ranged value set during setup).
- */
-async function loginAndSetupFullBoard(alice: Page, bob: Page): Promise<void> {
-  const { alice: aliceName, bob: bobName } = uniqueNames();
-  await loginAs(alice, aliceName);
-  await loginAs(bob, bobName);
-
-  await expect(alice.getByRole('listitem').filter({ hasText: bobName }))
-    .toBeVisible({ timeout: 5_000 });
-
-  await alice.getByRole('listitem').filter({ hasText: bobName })
-    .getByRole('button', { name: 'Invite' }).click();
-  await bob.getByRole('button', { name: 'Accept' }).click();
-  await Promise.all([alice.waitForURL('/setup'), bob.waitForURL('/setup')]);
-
-  // Sequential placement (per memory: Promise.all on placement races).
-  await placeFullBoard(alice);
-  await placeFullBoard(bob);
-
-  await alice.getByRole('button', { name: 'Start Game' }).click();
-  await bob.getByRole('button', { name: 'Start Game' }).click();
-
-  // First Start click opens the marks-pending warning dialog when marks
-  // haven't settled. We didn't open Game Settings → no marks are flagged
-  // pending by default, so canStart is true and Start advances straight to
-  // /play. If the warning dialog ever appears, the test will fail on the
-  // waitForURL below — we don't try to dismiss it here.
-  await Promise.all([alice.waitForURL('/play'), bob.waitForURL('/play')]);
-
-  // Inject maxTurns=200 on both clients. The default cap (20) would end the
-  // game before ply 40; this 82-move game needs 163 plies. The slider only
-  // goes to 60 so direct store injection is the only path.
-  await Promise.all([
-    alice.evaluate(() => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const store = (window as any).__gameStore;
-      if (!store) throw new Error('__gameStore not exposed — was VITE_TEST_MODE set at build time?');
-      store.getState().setMaxTurns(200);
-    }),
-    bob.evaluate(() => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const store = (window as any).__gameStore;
-      if (!store) throw new Error('__gameStore not exposed — was VITE_TEST_MODE set at build time?');
-      store.getState().setMaxTurns(200);
-    }),
-  ]);
-}
+import { PgnMove, MOVES } from './pgn-helpers';
+import { loginAndSetupFullBoard } from './helpers';
 
 // ─── Move executors ──────────────────────────────────────────────────────────
 
@@ -275,44 +74,6 @@ async function hookDrop(
     // before the next iteration polls turn state.
     await page.waitForTimeout(150);
     return result === true;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Headed executor — drives via `page.mouse` drag. The drag emits real
- * pointer events through the OS pipeline so dnd-kit can resolve capture
- * targets (the case where headless CDP fails on occupied squares).
- *
- * Returns true on best-effort completion; rejection is detected by the
- * turn-state poll inside replayGame, not by inspecting the drag itself.
- */
-async function mouseDrag(
-  page: Page,
-  from: string,
-  to: string,
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  _promotion?: string,
-): Promise<boolean> {
-  try {
-    const fromBox = await page.locator(`[data-square="${from}"]`).boundingBox();
-    const toBox = await page.locator(`[data-square="${to}"]`).boundingBox();
-    if (!fromBox || !toBox) return false;
-
-    const fx = fromBox.x + fromBox.width / 2;
-    const fy = fromBox.y + fromBox.height / 2;
-    const tx = toBox.x + toBox.width / 2;
-    const ty = toBox.y + toBox.height / 2;
-
-    await page.mouse.move(fx, fy);
-    await page.mouse.down();
-    await page.waitForTimeout(30);
-    await page.mouse.move(tx, ty, { steps: 12 });
-    await page.waitForTimeout(30);
-    await page.mouse.up();
-    await page.waitForTimeout(400);
-    return true;
   } catch {
     return false;
   }
@@ -371,8 +132,6 @@ async function readFen(page: Page): Promise<string | null> {
  * Promotion note:
  *   - Move 80: e1=Q+ → chess.js emits {from:'f2', to:'e1', promotion:'q'}.
  *     __onPieceDrop auto-detects the back-rank pawn drop and adds promotion:'q'.
- *     The mouseDrag executor has no promotion awareness — the promotion dialog
- *     (if any) must be handled separately in headed mode.
  */
 async function replayGame(
   alice: Page,
@@ -423,14 +182,13 @@ async function replayGame(
     }
 
     // Execute the move. The executor returns true on apparent success;
-    // for hookDrop that's the literal handleDrop result, for mouseDrag we
-    // verify by polling turn state below.
+    // for hookDrop that's the literal handleDrop result — we still verify
+    // by polling turn state below for reliability.
     const reported = await executeMove(activePage, move.from, move.to, move.promotion);
 
     // Confirm the move applied by checking the turn flipped (active pass
     // became disabled). This is more reliable than trusting the executor
-    // return value — in headed mode mouseDrag always returns true but the
-    // drop may have been rejected by friction or dnd-kit.
+    // return value alone.
     let turnFlipped = false;
     const settleDeadline = Date.now() + 1_500;
     while (Date.now() < settleDeadline) {
@@ -654,41 +412,5 @@ test.describe('pgn-replay: TCEC S15 Superfinal Game 61 (Stockfish vs Lc0)', () =
     expect(result.executed + result.injected).toBeGreaterThan(80);
   });
 
-  /**
-   * Headed variant — opt-in. Runs only under the `headed-drag` project
-   * (`npm run test:e2e:headed`). Drives moves through real `page.mouse`
-   * drag gestures so dnd-kit's pointer pipeline is exercised end-to-end.
-   *
-   * Skipped silently in the headless project to keep the default test run
-   * fast.
-   */
-  test('headed: replays 163 half-moves via real mouse drag', async ({ alice, bob }, testInfo) => {
-    // Only run under the headed-drag project. In the chromium project this
-    // test no-ops out.
-    test.skip(
-      testInfo.project.name !== 'headed-drag',
-      'Headed-only — run with `npm run test:e2e:headed`',
-    );
-
-    // 163 drags × ~700-1000ms each ≈ 2-3 minutes of pure replay, plus setup.
-    // 12min covers heavy friction runs.
-    test.setTimeout(720_000);
-
-    await loginAndSetupFullBoard(alice, bob);
-
-    const result = await replayGame(alice, bob, MOVES, mouseDrag);
-
-    // eslint-disable-next-line no-console
-    console.log(
-      `[pgn-replay headed] completed=${result.completed} skipped=${result.skipped} ` +
-      `fenMismatches=${result.fenMismatches} endedEarly=${result.endedEarly} ` +
-      `endedAtPly=${result.endedAtPly}`,
-    );
-
-    expect(result.fenMismatches).toBe(0);
-    expect(result.completed).toBeGreaterThan(20);
-  });
 });
 
-// Suppress unused-import warning if base/test go unused in some build paths.
-void base;

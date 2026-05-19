@@ -6,60 +6,7 @@
  */
 import { expect, Page } from '@playwright/test';
 import { test, loginAs } from './fixtures';
-
-// ─── Unique username helpers ───────────────────────────────────────────────────
-
-let _userCounter = 0;
-function nextUsernames(): { alice: string; bob: string } {
-  _userCounter++;
-  return { alice: `Alice${_userCounter}`, bob: `Bob${_userCounter}` };
-}
-
-// ─── Shared helpers ───────────────────────────────────────────────────────────
-
-async function loginAndSetup(alice: Page, bob: Page) {
-  const { alice: aliceName, bob: bobName } = nextUsernames();
-  await loginAs(alice, aliceName);
-  await loginAs(bob, bobName);
-  // Wait for Alice to see Bob before sending invite (joinlobby event may be async)
-  await expect(alice.getByRole('listitem').filter({ hasText: bobName })).toBeVisible({ timeout: 5_000 });
-
-  // Invite flow
-  await alice.getByRole('listitem').filter({ hasText: bobName }).getByRole('button', { name: 'Invite' }).click();
-  await bob.getByRole('button', { name: 'Accept' }).click();
-  await Promise.all([alice.waitForURL('/setup'), bob.waitForURL('/setup')]);
-
-  // Place minimum valid army for each side (King + 3 pawns)
-  await Promise.all([
-    placePieces(alice),
-    placePieces(bob),
-  ]);
-
-  // Both click Start
-  await alice.getByRole('button', { name: 'Start Game' }).click();
-  await bob.getByRole('button', { name: 'Start Game' }).click();
-  await Promise.all([alice.waitForURL('/play'), bob.waitForURL('/play')]);
-}
-
-async function placePieces(page: Page) {
-  const spare = page.locator('[data-testid="spare-panel"]');
-  await expect(spare).toBeVisible({ timeout: 8_000 });
-
-  // Detect player color from spare panel — server assigns randomly
-  const isWhite = await spare.locator('button:has-text("♔")').count() > 0;
-  const kingSym  = isWhite ? '♔' : '♚';
-  const pawnSym  = isWhite ? '♙' : '♟';
-  const kingSquare = isWhite ? 'e1' : 'e8';
-  const pawnSquares = isWhite ? ['a2', 'b2', 'c2'] : ['a7', 'b7', 'c7'];
-
-  await spare.locator(`button:has-text("${kingSym}")`).first().click();
-  await page.locator(`[data-square="${kingSquare}"]`).click();
-
-  await spare.locator(`button:has-text("${pawnSym}")`).first().click();
-  for (const sq of pawnSquares) {
-    await page.locator(`[data-square="${sq}"]`).click();
-  }
-}
+import { loginAndSetup, loginAndSetupWith, nextUsernames, placePieces } from './helpers';
 
 // ─── Fog isolation ────────────────────────────────────────────────────────────
 
@@ -679,17 +626,7 @@ async function placeKingAndRooks(page: Page): Promise<void> {
  * Rooks, start game.
  */
 async function loginAndSetupRooks(alice: Page, bob: Page): Promise<void> {
-  const { alice: aliceName, bob: bobName } = nextUsernames();
-  await loginAs(alice, aliceName);
-  await loginAs(bob, bobName);
-  await expect(alice.getByRole('listitem').filter({ hasText: bobName })).toBeVisible({ timeout: 5_000 });
-  await alice.getByRole('listitem').filter({ hasText: bobName }).getByRole('button', { name: 'Invite' }).click();
-  await bob.getByRole('button', { name: 'Accept' }).click();
-  await Promise.all([alice.waitForURL('/setup'), bob.waitForURL('/setup')]);
-  await Promise.all([placeKingAndRooks(alice), placeKingAndRooks(bob)]);
-  await alice.getByRole('button', { name: 'Start Game' }).click();
-  await bob.getByRole('button', { name: 'Start Game' }).click();
-  await Promise.all([alice.waitForURL('/play'), bob.waitForURL('/play')]);
+  await loginAndSetupWith(alice, bob, placeKingAndRooks);
 }
 
 test.describe('Real capture via game pipeline', () => {

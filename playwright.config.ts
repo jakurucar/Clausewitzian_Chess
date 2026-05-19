@@ -51,7 +51,7 @@ export default defineConfig({
         // a little extra headroom.
         actionTimeout: 10_000,
       },
-      testMatch: ['**/drag-headed.spec.ts', '**/pgn-replay.spec.ts'],
+      testMatch: ['**/drag-headed.spec.ts'],
     },
   ],
 });
