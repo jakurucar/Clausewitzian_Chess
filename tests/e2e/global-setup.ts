@@ -50,9 +50,12 @@ export default async function globalSetup(): Promise<void> {
     env: {
       ...process.env,
       // Pin non-deterministic sources for all E2E tests
-      TEST_COLOR: 'inviter',      // inviter always gets white
-      VITE_TEST_VC: '0',          // friction variant index 0
+      TEST_COLOR: 'inviter',           // inviter always gets white
+      VITE_TEST_VC: '0',               // friction variant index 0
       NODE_ENV: 'test',
+      TEST_RATE_LIMIT_DISABLE: 'true', // prevent IP rate limits from throttling test connections
+      TEST_TOKEN_DISABLE: 'true',      // allow E2E tests to login without session token exchange
+      TEST_USERNAME_DISABLE: 'true',   // allow E2E tests to use non-vocabulary usernames
     },
     // Pipe stdout/stderr so we can detect the "listening" message.
     // The server logs MongoDB errors to stderr; those are non-fatal —

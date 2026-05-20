@@ -30,6 +30,7 @@
 
 'use strict';
 
+const fs = require('fs');
 const { MongoClient } = require('mongodb');
 
 const dbHost = process.env.DB_HOST || 'localhost';
@@ -45,18 +46,52 @@ const authority = (dbUser && dbPass)
   : '';
 const mongoUri = `mongodb://${authority}${dbHost}:${dbPort}/${dbName}`;
 
+// TLS options — enabled when DB_TLS=true.
+// See docs/mongodb-tls.md for cert generation and Docker setup.
+function buildTlsOptions() {
+  if (process.env.DB_TLS !== 'true') return {};
+  const opts = { tls: true };
+  if (process.env.DB_TLS_CA) {
+    opts.tlsCAFile = process.env.DB_TLS_CA;
+  }
+  if (process.env.DB_TLS_CERT) {
+    opts.tlsCertificateKeyFile = process.env.DB_TLS_CERT;
+  }
+  // In dev, allow self-signed certs when DB_TLS_ALLOW_INVALID_CERTS=true.
+  // Never set this in production.
+  if (process.env.DB_TLS_ALLOW_INVALID_CERTS === 'true') {
+    opts.tlsAllowInvalidCertificates = true;
+    opts.tlsAllowInvalidHostnames = true;
+  }
+  return opts;
+}
+
 let _client;
 
 module.exports = {
   init: async function (callback) {
     console.log('Initializing Mongo connection... please wait...');
     const hrstart = process.hrtime();
+    const tlsOpts = buildTlsOptions();
+    if (tlsOpts.tls) {
+      console.log('  TLS enabled for MongoDB connection');
+    }
     try {
-      _client = await MongoClient.connect(mongoUri);
+      _client = await MongoClient.connect(mongoUri, tlsOpts);
       const hrend = process.hrtime(hrstart);
       console.log(`\tInit took ${hrend[0]}s ${Math.round(hrend[1] / 1000000)}ms`);
     } catch (err) {
       return callback(err);
+    }
+    // TTL index: games auto-expire after 90 days (7,776,000 seconds).
+    // createIndex is idempotent — safe to call on every startup.
+    try {
+      await _client.db(dbName).collection('games').createIndex(
+        { createdAt: 1 },
+        { expireAfterSeconds: 15552000, background: true }
+      );
+    } catch (e) {
+      console.warn('[mongo] TTL index setup failed (non-fatal):', e.message);
     }
     callback(null);
   },

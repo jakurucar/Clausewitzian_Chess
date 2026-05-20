@@ -36,7 +36,26 @@ require('dotenv').config();
 let express = require('express');
 const util = require('util');
 const { v4: uuidv4 } = require('uuid');
+const helmet = require('helmet');
+const { isValidUsername } = require('./src/lib/usernames.js');
 let app = express();
+app.use(
+    helmet({
+        contentSecurityPolicy: {
+            directives: {
+                defaultSrc: ["'self'"],
+                scriptSrc: ["'self'"],
+                styleSrc: ["'self'", "'unsafe-inline'"],
+                imgSrc: ["'self'", 'data:'],
+                connectSrc: ["'self'", 'ws:', 'wss:'],
+                fontSrc: ["'self'"],
+                frameAncestors: ["'none'"],
+                objectSrc: ["'none'"],
+                baseUri: ["'self'"],
+            },
+        },
+    })
+);
 app.use(express.static('dist'));
 app.use(express.static('dashboard'));
 let http = require('http').Server(app);
@@ -48,6 +67,32 @@ let io = new Server(http, {
         origin: process.env.CORS_ORIGIN || '*',
         methods: ['GET', 'POST'],
     },
+    maxHttpBufferSize: 1e6,
+});
+
+if (!process.env.CORS_ORIGIN) {
+    if (process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'test') {
+        console.warn('[DEV] CORS_ORIGIN not set — allowing all origins. Do not deploy without it.');
+    } else {
+        throw new Error('[SECURITY] CORS_ORIGIN must be set. Refusing to start. Set NODE_ENV=development to run without it.');
+    }
+}
+
+const _ipConnectionCounts = new Map();
+io.use((socket, next) => {
+    if (process.env.TEST_RATE_LIMIT_DISABLE === 'true') return next();
+    const ip = getClientIp(socket);
+    const count = (_ipConnectionCounts.get(ip) || 0) + 1;
+    if (count > 10) {
+        return next(new Error('Too many connections from this IP'));
+    }
+    _ipConnectionCounts.set(ip, count);
+    socket.on('disconnect', () => {
+        const remaining = (_ipConnectionCounts.get(ip) || 1) - 1;
+        if (remaining <= 0) _ipConnectionCounts.delete(ip);
+        else _ipConnectionCounts.set(ip, remaining);
+    });
+    next();
 });
 
 // Set port to the port specified by the environment variable, or if not specified, use port 3000
@@ -71,6 +116,82 @@ const DEFAULT_MATCH_SETTINGS = { maxTurns: 20, maxBudget: 42, fullFog: false };
 
 // Numeric fields in matchSettings that support split (midpoint) resolution.
 const MATCH_SETTINGS_NUMERIC = new Set(['maxTurns', 'maxBudget']);
+
+const _ipRateLimits = new Map();
+
+function getClientIp(socket) {
+    if (process.env.TRUST_PROXY === 'true') {
+        const xff = socket.handshake.headers['x-forwarded-for'];
+        if (xff) return xff.split(',').at(-1).trim();
+    }
+    return socket.handshake.address;
+}
+
+function isRateLimited(socket, key, maxCalls, windowMs) {
+    if (process.env.TEST_RATE_LIMIT_DISABLE === 'true') return false;
+    const now = Date.now();
+    const mapKey = `${getClientIp(socket)}:${key}`;
+    const history = (_ipRateLimits.get(mapKey) || []).filter((t) => now - t < windowMs);
+    history.push(now);
+    _ipRateLimits.set(mapKey, history);
+    return history.length > maxCalls;
+}
+
+setInterval(() => {
+    const now = Date.now();
+    const LONGEST_WINDOW = 3600000;
+    for (const [k, timestamps] of _ipRateLimits) {
+        if (timestamps.every((t) => now - t >= LONGEST_WINDOW)) {
+            _ipRateLimits.delete(k);
+        }
+    }
+}, 5 * 60 * 1000).unref();
+
+function isValidFenString(value) {
+    if (typeof value !== 'string') return false;
+    if (value.length === 0 || value.length > 100) return false;
+    const parts = value.split(' ');
+    if (parts.length < 2) return false;
+    const ranks = parts[0].split('/');
+    if (ranks.length !== 8) return false;
+    for (const rank of ranks) {
+        if (!/^[1-8pPnNbBrRqQkK]+$/.test(rank)) return false;
+        const squares = rank.split('').reduce((sum, c) => sum + (/[1-8]/.test(c) ? parseInt(c, 10) : 1), 0);
+        if (squares !== 8) return false;
+    }
+    if (!/^[wb]$/.test(parts[1])) return false;
+    const board = parts[0];
+    return board.includes('k') && board.includes('K');
+}
+
+function buildPGN({ players, vcMetrics, gameEndReason, startedAt, moves }) {
+    const whiteWon = vcMetrics && vcMetrics.white && vcMetrics.white.won ? '1' : '0';
+    const blackWon = vcMetrics && vcMetrics.black && vcMetrics.black.won ? '1' : '0';
+    const date = new Date(startedAt || Date.now()).toISOString().split('T')[0];
+    const vc = (vcMetrics && vcMetrics.white && vcMetrics.white.victoryCondition) || 'unknown';
+    const header = [
+        `[White "${(players && players.white) || 'unknown'}"]`,
+        `[Black "${(players && players.black) || 'unknown'}"]`,
+        `[Date "${date}"]`,
+        `[Result "*"]`,
+        `[SetUp "1"]`,
+        `[VictoryCondition "${vc}"]`,
+        `[WhiteWon "${whiteWon}"]`,
+        `[BlackWon "${blackWon}"]`,
+        `[GameEndReason "${gameEndReason || 'unknown'}"]`,
+    ].join('\n');
+
+    let moveText = '';
+    let moveNum = 1;
+    (moves || []).forEach((m, i) => {
+        const san = typeof m === 'string' ? m : (m.san || `${m.from}${m.to}`);
+        if (i % 2 === 0) moveText += `${moveNum}. `;
+        moveText += `${san} `;
+        if (i % 2 === 1) moveNum++;
+    });
+
+    return `${header}\n\n${moveText.trim()}`;
+}
 
 // Returns 'white' or 'black' for userId in the given game, or null if not found.
 function getPlayerColor(gameId, userId) {
@@ -187,33 +308,32 @@ function emitLoginAndJoinLobby(socket, userId) {
  * @param socket - the user's socket connection
  * @param userId - the username the user signed in with
  */
-function doLogin(socket, userId) {
+function doLogin(socket, userId, token) {
+    // KNOWN ARCHITECTURAL LIMITATION (A07): username-as-identity, no persistent credential.
+    // Session token validates the login originated from this socket connection.
+    if (process.env.TEST_TOKEN_DISABLE !== 'true') {
+        if (!token || token !== socket.sessionToken) {
+            socket.emit('loginfailure', { reason: 'Invalid session token.' });
+            return;
+        }
+    }
+
     const trimmedUserId = typeof userId === 'string' ? userId.trim() : '';
-    socket.userId = trimmedUserId;
-
-    // L-12: reject empty usernames and those longer than 30 characters
-    if (trimmedUserId.length === 0 || trimmedUserId.length > 30) {
-        socket.emit('loginfailure', trimmedUserId);
+    // In test mode, allow arbitrary usernames for test readability.
+    // In production, only vocabulary names are accepted.
+    const usernameOk = process.env.TEST_USERNAME_DISABLE === 'true'
+        ? /^[a-zA-Z0-9_-]{1,30}$/.test(trimmedUserId)
+        : isValidUsername(trimmedUserId);
+    if (!usernameOk) {
+        socket.emit('loginfailure', { reason: 'Invalid username. Please use the assigned name.' });
         return;
     }
-
-    // Reject usernames with characters outside the safe set — prevents injection via userId.
-    if (!/^[a-zA-Z0-9_-]+$/.test(trimmedUserId)) {
-        socket.emit('loginfailure', {
-            reason: 'Username may only contain letters, numbers, underscores, and hyphens.',
-        });
-        return;
-    }
-
     if (users[trimmedUserId]) {
-        // Username taken
-        socket.emit('loginfailure', trimmedUserId);
+        socket.emit('loginfailure', { reason: 'Username already taken.' });
         return;
     }
-
-    console.log('creating new user');
+    socket.userId = trimmedUserId;
     users[trimmedUserId] = { userId: trimmedUserId, games: {} };
-
     emitLoginAndJoinLobby(socket, trimmedUserId);
 }
 
@@ -227,6 +347,7 @@ function doLogin(socket, userId) {
  * @param userId
  */
 function doLobbyRejoin(socket, userId) {
+    if (socket.userId !== userId) return;
     // Callers are responsible for verifying userId === socket.userId before calling.
     // This re-assignment is defensive re-binding (e.g. after a transport reconnect),
     // not re-authentication — the auth contract lives in the caller.
@@ -262,7 +383,9 @@ function handleGameCleanupWithDroppedPlayer(gameId, userId, otherUser) {
 
     try {
         if (users[otherUser]) {
-            io.emit('updategames', { userId: otherUser, games: Object.keys(users[otherUser].games) });
+            if (lobbyUsers[otherUser]) {
+                lobbyUsers[otherUser].emit('updategames', { userId: otherUser, games: Object.keys(users[otherUser].games) });
+            }
         }
         console.log(util.format('\tGame deleted from active games: %s', gameId));
     } catch (e) {
@@ -282,7 +405,9 @@ app.use(function (req, res) {
 
 // Socket.io connection event handler
 io.on('connection', function (socket) {
-    console.log('new connection ' + socket);
+    socket.sessionToken = uuidv4();
+    socket.emit('sessionToken', socket.sessionToken);
+    console.log('new connection ' + socket.id);
 
     //////////////////////////
     // Socket event handling
@@ -290,8 +415,7 @@ io.on('connection', function (socket) {
 
     socket.on('error', function (err) {
         console.error('!!! Caught error: ', err);
-        // TODO: Should handle errors appropriately here
-        persistToMongoDB('errors', { error: err });
+        persistToMongoDB('errors', { error: String(err), timestamp: Date.now() });
     });
 
     // Client OR Server is disconnecting, but can still be leaving rooms
@@ -305,7 +429,6 @@ io.on('connection', function (socket) {
         let userId = socket.userId;
 
         console.log(util.format('Got disconnect on user %s: %s', userId, reason));
-        persistToMongoDB('disconnect', { userID: userId, reason: reason });
         // ADV-A8: clean up EVERY active game the user is in, not just the first
         // or last one. The previous implementation used forEach with `return`,
         // which only skips a single iteration — so when a user was in multiple
@@ -358,15 +481,20 @@ io.on('connection', function (socket) {
     ///////////////////
 
     // login event is fired when user logs in on the login screen
-    socket.on('login', function (userId) {
-        doLogin(socket, userId);
-        // Intentional: log ALL login attempts (including failed ones) before sanitization —
-        // the raw userId is the audit artifact. doLogin handles sanitization/rejection separately.
-        persistToMongoDB('login', { userID: userId });
+    socket.on('login', function (msg) {
+        const username = typeof msg === 'object' && msg !== null ? msg.username : msg;
+        const token = typeof msg === 'object' && msg !== null ? msg.token : null;
+        if (isRateLimited(socket, 'login', 3, 60000)) {
+            socket.emit('loginfailure', { reason: 'Too many login attempts. Please wait.' });
+            return;
+        }
+        doLogin(socket, username, token);
+        // Login audit removed — part of MongoDB consolidation
     });
 
     // When user leaves game and joins the lobby
     socket.on('lobby', function (userId) {
+        if (isRateLimited(socket, 'lobby', 5, 60000)) return;
         if (userId !== socket.userId) {
             socket.emit('autherror', { event: 'lobby', message: 'userId mismatch' });
             return;
@@ -377,6 +505,8 @@ io.on('connection', function (socket) {
     // TODO: rename to something more appropriate, this is initiated by the inviter receiving an invite accepted
     //  response from the invitee... so it's really starting a game off, and no longer an "invite"
     socket.on('invite', function (opponentId) {
+        if (isRateLimited(socket, 'gamecreate_min', 10, 60000)) return;   // 10/minute burst limit
+        if (isRateLimited(socket, 'gamecreate_hr', 100, 3600000)) return;  // 100/hour sustained limit
         // Prevent a user from inviting themselves — would create a game where white === black,
         // corrupting users[game.users.white/black] references (they resolve to the same object).
         if (opponentId === socket.userId) {
@@ -384,10 +514,9 @@ io.on('connection', function (socket) {
             return;
         }
         console.log('Initiating game: ' + socket.userId + ' --> ' + opponentId);
-        persistToMongoDB('initiatinggame', { inviter: socket.userId, invitee: opponentId });
 
-        socket.broadcast.emit('leavelobby', socket.userId);
-        socket.broadcast.emit('leavelobby', opponentId);
+        Object.values(lobbyUsers).forEach((s) => s.emit('leavelobby', socket.userId));
+        Object.values(lobbyUsers).forEach((s) => s.emit('leavelobby', opponentId));
 
         // TEST_COLOR env var: 'inviter' forces inviter=white, 'invitee' forces invitee=white; else random
         const colorSeed = process.env.TEST_COLOR;
@@ -402,6 +531,8 @@ io.on('connection', function (socket) {
             users: { white: whiteId, black: blackId },
             startedAt: Date.now(),
             moveCount: 0,
+            moves: [],
+            initialFEN: null,
             settings: {
                 matchSettings: { maxTurns: 20, maxBudget: 42, fullFog: false },
                 pieceCapabilities: null,
@@ -427,7 +558,6 @@ io.on('connection', function (socket) {
         users[game.users.black].games[game.id] = game.id;
 
         console.log('starting game: ' + game.id);
-        persistToMongoDB('initiatinggame', { gameid: game.id });
 
         const whiteSocket = lobbyUsers[game.users.white];
         const blackSocket = lobbyUsers[game.users.black];
@@ -452,10 +582,11 @@ io.on('connection', function (socket) {
         //  emit the gameadd until the game actually starts, in which case we'd need our hands on the game
         //  state... could have a user emit a new event with the game id and state to trigger a gameadd
         //  for the Dashboard...
-        socket.broadcast.emit('gameadd', { gameId: game.id, gameState: game });
+        Object.values(lobbyUsers).forEach((s) => s.emit('gameadd', { gameId: game.id, gameState: { id: game.id, users: game.users, moveCount: game.moveCount, startedAt: game.startedAt } }));
     });
 
     socket.on('sendinvite', function (invitee) {
+        if (isRateLimited(socket, 'sendinvite', 5, 60000)) return;
         if (!socket.userId) return;
         if (!lobbyUsers[invitee]) return;
         pendingInvites[invitee] = socket.userId;
@@ -464,6 +595,7 @@ io.on('connection', function (socket) {
 
     socket.on('inviteaccepted', function (inviter) {
         if (!socket.userId) return;
+        if (pendingInvites[socket.userId] !== inviter) return;
         // TODO: want to basically trigger on('invite' above, which we could do if we extract the code from
         //   the event handler for calling directly... or we can just send this on to the sender, and make
         //   them emit invite as happened before
@@ -485,6 +617,7 @@ io.on('connection', function (socket) {
     // L-02: parameter was named 'inviter' but receives the invitee's userId; renamed to 'invitee'
     socket.on('inviterescinded', function (invitee) {
         if (!socket.userId) return;
+        if (pendingInvites[invitee] !== socket.userId) return;
         delete pendingInvites[invitee];
         quickMatchQueue.delete(invitee);
         if (!lobbyUsers[invitee]) return;
@@ -492,6 +625,9 @@ io.on('connection', function (socket) {
     });
 
     socket.on('quickmatch', function () {
+        if (isRateLimited(socket, 'quickmatch', 5, 60000)) return;
+        if (isRateLimited(socket, 'gamecreate_min', 10, 60000)) return;   // 10/minute burst limit
+        if (isRateLimited(socket, 'gamecreate_hr', 100, 3600000)) return;  // 100/hour sustained limit
         const userId = socket.userId;
         if (!lobbyUsers[userId]) return;
         if (quickMatchQueue.has(userId)) return;
@@ -529,9 +665,12 @@ io.on('connection', function (socket) {
             socket.emit('autherror', { event: 'readyup', message: 'not a participant in this game' });
             return;
         }
+        if (JSON.stringify(msg).length > 10000) return;
+        if (activeGames[msg.gameId] && !activeGames[msg.gameId].initialFEN && msg.startFEN) {
+            activeGames[msg.gameId].initialFEN = msg.startFEN;
+        }
         socket.to(msg.gameId).emit('readyup', msg);
         console.log('Player is Ready: ', msg);
-        persistToMongoDB('readyup', msg);
     });
 
     // Fired by an opponent that clicked Resign
@@ -549,13 +688,13 @@ io.on('connection', function (socket) {
             return;
         }
         console.log(util.format('%s resigned...', msg.userId), msg);
-        persistToMongoDB('resign', msg);
+        socket.to(msg.gameId).emit('resign', msg);
         io.to('spectator:' + msg.gameId).emit('gameover', msg);
         deleteActiveAndUserGamesSafely(msg.gameId);
-        socket.to(msg.gameId).emit('resign', msg);
     });
 
     socket.on('tolobby', function (msg) {
+        if (isRateLimited(socket, 'lobby', 5, 60000)) return;
         if (msg.userId !== socket.userId) {
             socket.emit('autherror', { event: 'tolobby', message: 'userId mismatch' });
             console.warn(`Auth violation: socket ${socket.id} claimed userId ${msg.userId}, bound to ${socket.userId}`);
@@ -592,13 +731,51 @@ io.on('connection', function (socket) {
         socket.to(msg.gameId).emit('gameover', msg);
         io.to('spectator:' + msg.gameId).emit('gameover', msg);
         if (!activeGames[msg.gameId]) return;
-        activeGames[msg.gameId].board = msg.board;
+        if (isValidFenString(msg.board)) {
+            activeGames[msg.gameId].board = msg.board;
+        }
         console.log('Game Over: ', msg);
 
-        const gameUsers = activeGames[msg.gameId].users;
-        msg.users = gameUsers;
-        msg.ended = new Date().getTime();
-        persistToMongoDB('gameover', msg);
+        const game = activeGames[msg.gameId];
+        if (game) {
+            const endedAt = Date.now();
+            const vcM = msg.vcMetrics || {
+                white: { victoryCondition: null, won: false, kingCaptured: false, checksDelivered: 0, materialScore: 0, pieceCount: 0 },
+                black: { victoryCondition: null, won: false, kingCaptured: false, checksDelivered: 0, materialScore: 0, pieceCount: 0 },
+            };
+            const fullRecord = {
+                gameId: msg.gameId,
+                players: game.users,
+                settings: {
+                    maxTurns: game.settings && game.settings.matchSettings ? game.settings.matchSettings.maxTurns : null,
+                    maxBudget: game.settings && game.settings.matchSettings ? game.settings.matchSettings.maxBudget : null,
+                    pieceCapabilities: game.settings ? game.settings.pieceCapabilities : null,
+                },
+                initialFEN: game.initialFEN || null,
+                vcMetrics: vcM,
+                gameEndReason: msg.reason || 'unknown',
+                moves: game.moves || [],
+                pgn: buildPGN({ players: game.users, vcMetrics: vcM, gameEndReason: msg.reason || 'unknown', startedAt: game.startedAt || endedAt, moves: game.moves || [] }),
+                finalFEN: game.board || null,
+                startedAt: game.startedAt || endedAt,
+                endedAt,
+                duration: endedAt - (game.startedAt || endedAt),
+                createdAt: new Date(),
+            };
+            persistToMongoDB('games', fullRecord);
+            (async () => {
+                try {
+                    const count = await mongo.db().collection('games').countDocuments();
+                    if (count > 10000) {
+                        const oldest = await mongo.db().collection('games').find({}, { projection: { _id: 1 } }).sort({ createdAt: 1 }).limit(500).toArray();
+                        await mongo.db().collection('games').deleteMany({ _id: { $in: oldest.map(d => d._id) } });
+                        console.log('[games cap] Pruned old games');
+                    }
+                } catch (e) {
+                    console.error('[games cap] Error:', e.message);
+                }
+            })();
+        }
         deleteActiveAndUserGamesSafely(msg.gameId);
     });
 
@@ -616,8 +793,8 @@ io.on('connection', function (socket) {
             socket.emit('autherror', { event: 'configupdate', message: 'not a participant in this game' });
             return;
         }
+        if (JSON.stringify(msg).length > 10000) return;
         console.log('configupdate: ', msg);
-        persistToMongoDB('configupdate', msg);
         socket.to(msg.gameId).emit('configupdate', msg);
     });
 
@@ -635,8 +812,8 @@ io.on('connection', function (socket) {
             socket.emit('autherror', { event: 'adminupdate', message: 'not a participant in this game' });
             return;
         }
+        if (JSON.stringify(msg).length > 10000) return;
         console.log('adminupdate: ', msg);
-        persistToMongoDB('adminupdate', msg);
         socket.to(msg.gameId).emit('adminupdate', msg);
     });
 
@@ -722,6 +899,10 @@ io.on('connection', function (socket) {
             }
             settings.pieceCapabilities = value;
         }
+
+        const VALID_SETTINGS_PATHS = new Set(['matchSettings', 'pieceCapabilities']);
+        const pathTopKey = path.split('.')[0];
+        if (!VALID_SETTINGS_PATHS.has(pathTopKey)) return;
 
         if (!settings.marks[path]) {
             settings.marks[path] = { white: 'neutral', black: 'neutral' };
@@ -930,10 +1111,34 @@ io.on('connection', function (socket) {
             socket.emit('autherror', { event: 'move', message: 'not a participant in this game' });
             return;
         }
-        socket.to(msg.gameId).emit('move', msg);
+        const MOVE_SQUARE_RE = /^[a-h][1-8]$/;
+        const MOVE_PROMOTION_RE = /^[qrbnQRBN]$/;
+        if (msg.move && msg.move !== 'pass' && typeof msg.move === 'object') {
+            if (!MOVE_SQUARE_RE.test(msg.move.from) || !MOVE_SQUARE_RE.test(msg.move.to)) return;
+            if (msg.move.promotion !== undefined && !MOVE_PROMOTION_RE.test(msg.move.promotion)) return;
+        }
+        if (JSON.stringify(msg).length > 2000) return;
+        if (activeGames[msg.gameId] && activeGames[msg.gameId].board) {
+            const fenParts = activeGames[msg.gameId].board.split(' ');
+            const activeSide = fenParts[1];
+            const senderSide = playerColor === 'white' ? 'w' : 'b';
+            if (activeSide && activeSide !== senderSide) return;
+        }
+        const boardValid = isValidFenString(msg.board);
+        const outMsg = boardValid ? msg : { ...msg, board: undefined };
+        socket.to(msg.gameId).emit('move', outMsg);
         if (activeGames[msg.gameId]) {
-            activeGames[msg.gameId].board = msg.board;
+            if (boardValid) {
+                activeGames[msg.gameId].board = msg.board;
+            }
             activeGames[msg.gameId].moveCount = (activeGames[msg.gameId].moveCount || 0) + 1;
+            if (msg.move && msg.move !== 'pass' && typeof msg.move === 'object') {
+                activeGames[msg.gameId].moves = activeGames[msg.gameId].moves || [];
+                activeGames[msg.gameId].moves.push({ from: msg.move.from, to: msg.move.to, san: msg.move.san });
+            } else if (msg.move === 'pass') {
+                activeGames[msg.gameId].moves = activeGames[msg.gameId].moves || [];
+                activeGames[msg.gameId].moves.push('pass');
+            }
             // Broadcast updated game summary to all lobby users so the sidebar stays live
             const g = activeGames[msg.gameId];
             Object.values(lobbyUsers).forEach((s) => {
@@ -950,7 +1155,6 @@ io.on('connection', function (socket) {
             });
         }
         console.log('Move Complete: ', msg);
-        persistToMongoDB('moves', msg);
     });
 
     socket.on('comparescores', function (msg) {
@@ -986,7 +1190,7 @@ io.on('connection', function (socket) {
         // Validate client-supplied FEN strings before storing or broadcasting.
         // Both fields are optional — only validate when present.
         if (msg.actualFEN !== undefined || msg.myVisibleFEN !== undefined) {
-            const fenOk = (v) => v === undefined || (typeof v === 'string' && v.length <= 100);
+            const fenOk = (v) => v === undefined || isValidFenString(v);
             if (!fenOk(msg.actualFEN) || !fenOk(msg.myVisibleFEN)) {
                 socket.emit('autherror', { event: 'sendscores', message: 'invalid FEN payload' });
                 return;
@@ -1025,8 +1229,11 @@ io.on('connection', function (socket) {
     // feature that does not require authentication; any socket (including pre-login) may
     // join a spectator room. This is a design decision, not an oversight.
     socket.on('spectatorJoin', function (msg) {
+        if (isRateLimited(socket, 'spectatorJoin', 10, 60000)) return;
         const gameId = msg && msg.gameId;
         if (gameId) {
+            const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+            if (!UUID_RE.test(gameId)) return;
             socket.join('spectator:' + gameId);
             // Send current state immediately if the game exists.
             if (activeGames[gameId]) {
@@ -1079,38 +1286,9 @@ io.on('connection', function (socket) {
             });
             return;
         }
+        if (JSON.stringify(msg).length > 10000) return;
         socket.to(msg.gameId).emit('kingcapture', msg);
         console.log('kingcapture: ', msg);
-    });
-
-    ///////////////////
-    // Chat messages //
-    ///////////////////
-
-    socket.on('sendchat', function (msg) {
-        if (msg.userId !== socket.userId) {
-            socket.emit('autherror', { event: 'sendchat', message: 'userId mismatch' });
-            return;
-        }
-        if (typeof msg.content !== 'string' || msg.content.trim().length === 0) {
-            return;
-        }
-        // Reject oversized messages before broadcasting — a 1 MB payload would be forwarded
-        // to every connected socket. 500 characters is generous for in-game chat.
-        if (msg.content.length > 500) {
-            socket.emit('autherror', { event: 'sendchat', message: 'message too long (max 500 characters)' });
-            return;
-        }
-        console.log('Got chat: ', msg);
-        persistToMongoDB('chat', msg);
-        // Intentional global broadcast — sendchat is lobby-level chat visible to all
-        // connected players, not scoped to a single game room. This matches the UI:
-        // the chat panel is accessible from the lobby, not only during a game.
-        socket.broadcast.emit('broadcastchat', msg);
-    });
-
-    socket.on('broadcastchat', function (msg) {
-        console.log('Received broadcast in appjs: ', msg);
     });
 
     // TODO: no longer supporting backing out
@@ -1126,6 +1304,10 @@ io.on('connection', function (socket) {
 
     // User navigated to Dashboard
     socket.on('dashboardlogin', function () {
+        if (process.env.DASHBOARD_ENABLED !== 'true') {
+            socket.emit('autherror', { event: 'dashboardlogin', message: 'dashboard disabled' });
+            return;
+        }
         console.log('dashboard joined');
         socket.emit('dashboardlogin', { games: activeGames });
     });

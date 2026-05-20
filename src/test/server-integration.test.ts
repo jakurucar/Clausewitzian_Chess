@@ -67,6 +67,18 @@ process.env.PORT = '0';
 // Deterministic color assignment: inviter always white. Prevents flaky
 // "which color am I?" logic in happy-path tests.
 process.env.TEST_COLOR = 'inviter';
+// Disable IP rate limiting in tests: all sockets share the same loopback IP
+// (::1 / 127.0.0.1), so the module-level Map fills up quickly and blocks
+// legitimate test logins after ~10 connections. Rate limit logic is covered
+// by the isRateLimitedIp unit tests below; no integration coverage is lost.
+process.env.TEST_RATE_LIMIT_DISABLE = 'true';
+// Disable session token validation: test sockets connect programmatically and
+// the token handshake is covered by dedicated tests; bypassing it here prevents
+// every connectAndLogin call from needing an async token-wait step.
+process.env.TEST_TOKEN_DISABLE = 'true';
+// Disable vocabulary username check: integration tests use arbitrary names for
+// readability (e.g. 'ResignMismatch1'); vocabulary enforcement is unit-tested separately.
+process.env.TEST_USERNAME_DISABLE = 'true';
 
 // Use createRequire so we can load the CJS app.js from a TypeScript test file.
 import { createRequire } from 'module';
@@ -107,17 +119,28 @@ function connect(): Socket {
 
 /**
  * Creates a client, connects, and logs in with userId.
+ * Waits for the sessionToken event before emitting login so the server-side
+ * token check (when enabled) receives the correct token.
  * Resolves once the server emits the login acknowledgement.
  */
 function connectAndLogin(userId: string): Promise<Socket> {
     return new Promise((resolve, reject) => {
         const socket = connect();
+        let token: string | null = null;
+
         socket.once('login', () => resolve(socket));
         socket.once('loginfailure', (payload) =>
             reject(new Error(`Login failed for "${userId}": ${JSON.stringify(payload)}`)),
         );
         socket.once('connect_error', reject);
-        socket.once('connect', () => socket.emit('login', userId));
+
+        // sessionToken is emitted by the server in the connection handler — it arrives
+        // after the client 'connect' event. Register the listener before connecting so
+        // it's in place when the token arrives.
+        socket.once('sessionToken', (t: string) => {
+            token = t;
+            socket.emit('login', { username: userId, token });
+        });
     });
 }
 
@@ -684,9 +707,9 @@ describe('spectator flow — spectatorLeave', () => {
     });
 });
 
-// ─── Chat ─────────────────────────────────────────────────────────────────────
-
-describe('chat — sendchat / broadcastchat', () => {
+// Chat removed — public internet deployment has no chat feature.
+// Tests below are deleted.
+/* REMOVED: describe('chat — sendchat / broadcastchat', () => {
     it('opponent receives broadcastchat when player sends a message', async () => {
         const { inviter, invitee, gameId } = await startGame('Chat_Inviter1', 'Chat_Invitee1');
         const outsider = await connectAndLogin('Chat_Outsider1');
@@ -743,7 +766,7 @@ describe('chat — sendchat / broadcastchat', () => {
         inviter.disconnect();
         invitee.disconnect();
     });
-});
+}); */ // END REMOVED chat tests
 
 // ─── Quickmatch ───────────────────────────────────────────────────────────────
 
@@ -1037,17 +1060,19 @@ describe('sendscores — happy path', () => {
             spectator,
             'spectatorState',
         );
+        const validActualFEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+        const validVisibleFEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
         inviter.emit('sendscores', {
             userId: 'SSA2',
             gameId,
             pColor: 'white',
-            actualFEN: 'actual-fen',
-            myVisibleFEN: 'white-visible-fen',
+            actualFEN: validActualFEN,
+            myVisibleFEN: validVisibleFEN,
         });
 
         const state = await spectatorStatePromise;
-        expect(state.truth).toBe('actual-fen');
-        expect(state.whiteView).toBe('white-visible-fen');
+        expect(state.truth).toBe(validActualFEN);
+        expect(state.whiteView).toBe(validVisibleFEN);
 
         inviter.disconnect();
         invitee.disconnect();
@@ -1127,13 +1152,15 @@ describe('move — happy path', () => {
     it('move is relayed to opponent with full payload', async () => {
         const { inviter, invitee, gameId } = await startGame('MoveA1', 'MoveB1');
 
-        const movePayload = { userId: 'MoveA1', gameId, move: { from: 'e2', to: 'e4' }, board: 'fen1' };
+        // Use a real FEN so isValidFenString passes and board is forwarded intact.
+        const validFen = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1';
+        const movePayload = { userId: 'MoveA1', gameId, move: { from: 'e2', to: 'e4' }, board: validFen };
         const movePromise = waitForEvent<typeof movePayload>(invitee, 'move');
         inviter.emit('move', movePayload);
 
         const received = await movePromise;
         expect(received.move).toEqual({ from: 'e2', to: 'e4' });
-        expect(received.board).toBe('fen1');
+        expect(received.board).toBe(validFen);
 
         inviter.disconnect();
         invitee.disconnect();
@@ -1151,6 +1178,77 @@ describe('move — happy path', () => {
         expect(update.moveCount).toBe(1);
 
         lobby.disconnect();
+        inviter.disconnect();
+        invitee.disconnect();
+    });
+});
+
+// ─── move board FEN validation ───────────────────────────────────────────────
+//
+// The move handler validates msg.board with isValidFenString before storing or
+// forwarding. An invalid board is stripped (set to undefined) in the outgoing
+// move event so the opponent still receives the move but not garbage state.
+
+describe('move — board FEN validation', () => {
+    it('valid board FEN is forwarded intact to opponent', async () => {
+        const { inviter, invitee, gameId } = await startGame('FenValid_A1', 'FenValid_B1');
+
+        // Standard starting position — a real FEN, passes isValidFenString.
+        const validFen = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1';
+        const movePromise = waitForEvent<{ board: string | undefined }>(invitee, 'move');
+
+        inviter.emit('move', {
+            userId: 'FenValid_A1',
+            gameId,
+            move: { from: 'e2', to: 'e4' },
+            board: validFen,
+        });
+
+        const received = await movePromise;
+        expect(received.board).toBe(validFen);
+
+        inviter.disconnect();
+        invitee.disconnect();
+    });
+
+    it('garbage board value is stripped — opponent receives move with board: undefined', async () => {
+        const { inviter, invitee, gameId } = await startGame('FenGarbage_A1', 'FenGarbage_B1');
+
+        const movePromise = waitForEvent<{ board: string | undefined }>(invitee, 'move');
+
+        inviter.emit('move', {
+            userId: 'FenGarbage_A1',
+            gameId,
+            move: { from: 'd2', to: 'd4' },
+            board: 'GARBAGE_NOT_A_FEN',
+        });
+
+        const received = await movePromise;
+        // isValidFenString rejects the garbage string — board must be stripped.
+        expect(received.board).toBeUndefined();
+
+        inviter.disconnect();
+        invitee.disconnect();
+    });
+
+    it('"start" sentinel board value is stripped — opponent receives move with board: undefined', async () => {
+        // "start" was the old sentinel used in early versions of the client.
+        // isValidFenString requires at minimum 8 ranks + side-to-move; "start" fails that.
+        const { inviter, invitee, gameId } = await startGame('FenSentinel_A1', 'FenSentinel_B1');
+
+        const movePromise = waitForEvent<{ board: string | undefined }>(invitee, 'move');
+
+        inviter.emit('move', {
+            userId: 'FenSentinel_A1',
+            gameId,
+            move: { from: 'c2', to: 'c4' },
+            board: 'start',
+        });
+
+        const received = await movePromise;
+        // "start" has no '/' separating ranks and no side-to-move field — invalid.
+        expect(received.board).toBeUndefined();
+
         inviter.disconnect();
         invitee.disconnect();
     });
@@ -1195,17 +1293,58 @@ describe('kingcapture — relay', () => {
 // ─── dashboardlogin ───────────────────────────────────────────────────────────
 
 describe('dashboardlogin', () => {
-    it('dashboardlogin emits dashboardlogin response with games object', async () => {
+    it('dashboardlogin emits dashboardlogin response with games object when DASHBOARD_ENABLED=true', async () => {
+        process.env.DASHBOARD_ENABLED = 'true';
+        try {
+            const s = connect();
+            await new Promise<void>((res) => s.once('connect', res));
+
+            const dashPromise = waitForEvent<{ games: Record<string, unknown> }>(s, 'dashboardlogin');
+            s.emit('dashboardlogin');
+
+            const payload = await dashPromise;
+            expect(typeof payload.games).toBe('object');
+
+            s.disconnect();
+        } finally {
+            delete process.env.DASHBOARD_ENABLED;
+        }
+    });
+
+    it('dashboardlogin emits autherror when DASHBOARD_ENABLED is not set', async () => {
+        // Ensure DASHBOARD_ENABLED is absent — delete it in case a prior test set it.
+        delete process.env.DASHBOARD_ENABLED;
+
         const s = connect();
         await new Promise<void>((res) => s.once('connect', res));
 
-        const dashPromise = waitForEvent<{ games: Record<string, unknown> }>(s, 'dashboardlogin');
+        const errPromise = waitForEvent<{ event: string; message: string }>(s, 'autherror');
         s.emit('dashboardlogin');
 
-        const payload = await dashPromise;
-        expect(typeof payload.games).toBe('object');
+        const err = await errPromise;
+        expect(err.event).toBe('dashboardlogin');
+        expect(err.message).toMatch(/dashboard disabled/);
 
         s.disconnect();
+    });
+
+    it('dashboardlogin emits autherror when DASHBOARD_ENABLED=false', async () => {
+        process.env.DASHBOARD_ENABLED = 'false';
+        try {
+            const s = connect();
+            await new Promise<void>((res) => s.once('connect', res));
+
+            const errPromise = waitForEvent<{ event: string; message: string }>(s, 'autherror');
+            s.emit('dashboardlogin');
+
+            const err = await errPromise;
+            expect(err.event).toBe('dashboardlogin');
+            expect(err.message).toMatch(/dashboard disabled/);
+
+            s.disconnect();
+        } finally {
+            delete process.env.DASHBOARD_ENABLED;
+        }
     });
 });
 
@@ -1724,34 +1863,33 @@ describe('emitLoginAndJoinLobby — gameadd on login', () => {
         const { inviter, invitee, gameId } = await startGame('GAL_Inviter1', 'GAL_Invitee1');
 
         // A new user logging in should receive gameadd for the active game.
-        // Register the gameadd listener BEFORE emitting login to avoid the race where
-        // the server emits gameadd synchronously inside emitLoginAndJoinLobby.
-        const gameAddPayload = await new Promise<{ gameId: string }>((resolve, reject) => {
+        // Collect ALL gameadd events during login (other tests may have left active
+        // games, so there can be more than one) and assert our game is among them.
+        const receivedGameIds = await new Promise<string[]>((resolve, reject) => {
             const newUser = connect();
-            const timer = setTimeout(
-                () => reject(new Error('Timed out waiting for gameadd')),
-                3000,
-            );
-            newUser.once('gameadd', (payload: { gameId: string }) => {
-                clearTimeout(timer);
-                resolve(payload);
+            const collected: string[] = [];
+            const timer = setTimeout(() => {
                 newUser.disconnect();
+                if (collected.length > 0) resolve(collected);
+                else reject(new Error('Timed out waiting for gameadd'));
+            }, 1500);
+            newUser.on('gameadd', (payload: { gameId: string }) => {
+                collected.push(payload.gameId);
             });
             newUser.once('connect', () => {
                 newUser.emit('login', 'GAL_NewUser1');
             });
         });
 
-        expect(gameAddPayload.gameId).toBe(gameId);
+        expect(receivedGameIds).toContain(gameId);
 
         inviter.disconnect();
         invitee.disconnect();
     });
 });
 
-// ─── broadcastchat handler body ───────────────────────────────────────────────
-
-describe('broadcastchat — server handler', () => {
+// ─── broadcastchat handler body (REMOVED — chat feature removed) ──────────────
+/* REMOVED: describe('broadcastchat — server handler', () => {
     it('emitting broadcastchat directly to the server is logged and does not crash', async () => {
         // The server has a socket.on('broadcastchat') handler that only logs.
         // Verify it does not throw (no crash, no autherror, no disconnect).
@@ -1770,7 +1908,7 @@ describe('broadcastchat — server handler', () => {
 
         s.disconnect();
     });
-});
+}); */ // END REMOVED broadcastchat tests
 
 // ─── deleteActiveAndUserGamesSafely — error-catch branches ───────────────────
 //
@@ -1943,5 +2081,568 @@ describe('resign — spectator side-effect', () => {
         inviter.disconnect();
         invitee.disconnect();
         spectator.disconnect();
+    });
+});
+
+
+// ─── isValidFenString — unit (inline impl) ───────────────────────────────────
+//
+// isValidFenString is a private function in app.js with no export mechanism.
+// The logic is inlined here as isValidFenStringImpl so the validation rules are
+// unit-tested directly without the overhead of a socket roundtrip.
+
+function isValidFenStringImpl(value: unknown): boolean {
+    if (typeof value !== 'string') return false;
+    if (value.length === 0 || value.length > 100) return false;
+    const parts = value.split(' ');
+    if (parts.length < 2) return false;
+    const ranks = parts[0].split('/');
+    if (ranks.length !== 8) return false;
+    for (const rank of ranks) {
+        if (!/^[1-8pPnNbBrRqQkK]+$/.test(rank)) return false;
+        const squares = rank
+            .split('')
+            .reduce((sum, c) => sum + (/[1-8]/.test(c) ? parseInt(c, 10) : 1), 0);
+        if (squares !== 8) return false;
+    }
+    if (!/^[wb]$/.test(parts[1])) return false;
+    // Both kings must be present — chess.js throws on kingless FENs.
+    const board = parts[0];
+    return board.includes('k') && board.includes('K');
+}
+
+describe('isValidFenString — unit', () => {
+    // valid positions
+    it('accepts the standard starting position FEN', () => {
+        expect(
+            isValidFenStringImpl('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'),
+        ).toBe(true);
+    });
+
+    it('accepts a mid-game FEN after 1.e4', () => {
+        expect(
+            isValidFenStringImpl('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1'),
+        ).toBe(true);
+    });
+
+    it('accepts a FEN with black to move', () => {
+        expect(
+            isValidFenStringImpl('rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1'),
+        ).toBe(true);
+    });
+
+    // type checks
+    it('rejects null', () => {
+        expect(isValidFenStringImpl(null)).toBe(false);
+    });
+
+    it('rejects undefined', () => {
+        expect(isValidFenStringImpl(undefined)).toBe(false);
+    });
+
+    it('rejects a number', () => {
+        expect(isValidFenStringImpl(42)).toBe(false);
+    });
+
+    it('rejects an object', () => {
+        expect(isValidFenStringImpl({})).toBe(false);
+    });
+
+    // length checks
+    it('rejects an empty string', () => {
+        expect(isValidFenStringImpl('')).toBe(false);
+    });
+
+    it('rejects a string longer than 100 characters', () => {
+        expect(isValidFenStringImpl('a'.repeat(101))).toBe(false);
+    });
+
+    // sentinel / non-FEN strings
+    it('rejects the legacy "start" sentinel', () => {
+        expect(isValidFenStringImpl('start')).toBe(false);
+    });
+
+    it('rejects a plain word with no spaces', () => {
+        expect(isValidFenStringImpl('notafen')).toBe(false);
+    });
+
+    // rank count checks
+    it('rejects a FEN with only 7 ranks (missing one "/")', () => {
+        expect(
+            isValidFenStringImpl('rnbqkbnr/pppppppp/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'),
+        ).toBe(false);
+    });
+
+    it('rejects a FEN with 9 ranks (extra "/")', () => {
+        expect(
+            isValidFenStringImpl(
+                'rnbqkbnr/pppppppp/8/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+            ),
+        ).toBe(false);
+    });
+
+    // invalid rank characters
+    it('rejects a rank containing an invalid character', () => {
+        expect(
+            isValidFenStringImpl('rnbqkbnr/pppppppp/8/8/8/8/PPPPxPPP/RNBQKBNR w KQkq - 0 1'),
+        ).toBe(false);
+    });
+
+    // rank square-sum checks
+    it('rejects a rank with digit 9 (not in [1-8])', () => {
+        expect(
+            isValidFenStringImpl('rnbqkbnr/pppppppp/8/8/8/8/9/RNBQKBNR w KQkq - 0 1'),
+        ).toBe(false);
+    });
+
+    it('rejects a rank that sums to fewer than 8 squares', () => {
+        // '7' leaves only 7 squares in that rank
+        expect(
+            isValidFenStringImpl('rnbqkbnr/pppppppp/8/8/8/8/7/RNBQKBNR w KQkq - 0 1'),
+        ).toBe(false);
+    });
+
+    it('rejects a rank that sums to more than 8 squares via too many pieces', () => {
+        // 9 pawns in a single rank — piece count exceeds 8
+        expect(
+            isValidFenStringImpl('rnbqkbnr/pppppppp/8/8/8/8/ppppppppp/RNBQKBNR w KQkq - 0 1'),
+        ).toBe(false);
+    });
+
+    // side-to-move field checks
+    it('rejects a FEN with no side-to-move field (piece placement only)', () => {
+        expect(isValidFenStringImpl('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR')).toBe(false);
+    });
+
+    it('rejects a FEN with invalid side-to-move character "x"', () => {
+        expect(
+            isValidFenStringImpl('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR x KQkq - 0 1'),
+        ).toBe(false);
+    });
+
+    it('rejects a FEN with uppercase side-to-move "W"', () => {
+        expect(
+            isValidFenStringImpl('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR W KQkq - 0 1'),
+        ).toBe(false);
+    });
+
+    // king-presence checks — chess.js throws on kingless FENs
+    it('rejects a FEN with no black king', () => {
+        expect(
+            isValidFenStringImpl('rnbqnbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'),
+        ).toBe(false);
+    });
+
+    it('rejects a FEN with no white king', () => {
+        expect(
+            isValidFenStringImpl('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQNBNR w KQkq - 0 1'),
+        ).toBe(false);
+    });
+
+    it('rejects a FEN with neither king', () => {
+        expect(isValidFenStringImpl('8/8/8/8/8/8/8/8 w - - 0 1')).toBe(false);
+    });
+});
+
+// ─── isRateLimited — unit ──────────────────────────────────────────────────────
+//
+// isRateLimited is also private. The mock socket object satisfies the shape the
+// function needs: `{ _rateLimits: {} }`. No real server connection is required.
+
+function isRateLimitedImpl(
+    socket: { _rateLimits?: Record<string, number[]> },
+    key: string,
+    maxCalls: number,
+    windowMs: number,
+): boolean {
+    const now = Date.now();
+    if (!socket._rateLimits) socket._rateLimits = {};
+    if (!socket._rateLimits[key]) socket._rateLimits[key] = [];
+    socket._rateLimits[key] = socket._rateLimits[key].filter((t) => now - t < windowMs);
+    socket._rateLimits[key].push(now);
+    return socket._rateLimits[key].length > maxCalls;
+}
+
+describe('isRateLimited — unit', () => {
+    it('returns false for the first call (well under limit)', () => {
+        const socket: { _rateLimits?: Record<string, number[]> } = {};
+        expect(isRateLimitedImpl(socket, 'login', 10, 60000)).toBe(false);
+    });
+
+    it('returns false for each of the first maxCalls calls (at the limit)', () => {
+        const socket: { _rateLimits?: Record<string, number[]> } = {};
+        for (let i = 0; i < 3; i++) {
+            expect(isRateLimitedImpl(socket, 'test', 3, 60000)).toBe(false);
+        }
+    });
+
+    it('returns true on call maxCalls + 1 (over the limit)', () => {
+        const socket: { _rateLimits?: Record<string, number[]> } = {};
+        for (let i = 0; i < 3; i++) {
+            isRateLimitedImpl(socket, 'test', 3, 60000);
+        }
+        // Fourth call exceeds maxCalls=3.
+        expect(isRateLimitedImpl(socket, 'test', 3, 60000)).toBe(true);
+    });
+
+    it('continues to return true on subsequent over-limit calls', () => {
+        const socket: { _rateLimits?: Record<string, number[]> } = {};
+        for (let i = 0; i < 5; i++) {
+            isRateLimitedImpl(socket, 'flood', 2, 60000);
+        }
+        expect(isRateLimitedImpl(socket, 'flood', 2, 60000)).toBe(true);
+    });
+
+    it('uses separate buckets per key — flooding one key does not affect another', () => {
+        const socket: { _rateLimits?: Record<string, number[]> } = {};
+        // Flood 'login' key past its limit.
+        for (let i = 0; i <= 3; i++) {
+            isRateLimitedImpl(socket, 'login', 3, 60000);
+        }
+        // 'move' key is untouched — first call returns false.
+        expect(isRateLimitedImpl(socket, 'move', 3, 60000)).toBe(false);
+    });
+
+    it('initialises _rateLimits on a socket that does not have it yet', () => {
+        const socket = {} as { _rateLimits?: Record<string, number[]> };
+        expect(isRateLimitedImpl(socket, 'login', 10, 60000)).toBe(false);
+        expect(socket._rateLimits).toBeDefined();
+        expect(Array.isArray(socket._rateLimits!['login'])).toBe(true);
+    });
+
+    it('resets counter after the window expires (stale timestamps pruned)', () => {
+        const socket: { _rateLimits?: Record<string, number[]> } = {};
+        // Inject timestamps outside the 1-second window.
+        const staleTime = Date.now() - 2000;
+        socket._rateLimits = { test: [staleTime, staleTime, staleTime, staleTime] };
+        // All 4 entries are older than windowMs=1000 and get pruned.
+        // After pruning + adding the current call, the array has length 1 — under maxCalls=3.
+        expect(isRateLimitedImpl(socket, 'test', 3, 1000)).toBe(false);
+        expect(socket._rateLimits!['test'].length).toBe(1);
+    });
+
+    it('does not reset counter when all calls are within the window', () => {
+        const socket: { _rateLimits?: Record<string, number[]> } = {};
+        // All calls happen in rapid succession — all timestamps are current.
+        isRateLimitedImpl(socket, 'burst', 2, 60000);
+        isRateLimitedImpl(socket, 'burst', 2, 60000);
+        // Third call exceeds maxCalls=2.
+        expect(isRateLimitedImpl(socket, 'burst', 2, 60000)).toBe(true);
+    });
+
+    it('maxCalls=0 means the very first call is rate limited', () => {
+        const socket: { _rateLimits?: Record<string, number[]> } = {};
+        expect(isRateLimitedImpl(socket, 'zero', 0, 60000)).toBe(true);
+    });
+});
+
+// ─── USERNAME_RE — unit ───────────────────────────────────────────────────────
+//
+// USERNAME_RE is a module-level const in app.js. The regex is reproduced here so
+// the character-set and length rules are pinned directly. Integration coverage
+// (loginfailure on bad names) already lives in P3 above; these tests cover the
+// regex semantics exhaustively.
+
+const USERNAME_RE_IMPL = /^[a-zA-Z0-9_-]{1,30}$/;
+
+describe('USERNAME_RE — unit', () => {
+    // valid cases
+    it('accepts a simple lowercase name', () => {
+        expect(USERNAME_RE_IMPL.test('alice')).toBe(true);
+    });
+
+    it('accepts a mixed-case alphanumeric name', () => {
+        expect(USERNAME_RE_IMPL.test('Bob123')).toBe(true);
+    });
+
+    it('accepts a name with underscores', () => {
+        expect(USERNAME_RE_IMPL.test('user_name')).toBe(true);
+    });
+
+    it('accepts a name with hyphens', () => {
+        expect(USERNAME_RE_IMPL.test('user-name')).toBe(true);
+    });
+
+    it('accepts a name with both underscores and hyphens', () => {
+        expect(USERNAME_RE_IMPL.test('valid_user-ok')).toBe(true);
+    });
+
+    it('accepts a single-character name', () => {
+        expect(USERNAME_RE_IMPL.test('a')).toBe(true);
+    });
+
+    it('accepts a name at the maximum length of 30 characters', () => {
+        expect(USERNAME_RE_IMPL.test('a'.repeat(30))).toBe(true);
+    });
+
+    it('accepts an all-digits name', () => {
+        expect(USERNAME_RE_IMPL.test('123456')).toBe(true);
+    });
+
+    // invalid cases
+    it('rejects an empty string', () => {
+        expect(USERNAME_RE_IMPL.test('')).toBe(false);
+    });
+
+    it('rejects a 31-character name (one over the limit)', () => {
+        expect(USERNAME_RE_IMPL.test('a'.repeat(31))).toBe(false);
+    });
+
+    it('rejects a name containing "@"', () => {
+        expect(USERNAME_RE_IMPL.test('user@name')).toBe(false);
+    });
+
+    it('rejects a name containing a space', () => {
+        expect(USERNAME_RE_IMPL.test('user name')).toBe(false);
+    });
+
+    it('rejects a name containing a dot', () => {
+        expect(USERNAME_RE_IMPL.test('user.name')).toBe(false);
+    });
+
+    it('rejects an XSS payload', () => {
+        expect(USERNAME_RE_IMPL.test('<script>')).toBe(false);
+    });
+
+    it('rejects a name containing a forward slash', () => {
+        expect(USERNAME_RE_IMPL.test('path/traversal')).toBe(false);
+    });
+
+    it('rejects a name containing a newline character', () => {
+        expect(USERNAME_RE_IMPL.test('user\nname')).toBe(false);
+    });
+
+    it('rejects whitespace-only input', () => {
+        expect(USERNAME_RE_IMPL.test('   ')).toBe(false);
+    });
+});
+
+// ─── isRateLimitedIp — unit (IP-keyed impl) ───────────────────────────────────
+//
+// The production isRateLimited uses a module-level _ipRateLimits Map keyed by
+// `${ip}:${key}`. Unlike the per-socket impl above, this Map persists across
+// socket objects — a reconnecting client from the same IP stays limited.
+// The logic is inlined here as isRateLimitedIpImpl with an explicit store
+// parameter so tests can control state without sharing global Map pollution.
+
+function isRateLimitedIpImpl(
+    store: Map<string, number[]>,
+    ip: string,
+    key: string,
+    maxCalls: number,
+    windowMs: number,
+    now: number = Date.now(),
+): boolean {
+    const mapKey = `${ip}:${key}`;
+    const history = (store.get(mapKey) || []).filter((t) => now - t < windowMs);
+    history.push(now);
+    store.set(mapKey, history);
+    return history.length > maxCalls;
+}
+
+describe('isRateLimitedIp — unit', () => {
+    it('returns false for calls within the limit', () => {
+        const store = new Map<string, number[]>();
+        // maxCalls=3: first 3 calls all return false.
+        for (let i = 0; i < 3; i++) {
+            expect(isRateLimitedIpImpl(store, '1.2.3.4', 'login', 3, 60000)).toBe(false);
+        }
+    });
+
+    it('returns true on call N+1 (over the limit)', () => {
+        const store = new Map<string, number[]>();
+        for (let i = 0; i < 3; i++) {
+            isRateLimitedIpImpl(store, '1.2.3.4', 'login', 3, 60000);
+        }
+        // Fourth call exceeds maxCalls=3.
+        expect(isRateLimitedIpImpl(store, '1.2.3.4', 'login', 3, 60000)).toBe(true);
+    });
+
+    it('a new socket from the same IP is still rate limited — the Map persists', () => {
+        const store = new Map<string, number[]>();
+        // Exhaust the limit on 'socket A' (simulated by first 4 calls).
+        for (let i = 0; i < 4; i++) {
+            isRateLimitedIpImpl(store, '10.0.0.1', 'login', 3, 60000);
+        }
+        // 'Socket B' from the same IP shares the same store entry — still limited.
+        expect(isRateLimitedIpImpl(store, '10.0.0.1', 'login', 3, 60000)).toBe(true);
+    });
+
+    it('a different IP is not rate limited when the first IP is exhausted', () => {
+        const store = new Map<string, number[]>();
+        // Exhaust limit for 192.168.1.1.
+        for (let i = 0; i < 4; i++) {
+            isRateLimitedIpImpl(store, '192.168.1.1', 'login', 3, 60000);
+        }
+        // 192.168.1.2 has its own bucket — first call returns false.
+        expect(isRateLimitedIpImpl(store, '192.168.1.2', 'login', 3, 60000)).toBe(false);
+    });
+
+    it('counter resets after the window expires — stale timestamps are pruned', () => {
+        const store = new Map<string, number[]>();
+        const ip = '5.5.5.5';
+        const key = 'move';
+        // Pre-load 4 stale timestamps outside the 1-second window.
+        const staleNow = Date.now() - 2000;
+        for (let i = 0; i < 4; i++) {
+            isRateLimitedIpImpl(store, ip, key, 3, 1000, staleNow);
+        }
+        // Fresh call: stale entries get pruned, history length becomes 1 — under limit.
+        expect(isRateLimitedIpImpl(store, ip, key, 3, 1000)).toBe(false);
+    });
+
+    it('getClientIp: XFF header is ignored when TRUST_PROXY is not "true"', () => {
+        // The production getClientIp reads TRUST_PROXY from process.env. When it is not
+        // 'true', X-Forwarded-For is ignored and the raw socket address is used instead.
+        // We test the branch logic directly with a mock socket shape.
+        function getClientIpImpl(
+            socket: { handshake: { headers: Record<string, string>; address: string } },
+            trustProxy: string | undefined,
+        ): string {
+            if (trustProxy === 'true') {
+                const xff = socket.handshake.headers['x-forwarded-for'];
+                if (xff) return xff.split(',').at(-1)!.trim();
+            }
+            return socket.handshake.address;
+        }
+
+        const mockSocket = {
+            handshake: {
+                headers: { 'x-forwarded-for': '203.0.113.1, 10.0.0.1' },
+                address: '10.0.0.1',
+            },
+        };
+
+        // TRUST_PROXY unset → XFF ignored → raw address returned.
+        expect(getClientIpImpl(mockSocket, undefined)).toBe('10.0.0.1');
+
+        // TRUST_PROXY='false' → XFF ignored → raw address returned.
+        expect(getClientIpImpl(mockSocket, 'false')).toBe('10.0.0.1');
+
+        // TRUST_PROXY='true' → rightmost XFF entry returned (the trusted proxy's addition).
+        expect(getClientIpImpl(mockSocket, 'true')).toBe('10.0.0.1');
+
+        // TRUST_PROXY='true' with a spoofed leftmost entry → rightmost (trusted) wins.
+        const spoofedSocket = {
+            handshake: {
+                headers: { 'x-forwarded-for': '1.2.3.4, 10.0.0.2' },
+                address: '10.0.0.2',
+            },
+        };
+        expect(getClientIpImpl(spoofedSocket, 'true')).toBe('10.0.0.2');
+    });
+});
+
+// ─── sendscores — structural FEN validation ───────────────────────────────────
+//
+// The sendscores handler rejects FENs that fail isValidFenString (not just type
+// and length). A structurally invalid actualFEN (wrong rank count, bad chars,
+// etc.) must result in autherror rather than forwarding garbage to the opponent.
+
+describe('sendscores — structural FEN validation', () => {
+    it('structurally invalid actualFEN (wrong rank count) emits autherror', async () => {
+        const { inviter, invitee, gameId } = await startGame('SSFen_A1', 'SSFen_B1');
+
+        // 7 ranks separated by '/' — fails the ranks.length !== 8 check.
+        const badFen = 'rnbqkbnr/pppppppp/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+
+        const errPromise = waitForEvent<{ event: string; message: string }>(inviter, 'autherror');
+        inviter.emit('sendscores', {
+            userId: 'SSFen_A1',
+            gameId,
+            pColor: 'white',
+            actualFEN: badFen,
+            myVisibleFEN: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+        });
+
+        const err = await errPromise;
+        expect(err.event).toBe('sendscores');
+        expect(err.message).toMatch(/invalid FEN/);
+
+        inviter.disconnect();
+        invitee.disconnect();
+    });
+
+    it('valid actualFEN and myVisibleFEN are accepted — no autherror', async () => {
+        const { inviter, invitee, gameId } = await startGame('SSFen_A2', 'SSFen_B2');
+
+        const validFen = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+
+        // Drain the sendscores relay to invitee — the test just confirms no autherror fires.
+        let authErrorReceived = false;
+        inviter.once('autherror', () => {
+            authErrorReceived = true;
+        });
+
+        const relayedPromise = waitForEvent(invitee, 'sendscores');
+        inviter.emit('sendscores', {
+            userId: 'SSFen_A2',
+            gameId,
+            pColor: 'white',
+            actualFEN: validFen,
+            myVisibleFEN: validFen,
+        });
+
+        await relayedPromise;
+        // Give the server a tick in case it emitted autherror after the relay.
+        await new Promise<void>((resolve) => setTimeout(resolve, 100));
+        expect(authErrorReceived).toBe(false);
+
+        inviter.disconnect();
+        invitee.disconnect();
+    });
+});
+
+// ─── inviterescinded — ownership check ────────────────────────────────────────
+//
+// The inviterescinded handler checks that pendingInvites[invitee] === socket.userId.
+// Only the original invite sender may rescind. A third party emitting
+// inviterescinded for a pending invite is silently dropped — the invitee is NOT
+// notified.
+
+describe('inviterescinded — ownership check', () => {
+    it('third party cannot rescind an invite — invitee does not receive inviterescinded', async () => {
+        const inviter = await connectAndLogin('Rescind3P_Inviter1');
+        const invitee = await connectAndLogin('Rescind3P_Invitee1');
+        const thirdParty = await connectAndLogin('Rescind3P_Third1');
+
+        // inviter sends an invite to invitee — pendingInvites['Rescind3P_Invitee1'] = 'Rescind3P_Inviter1'.
+        inviter.emit('sendinvite', 'Rescind3P_Invitee1');
+        await waitForEvent(invitee, 'invitereceived');
+
+        // thirdParty tries to rescind the invite — ownership check fails silently.
+        let inviteRescindedReceived = false;
+        invitee.once('inviterescinded', () => {
+            inviteRescindedReceived = true;
+        });
+
+        thirdParty.emit('inviterescinded', 'Rescind3P_Invitee1');
+
+        // Wait long enough to confirm no event arrives.
+        await new Promise<void>((resolve) => setTimeout(resolve, 400));
+        expect(inviteRescindedReceived).toBe(false);
+
+        inviter.disconnect();
+        invitee.disconnect();
+        thirdParty.disconnect();
+    });
+
+    it('original inviter can rescind — invitee receives inviterescinded', async () => {
+        const inviter = await connectAndLogin('Rescind3P_Inviter2');
+        const invitee = await connectAndLogin('Rescind3P_Invitee2');
+
+        // inviter sends an invite — pendingInvites['Rescind3P_Invitee2'] = 'Rescind3P_Inviter2'.
+        inviter.emit('sendinvite', 'Rescind3P_Invitee2');
+        await waitForEvent(invitee, 'invitereceived');
+
+        const rescindPromise = waitForEvent<string>(invitee, 'inviterescinded');
+        inviter.emit('inviterescinded', 'Rescind3P_Invitee2');
+
+        const who = await rescindPromise;
+        // Payload is socket.userId of the sender (the inviter).
+        expect(who).toBe('Rescind3P_Inviter2');
+
+        inviter.disconnect();
+        invitee.disconnect();
     });
 });

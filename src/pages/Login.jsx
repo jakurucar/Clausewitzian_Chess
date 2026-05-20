@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import socket from '../socket';
 import { useConnectionStore } from '../store/connectionStore';
 import { useLoginFlow } from '../hooks/useLoginFlow';
+import { randomUsername } from '../../lib/usernames.js';
 
 function toggleTheme() {
   const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
@@ -10,7 +11,7 @@ function toggleTheme() {
 }
 
 export default function Login() {
-  const [username, setUsername] = useState('');
+  const [username, setUsername] = useState(() => randomUsername());
   const [joining, setJoining] = useState(false);
 
   const { loginError, setLoginError, setPlayerName } = useConnectionStore();
@@ -32,14 +33,13 @@ export default function Login() {
     if (loginError) setJoining(false);
   }, [loginError]);
 
-  function handleSubmit(e) {
-    e.preventDefault();
-    const name = username.trim();
-    if (!name || joining) return;
+  function handleConnect() {
+    if (joining) return;
     setJoining(true);
     setLoginError(null);
-    setPlayerName(name);
-    socket.emit('login', name);
+    setPlayerName(username);
+    const token = sessionStorage.getItem('sessionToken');
+    socket.emit('login', { username, token });
   }
 
   return (
@@ -97,7 +97,7 @@ export default function Login() {
         <div className="cw-card lg-card">
           <div>
             <h2 className="lg-card__title">Take a seat</h2>
-            <p className="lg-card__sub">Choose a name. We'll pair you with another player.</p>
+            <p className="lg-card__sub">You've been assigned a name. Re-roll if you hate it.</p>
           </div>
 
           {loginError && (
@@ -110,28 +110,35 @@ export default function Login() {
             </div>
           )}
 
-          <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div>
               <label className="cw-label">Your name</label>
-              <input
-                className={`cw-input${loginError ? ' cw-input--error' : ''}`}
-                type="text"
-                placeholder="what do we call you?"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                maxLength={30}
-                disabled={joining}
-                autoFocus
-              />
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span
+                  className={`cw-input${loginError ? ' cw-input--error' : ''}`}
+                  style={{ flex: 1, display: 'flex', alignItems: 'center' }}
+                >
+                  {username}
+                </span>
+                <button
+                  className="cw-btn cw-btn--ghost cw-btn--sm"
+                  type="button"
+                  disabled={joining}
+                  onClick={() => setUsername(randomUsername())}
+                >
+                  Re-roll
+                </button>
+              </div>
             </div>
             <button
               className="cw-btn cw-btn--primary cw-btn--lg"
-              type="submit"
-              disabled={!username.trim() || joining}
+              type="button"
+              disabled={joining}
+              onClick={handleConnect}
             >
-              {joining ? 'Joining…' : 'Enter the lobby →'}
+              {joining ? 'Joining…' : 'Connect →'}
             </button>
-          </form>
+          </div>
 
           <div className="lg-foot">
             <span>MIT LL / DARPA research variant</span>
