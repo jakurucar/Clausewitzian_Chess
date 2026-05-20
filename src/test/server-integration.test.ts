@@ -1290,63 +1290,6 @@ describe('kingcapture — relay', () => {
     });
 });
 
-// ─── dashboardlogin ───────────────────────────────────────────────────────────
-
-describe('dashboardlogin', () => {
-    it('dashboardlogin emits dashboardlogin response with games object when DASHBOARD_ENABLED=true', async () => {
-        process.env.DASHBOARD_ENABLED = 'true';
-        try {
-            const s = connect();
-            await new Promise<void>((res) => s.once('connect', res));
-
-            const dashPromise = waitForEvent<{ games: Record<string, unknown> }>(s, 'dashboardlogin');
-            s.emit('dashboardlogin');
-
-            const payload = await dashPromise;
-            expect(typeof payload.games).toBe('object');
-
-            s.disconnect();
-        } finally {
-            delete process.env.DASHBOARD_ENABLED;
-        }
-    });
-
-    it('dashboardlogin emits autherror when DASHBOARD_ENABLED is not set', async () => {
-        // Ensure DASHBOARD_ENABLED is absent — delete it in case a prior test set it.
-        delete process.env.DASHBOARD_ENABLED;
-
-        const s = connect();
-        await new Promise<void>((res) => s.once('connect', res));
-
-        const errPromise = waitForEvent<{ event: string; message: string }>(s, 'autherror');
-        s.emit('dashboardlogin');
-
-        const err = await errPromise;
-        expect(err.event).toBe('dashboardlogin');
-        expect(err.message).toMatch(/dashboard disabled/);
-
-        s.disconnect();
-    });
-
-    it('dashboardlogin emits autherror when DASHBOARD_ENABLED=false', async () => {
-        process.env.DASHBOARD_ENABLED = 'false';
-        try {
-            const s = connect();
-            await new Promise<void>((res) => s.once('connect', res));
-
-            const errPromise = waitForEvent<{ event: string; message: string }>(s, 'autherror');
-            s.emit('dashboardlogin');
-
-            const err = await errPromise;
-            expect(err.event).toBe('dashboardlogin');
-            expect(err.message).toMatch(/dashboard disabled/);
-
-            s.disconnect();
-        } finally {
-            delete process.env.DASHBOARD_ENABLED;
-        }
-    });
-});
 
 // ─── disconnect cleanup ───────────────────────────────────────────────────────
 

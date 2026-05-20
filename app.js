@@ -57,7 +57,6 @@ app.use(
     })
 );
 app.use(express.static('dist'));
-app.use(express.static('dashboard'));
 let http = require('http').Server(app);
 const { Server } = require('socket.io');
 // CORS_ORIGIN must be set in production (e.g. "https://your-domain.com").
@@ -402,12 +401,7 @@ function handleGameCleanupWithDroppedPlayer(gameId, userId, otherUser) {
     }
 }
 
-// Set up route to dashboard path
-app.get('/dashboard/', function (req, res) {
-    res.sendFile(__dirname + '/dashboard/dashboard.html');
-});
-
-// SPA fallback — let React Router handle all non-asset, non-dashboard routes
+// SPA fallback — let React Router handle all non-asset routes
 app.use(function (req, res) {
     res.sendFile(__dirname + '/dist/index.html');
 });
@@ -1307,19 +1301,6 @@ io.on('connection', function (socket) {
         socket.broadcast.emit('broadcastbackedout', msg);
     });*/
 
-    /////////////////////
-    // Dashboard messages
-    /////////////////////
-
-    // User navigated to Dashboard
-    socket.on('dashboardlogin', function () {
-        if (process.env.DASHBOARD_ENABLED !== 'true') {
-            socket.emit('autherror', { event: 'dashboardlogin', message: 'dashboard disabled' });
-            return;
-        }
-        console.log('dashboard joined');
-        socket.emit('dashboardlogin', { games: activeGames });
-    });
 });
 
 /**

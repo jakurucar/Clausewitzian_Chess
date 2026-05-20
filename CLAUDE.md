@@ -15,15 +15,13 @@ Fog-of-war and friction chess variant (multiplayer, real-time). Original MIT/DAR
 ## Architecture
 
 ### Server (`app.js`)
-- Express serves static files from `public/` and `dashboard/`
+- Express serves static files from `public/` (legacy) and `dist/` (React build)
 - All gameplay communication is Socket.io — no REST API
 - In-memory state: `lobbyUsers`, `users`, `activeGames` (lost on server restart — known limitation; persistence is **out of scope** until explicitly added to goals)
 - MongoDB persists events/moves for replay/analytics but does not recover full game state
 
 ### Routes
 - `GET /` — serves `public/index.html` (root route fixed in onboarding session)
-- `GET /dashboard/` — serves `dashboard/dashboard.html`, an admin/monitoring view; separate from the main game frontend, not in scope for the frontend replacement
-
 ### Socket.io Event Map
 **Server-side handlers** (what `app.js` listens for via `socket.on(...)`):
 `error`, `disconnecting`, `disconnect`, `login`, `lobby`, `invite`, `sendinvite`, `inviteaccepted`, `invitedenied`, `inviterescinded`, `readyup`, `resign`, `tolobby`, `gameover`, `move`, `configupdate`, `adminupdate`, `comparescores`, `sendscores`, `kingcapture`
@@ -31,7 +29,7 @@ Fog-of-war and friction chess variant (multiplayer, real-time). Original MIT/DAR
 **Server emissions** (what `app.js` sends to clients via `socket.broadcast.emit(...)` or `io.emit(...)`):
 `leavelobby`, `opponentdropped`, `logout`
 
-Note: `configupdate` and `adminupdate` appear to be admin/config surface events — likely tied to the dashboard, not the main game frontend. Verify before implementing in the new frontend.
+Note: `configupdate` and `adminupdate` are game settings events used during Setup. The old admin dashboard (`dashboard/`) has been removed — it was superseded by the React spectator feature (`/spectator`, `Spectator.jsx`).
 
 ### Frontend (current — to be replaced)
 - `public/index.html` — single HTML file, multiple pages via CSS show/hide

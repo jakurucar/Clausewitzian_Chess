@@ -44,7 +44,7 @@ server {
 
 Use Let's Encrypt (Certbot) for the TLS cert. Free, auto-renewing.
 
-**Socket.io note:** `socket.handshake.address` will be `127.0.0.1` for all connections once nginx is in front. The `dashboardlogin` gate uses `DASHBOARD_ENABLED` env var specifically because of this — not IP-based. Rate limiting state is per-socket, not per-IP, for the same reason. Persistent IP-based rate limiting deferred to Session 17 (requires Redis or similar).
+**Socket.io note:** `socket.handshake.address` will be `127.0.0.1` for all connections once nginx is in front. Rate limiting state is per-socket; `getClientIp` reads the leftmost `X-Forwarded-For` entry (correct for single-proxy setup) when `TRUST_PROXY=true`. Persistent IP-based rate limiting deferred to Session 17 (requires Redis or similar).
 
 ---
 
@@ -78,7 +78,6 @@ If deploying with Docker, do NOT publish port 27017 to the host with `-p 27017:2
 | `CORS_ORIGIN` | Yes | Exact production frontend URL |
 | `NODE_ENV` | Yes | Set to `production` |
 | `PORT` | No | Defaults to `3000` |
-| `DASHBOARD_ENABLED` | No | Omit unless dashboard is needed |
 | `DB_TLS` | Recommended | `true` if Node and Mongo on separate hosts |
 
 ---
