@@ -122,7 +122,9 @@ const _ipRateLimits = new Map();
 function getClientIp(socket) {
     if (process.env.TRUST_PROXY === 'true') {
         const xff = socket.handshake.headers['x-forwarded-for'];
-        if (xff) return xff.split(',').at(-1).trim();
+        // Leftmost entry is the original client IP — rightmost entries are added by
+        // intermediate proxies and can be spoofed by the client in multi-hop setups.
+        if (xff) return xff.split(',')[0].trim();
     }
     return socket.handshake.address;
 }
@@ -289,9 +291,16 @@ function emitLoginAndJoinLobby(socket, userId) {
     });
     lobbyUsers[userId] = socket;
 
-    // Send any already-running games so the lobby sidebar is populated immediately.
+    // Send already-running games so the lobby sidebar is populated immediately.
+    // Only send the lobby summary — never the full game object (contains truth FEN, moves, etc.).
     Object.values(activeGames).forEach((g) => {
-        socket.emit('gameadd', { gameId: g.id, gameState: g });
+        socket.emit('gameadd', { gameId: g.id, gameState: {
+            id: g.id,
+            users: g.users,
+            moveCount: g.moveCount,
+            startedAt: g.startedAt,
+            maxTurns: g.settings?.matchSettings?.maxTurns ?? 20,
+        } });
     });
 
     socket.broadcast.emit('joinlobby', socket.userId);
