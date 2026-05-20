@@ -30,7 +30,6 @@
 
 'use strict';
 
-const fs = require('fs');
 const { MongoClient } = require('mongodb');
 
 const dbHost = process.env.DB_HOST || 'localhost';
@@ -38,13 +37,6 @@ const dbPort = parseInt(process.env.DB_PORT, 10) || 27017;
 const dbUser = process.env.DB_USER;
 const dbPass = process.env.DB_PASS;
 const dbName = process.env.DB_NAME || 'dcchess';
-
-// encodeURIComponent prevents special chars in credentials from breaking the URI;
-// omit the auth clause entirely when credentials aren't set
-const authority = (dbUser && dbPass)
-  ? `${encodeURIComponent(dbUser)}:${encodeURIComponent(dbPass)}@`
-  : '';
-const mongoUri = `mongodb://${authority}${dbHost}:${dbPort}/${dbName}`;
 
 // TLS options — enabled when DB_TLS=true.
 // See docs/mongodb-tls.md for cert generation and Docker setup.
@@ -70,6 +62,12 @@ let _client;
 
 module.exports = {
   init: async function (callback) {
+    if (!dbUser || !dbPass) {
+      return callback(new Error(
+        'DB_USER and DB_PASS must be set in .env — unauthenticated MongoDB connections are not permitted'
+      ));
+    }
+    const authedUri = `mongodb://${encodeURIComponent(dbUser)}:${encodeURIComponent(dbPass)}@${dbHost}:${dbPort}/${dbName}`;
     console.log('Initializing Mongo connection... please wait...');
     const hrstart = process.hrtime();
     const tlsOpts = buildTlsOptions();
@@ -77,7 +75,7 @@ module.exports = {
       console.log('  TLS enabled for MongoDB connection');
     }
     try {
-      _client = await MongoClient.connect(mongoUri, tlsOpts);
+      _client = await MongoClient.connect(authedUri, tlsOpts);
       const hrend = process.hrtime(hrstart);
       console.log(`\tInit took ${hrend[0]}s ${Math.round(hrend[1] / 1000000)}ms`);
     } catch (err) {
