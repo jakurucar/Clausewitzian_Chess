@@ -1,0 +1,161 @@
+/* Clausewitzian Chess — Design Tokens */
+/* Direction: "Salon" — vertical registers, no rail, ambient turn glow, */
+/* purple-as-ground, brass for warmth, claret for opposition. */
+/* Dark default; light theme via [data-theme="light"]. */
+
+:root {
+  /* ── Brand */
+  --violet: #a78bfa;
+  --violet-deep: #7c3aed;
+  --violet-darker: #4c1d95;
+  --violet-soft: rgba(167,139,250,0.14);
+  --violet-glow: rgba(167,139,250,0.25);
+
+  --cream: #fef3c7;
+  --brass: #d4b167;
+  --claret: #dc2626;
+  --sage: #7fd095;
+
+  --light-square: #efe2c4;
+  --dark-square: #7c5a3a;
+  --fog: rgba(124,58,237,0.25);
+
+  /* ── Surfaces (dark) */
+  --bg: #0e0a1c;
+  --bg-2: #180f30;
+  --bg-3: #1c1430;
+  --panel: rgba(28,18,48,0.7);
+  --panel-solid: #171029;
+
+  /* ── Foreground */
+  --fg: #f0ecff;
+  --fg-2: rgba(240,236,255,0.62);
+  --fg-3: rgba(240,236,255,0.38);
+  --fg-on-light: #1a0f28;
+
+  /* ── Lines */
+  --line: rgba(240,236,255,0.08);
+  --line-2: rgba(240,236,255,0.16);
+
+  /* ── Type families */
+  --font-display: 'Fraunces', Georgia, serif;
+  --font-body: 'Inter', -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+
+  /* ── Type scale */
+  --t-eyebrow: 11px;
+  --t-meta: 12px;
+  --t-body: 14px;
+  --t-body-lg: 16px;
+  --t-h3: 20px;
+  --t-h2: 32px;
+  --t-h1: 56px;
+  --t-display: 80px;
+
+  /* ── Spacing */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-8: 32px;
+  --s-10: 40px;
+  --s-12: 56px;
+
+  /* ── Radii */
+  --r-sm: 6px;
+  --r-md: 10px;
+  --r-lg: 14px;
+  --r-xl: 20px;
+  --r-pill: 999px;
+
+  /* ── Elevation */
+  --shadow-1: 0 4px 12px rgba(0,0,0,0.3);
+  --shadow-2: 0 12px 30px rgba(0,0,0,0.4);
+  --shadow-3: 0 30px 80px -20px rgba(0,0,0,0.6);
+  --shadow-glow: 0 0 40px rgba(167,139,250,0.25);
+  --shadow-inset-top: 0 1px 0 rgba(255,255,255,0.06) inset;
+
+  /* ── Motion */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-soft: cubic-bezier(0.4, 0, 0.2, 1);
+  --t-fast: 120ms;
+  --t-base: 240ms;
+  --t-slow: 400ms;
+}
+
+[data-theme="light"] {
+  --bg: #f5f0e6;
+  --bg-2: #ebe3d2;
+  --bg-3: #e0d6c0;
+  --panel: rgba(255,255,255,0.7);
+  --panel-solid: #ffffff;
+  --fg: #1a0f28;
+  --fg-2: rgba(26,15,40,0.65);
+  --fg-3: rgba(26,15,40,0.4);
+  --line: rgba(26,15,40,0.1);
+  --line-2: rgba(26,15,40,0.18);
+  --violet-soft: rgba(124,58,237,0.1);
+  --violet-glow: rgba(124,58,237,0.18);
+}
+
+/* ── Semantic type styles */
+.type-display {
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: var(--t-display);
+  line-height: 1.02;
+  letter-spacing: -0.03em;
+}
+.type-h1 {
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: var(--t-h1);
+  line-height: 1.05;
+  letter-spacing: -0.025em;
+}
+.type-h2 {
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: var(--t-h2);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+.type-h3 {
+  font-family: var(--font-body);
+  font-weight: 600;
+  font-size: var(--t-h3);
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+.type-body {
+  font-family: var(--font-body);
+  font-weight: 400;
+  font-size: var(--t-body);
+  line-height: 1.55;
+}
+.type-meta {
+  font-family: var(--font-body);
+  font-size: var(--t-meta);
+  color: var(--fg-2);
+  line-height: 1.4;
+}
+.type-eyebrow {
+  font-family: var(--font-body);
+  font-weight: 600;
+  font-size: var(--t-eyebrow);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--violet);
+}
+.type-mono {
+  font-family: var(--font-mono);
+  font-size: var(--t-meta);
+  letter-spacing: 0.02em;
+}
+.type-italic-display {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 400;
+}

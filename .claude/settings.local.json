@@ -63,7 +63,13 @@
       "Bash(/c/ProgramData/anaconda3/python.exe ~/.claude/scripts/ap_db.py summary)",
       "Bash(/c/ProgramData/anaconda3/python.exe ~/.claude/scripts/ap_db.py session_count)",
       "Bash(/c/ProgramData/anaconda3/python.exe *)",
-      "Bash(/c/ProgramData/anaconda3/Scripts/conda.exe env *)"
+      "Bash(/c/ProgramData/anaconda3/Scripts/conda.exe env *)",
+      "Bash(echo \"test-results/\")",
+      "Bash(echo \".claude/worktrees/\")",
+      "Bash(conda env *)",
+      "Bash(sed -n '1888,1910p' src/test/server-integration.test.ts)",
+      "Bash(sed -n '30,55p' tests/e2e/king-capture.spec.ts)",
+      "Bash(sed -n '665,685p' tests/e2e/pgn-replay.spec.ts)"
     ]
   }
 }

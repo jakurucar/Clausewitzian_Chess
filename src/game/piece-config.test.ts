@@ -278,15 +278,18 @@ describe('getPieceCaps — edge cases', () => {
   });
 
   // P1 gap from test-gap-list.md: VALID_PIECES check passes but caps[piece] is
-  // undefined when caller hands in partial customCaps. Downstream code that
-  // accesses .viewRange/.value on the result throws TypeError. Document this.
-  it('returns undefined silently when piece is valid but missing from custom caps', () => {
-    const partial: PieceCapabilities = {
+  // undefined when caller hands in partial customCaps. Previously this returned
+  // undefined silently; now getPieceCaps throws so callers cannot silently
+  // dereference a missing capability. The cast is intentional — simulates a JS
+  // caller that bypasses the type system with an incomplete object.
+  it('throws when piece is valid but missing from custom caps', () => {
+    const partial = {
       P: { ...pieceCapabilitiesDefault['P'] },
       // intentionally missing 'Q' and everything else
-    };
-    const result = getPieceCaps('Q', partial);
-    expect(result).toBeUndefined();
+    } as PieceCapabilities;
+    expect(() => getPieceCaps('Q', partial)).toThrow(
+      'Value Error: no capability defined for piece "Q" in caps',
+    );
   });
 });
 

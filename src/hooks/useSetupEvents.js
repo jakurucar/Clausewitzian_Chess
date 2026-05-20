@@ -56,6 +56,11 @@ export function useSetupEvents() {
     // Propagate Game Settings changes to the gameStore even when the modal is
     // closed, so the spare-panel budget cap and turn count stay in sync for
     // both players regardless of who is editing.
+    //
+    // Setup.jsx registers a SECOND 'settingsState' listener for its own UI
+    // state (settingsPending / blinking header button). The split is
+    // intentional: this hook owns store updates; Setup.jsx owns local UI state.
+    // Both listeners are correctly cleaned up in their respective effects.
     function onSettingsState(payload) {
       const { matchSettings, pieceCapabilities: pc } = payload || {};
       if (matchSettings) {

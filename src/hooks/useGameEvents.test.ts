@@ -14,7 +14,7 @@
  * is the point.  Hand-written clones of the production logic are gone.
  */
 
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import { ClausewitzianRules } from '../lib/clausewitzian-rules';
 import { useGameStore } from '../store/gameStore';
 import { useConnectionStore } from '../store/connectionStore';
@@ -24,6 +24,7 @@ import {
 } from '../game/friction';
 import {
   makeOnMove,
+  makeOnGameOver,
   makeOnSendScores,
   makeOnCompareScores,
   makeOnKingCapture,
@@ -237,7 +238,7 @@ describe('useGameEvents handler logic', () => {
     });
 
     const onSendScores = makeOnSendScores('alice', 'game-1');
-    onSendScores({ userID: 'bob', gameId: 'game-1', scores: { MATERIAL: 7, PIECES: 4 } });
+    onSendScores({ userId: 'bob', gameId: 'game-1', scores: { MATERIAL: 7, PIECES: 4 } });
 
     const result = useGameStore.getState().opponentScores;
     expect(result?.Condition).toBe('Most Material');   // preserved
@@ -252,8 +253,8 @@ describe('useGameEvents handler logic', () => {
     useGameStore.getState().setOpponentScores({ Condition: 'King Capture' });
 
     const onSendScores = makeOnSendScores('alice', 'game-1');
-    onSendScores({ userID: 'bob', gameId: 'game-1', scores: { MATERIAL: 5 } });
-    onSendScores({ userID: 'bob', gameId: 'game-1', scores: { MATERIAL: 7 } });
+    onSendScores({ userId: 'bob', gameId: 'game-1', scores: { MATERIAL: 5 } });
+    onSendScores({ userId: 'bob', gameId: 'game-1', scores: { MATERIAL: 7 } });
 
     const result = useGameStore.getState().opponentScores;
     expect(result?.MATERIAL).toBe(7);
@@ -261,13 +262,13 @@ describe('useGameEvents handler logic', () => {
   });
 
   // -------------------------------------------------------------------------
-  // 8b. onSendScores: own message is filtered (userID === playerName)
+  // 8b. onSendScores: own message is filtered (userId === playerName)
   // -------------------------------------------------------------------------
   it('onSendScores: ignores message from local player', () => {
     useGameStore.getState().setOpponentScores({ MATERIAL: 3 });
 
     const onSendScores = makeOnSendScores('alice', 'game-1');
-    onSendScores({ userID: 'alice', gameId: 'game-1', scores: { MATERIAL: 99 } });
+    onSendScores({ userId: 'alice', gameId: 'game-1', scores: { MATERIAL: 99 } });
 
     // Self-message should be filtered — store unchanged
     expect(useGameStore.getState().opponentScores?.MATERIAL).toBe(3);
@@ -283,12 +284,12 @@ describe('useGameEvents handler logic', () => {
     const onCompareScores = makeOnCompareScores('alice', 'game-1', fakeSocket);
 
     // First call: sentScores=false → emits and sets flag
-    onCompareScores({ userID: 'bob', gameId: 'game-1', scores: {} });
+    onCompareScores({ userId: 'bob', gameId: 'game-1', scores: {} });
     expect(emitCount).toBe(1);
     expect(useGameStore.getState().sentScores).toBe(true);
 
     // Second call: sentScores=true → guard prevents second emit
-    onCompareScores({ userID: 'bob', gameId: 'game-1', scores: {} });
+    onCompareScores({ userId: 'bob', gameId: 'game-1', scores: {} });
     expect(emitCount).toBe(1);  // still 1
   });
 
@@ -300,7 +301,7 @@ describe('useGameEvents handler logic', () => {
     const rulesRef = { current: rules };
 
     const onKingCapture = makeOnKingCapture('alice', 'game-1', rulesRef);
-    onKingCapture({ userID: 'bob', gameId: 'game-1' });
+    onKingCapture({ userId: 'bob', gameId: 'game-1' });
 
     const state = useGameStore.getState();
     expect(state.dualKingCapture).toBe(true);
@@ -358,5 +359,72 @@ describe('useGameEvents handler logic', () => {
     const onOpponentDropped = makeOnOpponentDropped('game-1');
     onOpponentDropped({ gameId: 'game-WRONG' });
     expect(useGameStore.getState().gameOver).toBe(false);
+  });
+
+  // -------------------------------------------------------------------------
+  // 13. onGameOver: wrong gameId is ignored
+  // -------------------------------------------------------------------------
+  it('onGameOver: ignores message with wrong gameId', () => {
+    vi.useFakeTimers();
+    const onGameOver = makeOnGameOver('game-1', 100);
+    onGameOver({ gameId: 'game-WRONG' });
+    vi.advanceTimersByTime(200);
+    // Wrong gameId — fallback timer never started, store unchanged
+    expect(useGameStore.getState().gameOver).toBe(false);
+    vi.useRealTimers();
+  });
+
+  // -------------------------------------------------------------------------
+  // 14. onGameOver: fallback fires when comparescores is never received
+  // -------------------------------------------------------------------------
+  it('onGameOver: fallback sets gameOver=true when comparescores never arrives', () => {
+    vi.useFakeTimers();
+    const onGameOver = makeOnGameOver('game-1', 100);
+    onGameOver({ gameId: 'game-1' });
+
+    // Before delay elapses, gameOver should still be false
+    vi.advanceTimersByTime(50);
+    expect(useGameStore.getState().gameOver).toBe(false);
+
+    // After delay elapses, fallback fires
+    vi.advanceTimersByTime(100);
+    expect(useGameStore.getState().gameOver).toBe(true);
+    expect(useGameStore.getState().gameEndReason).toBe('max_turns');
+    vi.useRealTimers();
+  });
+
+  // -------------------------------------------------------------------------
+  // 15. onGameOver: fallback does not override gameOver already set by comparescores
+  // -------------------------------------------------------------------------
+  it('onGameOver: fallback is a no-op when comparescores already set gameOver=true', () => {
+    vi.useFakeTimers();
+    const onGameOver = makeOnGameOver('game-1', 100);
+    onGameOver({ gameId: 'game-1' });
+
+    // Simulate comparescores arriving before the fallback fires
+    useGameStore.getState().setGameOver(true);
+    useGameStore.getState().setGameEndReason('king_capture');
+
+    vi.advanceTimersByTime(200);
+
+    // gameEndReason should stay king_capture — fallback must not overwrite it
+    expect(useGameStore.getState().gameEndReason).toBe('king_capture');
+    vi.useRealTimers();
+  });
+
+  // -------------------------------------------------------------------------
+  // 16. onGameOver: _cancelFallback clears the timer before it fires
+  // -------------------------------------------------------------------------
+  it('onGameOver: _cancelFallback prevents the fallback from opening the modal', () => {
+    vi.useFakeTimers();
+    const onGameOver = makeOnGameOver('game-1', 100);
+    onGameOver({ gameId: 'game-1' });
+
+    // Cancel before the delay elapses (simulates component unmount cleanup)
+    onGameOver._cancelFallback?.();
+    vi.advanceTimersByTime(200);
+
+    expect(useGameStore.getState().gameOver).toBe(false);
+    vi.useRealTimers();
   });
 });

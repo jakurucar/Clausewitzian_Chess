@@ -1,4 +1,4 @@
-import { PieceCapabilities } from './piece-config';
+import { PieceCapabilities, ChessPiece } from './piece-config';
 
 export type FrictionPieceValue = 'Pawn' | 'Rook' | 'Bishop' | 'Knight' | 'Queen' | 'King';
 
@@ -26,7 +26,11 @@ export function getNextFP(): FrictionPieceValue {
 }
 
 export function getFrictionPieceByVal(val: FrictionPieceValue): string {
-  return Object.keys(chessPieces).find(key => chessPieces[key] === val)!;
+  const key = Object.keys(chessPieces).find(k => chessPieces[k] === val);
+  if (key === undefined) {
+    throw new TypeError(`getFrictionPieceByVal: no chess key found for FrictionPieceValue "${val}"`);
+  }
+  return key;
 }
 
 // FrictionState encapsulates per-game friction state so that multiple game instances
@@ -46,8 +50,11 @@ export class FrictionState {
     }
   }
 
-  setNextFrictionPiece(fp?: FrictionPieceValue | null): void {
-    this.nextPiece = fp != null ? fp : getNextFP();
+  // Pass a FrictionPieceValue to pin the next piece. Omit (or pass undefined) to
+  // pick randomly via getNextFP(). null is not accepted — use setCurrentFrictionPiece(null)
+  // for sticky-disabled mode.
+  setNextFrictionPiece(fp?: FrictionPieceValue): void {
+    this.nextPiece = fp !== undefined ? fp : getNextFP();
   }
 
   getCurrentFrictionPiece(): FrictionPieceValue | null {
@@ -83,7 +90,7 @@ export class FrictionState {
     const sourceType = playerColor === 'white' ? piece.type.toUpperCase() : piece.type.toLowerCase();
     const frictionKey = getFrictionPieceByVal(this.currentPiece);
     if (sourceType.toLowerCase() === frictionKey) {
-      const fpCap = pieceCapabilities[sourceType];
+      const fpCap = pieceCapabilities[sourceType as ChessPiece];
       if (!fpCap) return false;
       return fpCap.friction;
     }
@@ -103,7 +110,7 @@ const _default = new FrictionState();
 export function setCurrentFrictionPiece(fp?: FrictionPieceValue | null): void {
   _default.setCurrentFrictionPiece(fp);
 }
-export function setNextFrictionPiece(fp?: FrictionPieceValue | null): void {
+export function setNextFrictionPiece(fp?: FrictionPieceValue): void {
   _default.setNextFrictionPiece(fp);
 }
 export function getCurrentFrictionPiece(): FrictionPieceValue | null {

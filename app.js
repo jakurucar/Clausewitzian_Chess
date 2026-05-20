@@ -227,6 +227,9 @@ function doLogin(socket, userId) {
  * @param userId
  */
 function doLobbyRejoin(socket, userId) {
+    // Callers are responsible for verifying userId === socket.userId before calling.
+    // This re-assignment is defensive re-binding (e.g. after a transport reconnect),
+    // not re-authentication — the auth contract lives in the caller.
     socket.userId = userId;
 
     if (!users[userId]) {
@@ -298,6 +301,7 @@ io.on('connection', function (socket) {
 
     // Has left rooms, and really disconnected
     socket.on('disconnect', function (reason) {
+        if (!socket.userId) return;
         let userId = socket.userId;
 
         console.log(util.format('Got disconnect on user %s: %s', userId, reason));
@@ -356,6 +360,8 @@ io.on('connection', function (socket) {
     // login event is fired when user logs in on the login screen
     socket.on('login', function (userId) {
         doLogin(socket, userId);
+        // Intentional: log ALL login attempts (including failed ones) before sanitization —
+        // the raw userId is the audit artifact. doLogin handles sanitization/rejection separately.
         persistToMongoDB('login', { userID: userId });
     });
 
@@ -371,6 +377,12 @@ io.on('connection', function (socket) {
     // TODO: rename to something more appropriate, this is initiated by the inviter receiving an invite accepted
     //  response from the invitee... so it's really starting a game off, and no longer an "invite"
     socket.on('invite', function (opponentId) {
+        // Prevent a user from inviting themselves — would create a game where white === black,
+        // corrupting users[game.users.white/black] references (they resolve to the same object).
+        if (opponentId === socket.userId) {
+            socket.emit('autherror', { event: 'invite', message: 'cannot invite yourself' });
+            return;
+        }
         console.log('Initiating game: ' + socket.userId + ' --> ' + opponentId);
         persistToMongoDB('initiatinggame', { inviter: socket.userId, invitee: opponentId });
 
@@ -538,8 +550,6 @@ io.on('connection', function (socket) {
         }
         console.log(util.format('%s resigned...', msg.userId), msg);
         persistToMongoDB('resign', msg);
-        const spectatorRoom = io.sockets.adapter.rooms.get('spectator:' + msg.gameId);
-        console.log('[DEBUG resign] spectator room members:', spectatorRoom ? [...spectatorRoom] : 'EMPTY/MISSING');
         io.to('spectator:' + msg.gameId).emit('gameover', msg);
         deleteActiveAndUserGamesSafely(msg.gameId);
         socket.to(msg.gameId).emit('resign', msg);
@@ -552,7 +562,16 @@ io.on('connection', function (socket) {
             return;
         }
         quickMatchQueue.delete(msg.userId);
-        deleteActiveAndUserGamesSafely(msg.gameId);
+        if (msg.gameId) {
+            if (activeGames[msg.gameId]) {
+                const playerColor = getPlayerColor(msg.gameId, socket.userId);
+                if (!playerColor) {
+                    socket.emit('autherror', { event: 'tolobby', message: 'not a participant in this game' });
+                    return;
+                }
+            }
+            deleteActiveAndUserGamesSafely(msg.gameId);
+        }
         doLobbyRejoin(socket, msg.userId);
     });
 
@@ -592,6 +611,11 @@ io.on('connection', function (socket) {
             );
             return;
         }
+        const playerColor = getPlayerColor(msg.gameId, socket.userId);
+        if (!playerColor) {
+            socket.emit('autherror', { event: 'configupdate', message: 'not a participant in this game' });
+            return;
+        }
         console.log('configupdate: ', msg);
         persistToMongoDB('configupdate', msg);
         socket.to(msg.gameId).emit('configupdate', msg);
@@ -604,6 +628,11 @@ io.on('connection', function (socket) {
             console.warn(
                 `Auth violation: socket ${socket.id} claimed userId ${msg.userId}, bound to ${socket.userId}`
             );
+            return;
+        }
+        const playerColor = getPlayerColor(msg.gameId, socket.userId);
+        if (!playerColor) {
+            socket.emit('autherror', { event: 'adminupdate', message: 'not a participant in this game' });
             return;
         }
         console.log('adminupdate: ', msg);
@@ -623,13 +652,11 @@ io.on('connection', function (socket) {
         }
         if (!activeGames[gameId]) return;
 
-        // Reject path keys that would pollute Object.prototype or other builtins.
-        if (path === '__proto__' || path === 'constructor' || path === 'prototype') {
+        const senderColor = getPlayerColor(gameId, userId);
+        if (!senderColor) {
+            socket.emit('autherror', { event: 'settingsUpdate', message: 'not a participant in this game' });
             return;
         }
-
-        const senderColor = getPlayerColor(gameId, userId);
-        if (!senderColor) return;
         const otherColor = senderColor === 'white' ? 'black' : 'white';
 
         const settings = activeGames[gameId].settings;
@@ -641,8 +668,59 @@ io.on('connection', function (socket) {
         // are stored in marks but the value update must be handled by the caller supplying
         // the appropriate top-level object. For MVP the frontend sends full objects.
         const topKey = path.split('.')[0];
-        if (topKey === 'matchSettings' || topKey === 'pieceCapabilities') {
-            settings[topKey] = value;
+
+        // Reject keys that would pollute Object.prototype or other builtins. The guard
+        // checks topKey (the actual write target), not path — a path like '__proto__.x'
+        // splits to topKey '__proto__', which is the dangerous operand.
+        if (topKey === '__proto__' || topKey === 'constructor' || topKey === 'prototype') {
+            return;
+        }
+
+        // Reject oversized value payloads — a client could send an arbitrarily large object.
+        // 10 000 characters covers any realistic matchSettings or pieceCapabilities object.
+        if (JSON.stringify(value).length > 10000) {
+            socket.emit('autherror', { event: 'settingsUpdate', message: 'value payload too large' });
+            return;
+        }
+
+        if (topKey === 'matchSettings') {
+            // Schema-validate the incoming matchSettings object. Only known keys with the
+            // correct types are accepted — rejects injected strings, objects, and arrays.
+            if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+                socket.emit('autherror', { event: 'settingsUpdate', message: 'invalid matchSettings value type' });
+                return;
+            }
+            const allowedKeys = Object.keys(DEFAULT_MATCH_SETTINGS);
+            for (const k of Object.keys(value)) {
+                if (!allowedKeys.includes(k)) {
+                    socket.emit('autherror', { event: 'settingsUpdate', message: 'invalid matchSettings value type' });
+                    return;
+                }
+            }
+            if ('maxTurns' in value && (typeof value.maxTurns !== 'number' || !isFinite(value.maxTurns))) {
+                socket.emit('autherror', { event: 'settingsUpdate', message: 'invalid matchSettings value type' });
+                return;
+            }
+            if ('maxBudget' in value && (typeof value.maxBudget !== 'number' || !isFinite(value.maxBudget))) {
+                socket.emit('autherror', { event: 'settingsUpdate', message: 'invalid matchSettings value type' });
+                return;
+            }
+            if ('fullFog' in value && typeof value.fullFog !== 'boolean') {
+                socket.emit('autherror', { event: 'settingsUpdate', message: 'invalid matchSettings value type' });
+                return;
+            }
+            settings.matchSettings = value;
+        } else if (topKey === 'pieceCapabilities') {
+            // pieceCapabilities is stored as-is — the settings layer is a general-purpose
+            // key-value store and does not validate game-logic schemas. Shape validation
+            // happens at use time in isFrictionBlocked (getPieceCaps throws on unknown keys)
+            // and getVisibleGrid (try/catch around getPieceCaps). Arbitrary client-supplied
+            // objects are bounded by the JSON size guard above.
+            if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+                socket.emit('autherror', { event: 'settingsUpdate', message: 'invalid pieceCapabilities value' });
+                return;
+            }
+            settings.pieceCapabilities = value;
         }
 
         if (!settings.marks[path]) {
@@ -673,7 +751,10 @@ io.on('connection', function (socket) {
         if (!activeGames[gameId]) return;
 
         const senderColor = getPlayerColor(gameId, userId);
-        if (!senderColor) return;
+        if (!senderColor) {
+            socket.emit('autherror', { event: 'settingsReadyUp', message: 'not a participant in this game' });
+            return;
+        }
 
         const settings = activeGames[gameId].settings;
 
@@ -695,6 +776,12 @@ io.on('connection', function (socket) {
             return;
         }
         if (!activeGames[gameId]) return;
+
+        const playerColor = getPlayerColor(gameId, userId);
+        if (!playerColor) {
+            socket.emit('autherror', { event: 'settingsReset', message: 'not a participant in this game' });
+            return;
+        }
 
         const settings = activeGames[gameId].settings;
 
@@ -731,7 +818,10 @@ io.on('connection', function (socket) {
         if (!path || !action) return;
 
         const senderColor = getPlayerColor(gameId, userId);
-        if (!senderColor) return;
+        if (!senderColor) {
+            socket.emit('autherror', { event: 'settingsResolve', message: 'not a participant in this game' });
+            return;
+        }
         const opponentColor = senderColor === 'white' ? 'black' : 'white';
 
         const settings = activeGames[gameId].settings;
@@ -747,6 +837,14 @@ io.on('connection', function (socket) {
                 settings.markValues[path] && settings.markValues[path][opponentColor];
             // Opponent has not made an explicit change — nothing to apply.
             if (opponentValue === undefined) return;
+            // markValues is populated exclusively via settingsUpdate, which schema-validates
+            // matchSettings fields before storing. opponentValue for matchSettings is therefore
+            // already validated at write time — no repeat validation needed here.
+            // Guard: pieceCapabilities must be an object. A non-object value (e.g. a string
+            // sent by a malicious client) would corrupt the settings object on write.
+            if (topKey === 'pieceCapabilities' && (typeof opponentValue !== 'object' || opponentValue === null)) {
+                return;
+            }
             settings[topKey] = opponentValue;
         } else if (action === 'split') {
             const myValue = settings.markValues[path] && settings.markValues[path][senderColor];
@@ -880,6 +978,21 @@ io.on('connection', function (socket) {
             );
             return;
         }
+        const playerColor = getPlayerColor(msg.gameId, socket.userId);
+        if (!playerColor) {
+            socket.emit('autherror', { event: 'sendscores', message: 'not a participant in this game' });
+            return;
+        }
+        // Validate client-supplied FEN strings before storing or broadcasting.
+        // Both fields are optional — only validate when present.
+        if (msg.actualFEN !== undefined || msg.myVisibleFEN !== undefined) {
+            const fenOk = (v) => v === undefined || (typeof v === 'string' && v.length <= 100);
+            if (!fenOk(msg.actualFEN) || !fenOk(msg.myVisibleFEN)) {
+                socket.emit('autherror', { event: 'sendscores', message: 'invalid FEN payload' });
+                return;
+            }
+        }
+
         socket.to(msg.gameId).emit('sendscores', msg);
         console.log('sendscores: ', msg);
 
@@ -908,10 +1021,12 @@ io.on('connection', function (socket) {
     });
 
     // Spectator subscribes to a specific game (or all games if no gameId).
+    // No userId/socket.userId check here — this is intentional. Spectating is a public
+    // feature that does not require authentication; any socket (including pre-login) may
+    // join a spectator room. This is a design decision, not an oversight.
     socket.on('spectatorJoin', function (msg) {
         const gameId = msg && msg.gameId;
         if (gameId) {
-            console.log('[DEBUG spectatorJoin] socket', socket.id, 'joining room spectator:' + gameId);
             socket.join('spectator:' + gameId);
             // Send current state immediately if the game exists.
             if (activeGames[gameId]) {
@@ -980,8 +1095,17 @@ io.on('connection', function (socket) {
         if (typeof msg.content !== 'string' || msg.content.trim().length === 0) {
             return;
         }
+        // Reject oversized messages before broadcasting — a 1 MB payload would be forwarded
+        // to every connected socket. 500 characters is generous for in-game chat.
+        if (msg.content.length > 500) {
+            socket.emit('autherror', { event: 'sendchat', message: 'message too long (max 500 characters)' });
+            return;
+        }
         console.log('Got chat: ', msg);
         persistToMongoDB('chat', msg);
+        // Intentional global broadcast — sendchat is lobby-level chat visible to all
+        // connected players, not scoped to a single game room. This matches the UI:
+        // the chat panel is accessible from the lobby, not only during a game.
         socket.broadcast.emit('broadcastchat', msg);
     });
 

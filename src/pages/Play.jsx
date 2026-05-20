@@ -1,4 +1,4 @@
-import { useEffect, useRef, useCallback, useState } from 'react';
+import { useEffect, useRef, useCallback, useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Chessboard } from 'react-chessboard';
 import socket from '../socket';
@@ -26,10 +26,10 @@ const FRICTION_PIECE_CHARS = {
   Pawn: '♟', Rook: '♜', Bishop: '♝', Knight: '♞', Queen: '♛', King: '♚',
 };
 const VCS = ['King Capture', 'Three Check', 'Most Material', 'Most Pieces'];
-const _testVC = typeof import.meta !== 'undefined' && import.meta.env?.VITE_TEST_VC;
+const _testVC = import.meta.env?.VITE_TEST_VC;
 const _pickVC = () => _testVC !== undefined && _testVC !== ''
-  ? VCS[parseInt(_testVC, 10) % 4]
-  : VCS[Math.floor(Math.random() * 4)];
+  ? VCS[parseInt(_testVC, 10) % VCS.length]
+  : VCS[Math.floor(Math.random() * VCS.length)];
 
 function initials(name) {
   return (name || '?').slice(0, 2).toUpperCase();
@@ -82,7 +82,7 @@ export default function Play() {
     fpSetCurrent(null);
     fpSetNext(null);
     setCurrentFrictionPiece(null);
-    setNextFrictionPiece(null);
+    setNextFrictionPiece(undefined); // clear Zustand store to match singleton reset above
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -243,7 +243,8 @@ export default function Play() {
     const piece = rulesRef.current.get(from);
     if (!piece) return false;
 
-    if (isFrictionBlocked(from, playerColor, caps, rulesRef.current)) return false;
+    const currentCaps = useGameStore.getState().pieceCapabilities || pieceCapabilitiesDefault;
+    if (isFrictionBlocked(from, playerColor, currentCaps, rulesRef.current)) return false;
 
     const isPromotion = piece.type === 'p' &&
       ((playerColor === 'white' && to[1] === '8') ||
@@ -260,10 +261,11 @@ export default function Play() {
     // so bypass it and rectify directly using the already-fetched piece type.
     const pt = piece.type.toLowerCase();
     if (pt !== 'k' && pt !== 'n') {
+      // rectifyIllegalMoves returns true when still blocked; invert for onPieceDrop (false = snap back)
       return !rectifyIllegalMoves(from, to, piece.type, rulesRef.current, executeMove);
     }
     return false;
-  }, [isMyTurn, gameOver, playerColor, caps, executeMove]);
+  }, [isMyTurn, gameOver, playerColor, executeMove]);
 
   // Test-only escape hatch — exposed under VITE_TEST_MODE so Playwright can
   // bypass dnd-kit when its pointer-collision detection misses a drop target
@@ -288,7 +290,7 @@ export default function Play() {
     return () => { delete window.__frictionOverride; };
   }, [setCurrentFrictionPiece]);
 
-  function handlePass() {
+  const handlePass = useCallback(() => {
     if (!isMyTurn || gameOver || !rulesRef.current) return;
     const result = rulesRef.current.move('pass');
     if (!result) return;
@@ -336,9 +338,16 @@ export default function Play() {
       });
       setSentScores(true);
     }
-  }
+  }, [isMyTurn, gameOver, gameId, playerName, playerColor,
+    setActualFEN, setVisibleFEN, setScores, setIsMyTurn, setGameOver, setGameEndReason, setSentScores]);
 
-  function handleResign() {
+  const handleResign = useCallback(() => {
+    // Resign flow: emit resign → comparescores in sequence. The opponent receives
+    // resign via makeOnResign (sets gameOver immediately) then comparescores via
+    // makeOnCompareScores (updates scores, replies with their own comparescores via
+    // the !sentScores guard). The reply arrives here via makeOnCompareScores, which
+    // updates oppScores and sets the final modal state. The opponent's modal shows
+    // "waiting for opponent scores" briefly between the two events — this is correct.
     socket.emit('resign', { userId: playerName, gameId });
     const currentState = useGameStore.getState();
     socket.emit('comparescores', {
@@ -357,11 +366,20 @@ export default function Play() {
     setResignedByMe(true);
     setGameEndReason('resign');
     setGameOver(true);
-  }
+  }, [gameId, playerName, playerColor,
+    setSentScores, setResignedByMe, setGameEndReason, setGameOver]);
 
   const fpChar = currentFrictionPiece ? FRICTION_PIECE_CHARS[currentFrictionPiece] ?? '?' : '?';
   const currentMoveNum = rulesRef.current?.get_move_number() ?? moveNumber ?? 1;
   const glowClass = gameOver ? 'cw-glow--idle' : isMyTurn ? 'cw-glow--your' : 'cw-glow--their';
+  // Memoized so rulesRef.current.history() is not called on every render.
+  // Keyed on moveNumber from the store — incremented by both executeMove and
+  // the opponent's move handler — so the slice stays current without polling.
+  const recentHistory = useMemo(
+    () => rulesRef.current?.history().slice(-3).join(' · ') || '—',
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [moveNumber],
+  );
 
   return (
     <div className="gp-page">
@@ -494,7 +512,7 @@ export default function Play() {
         </button>
         <div style={{ display: 'flex', gap: 8 }}>
           <span style={{ fontSize: 12, color: 'var(--fg-3)', fontFamily: 'var(--font-mono)', alignSelf: 'center' }}>
-            {rulesRef.current?.history().slice(-3).join(' · ') || '—'}
+            {recentHistory}
           </span>
         </div>
       </div>

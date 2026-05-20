@@ -60,12 +60,13 @@ export function updateFenPos(pos: string, originalFEN: string): string {
 }
 
 export function gridIndexToSquare(i: number, j: number): string {
-  const indMap: Record<number, string> = {
-    1: 'a', 2: 'b', 3: 'c', 4: 'd',
-    5: 'e', 6: 'f', 7: 'g', 8: 'h',
-  };
+  if (i < 0 || i > 7 || j < 0 || j > 7) {
+    throw new RangeError(`gridIndexToSquare: indices out of bounds (i=${i}, j=${j})`);
+  }
+  // Explicit tuple ensures exhaustive mapping; the RangeError above guarantees j+1 ∈ [1,8].
+  const indMap: readonly string[] = ['', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
   const rank = (8 - i).toString();
-  const file = indMap[j + 1];
+  const file = indMap[j + 1] as string;
   return file + rank;
 }
 
@@ -73,17 +74,28 @@ export function squareToGridIndex(sq: string): [number, number] {
   const fileMap: Record<string, number> = {
     a: 1, b: 2, c: 3, d: 4, e: 5, f: 6, g: 7, h: 8,
   };
+  if (!sq || !(sq[0] in fileMap)) {
+    throw new RangeError(`squareToGridIndex: invalid square "${sq}"`);
+  }
+  const rank = parseInt(sq[1], 10);
+  if (isNaN(rank) || rank < 1 || rank > 8) {
+    throw new RangeError(`squareToGridIndex: invalid rank in square "${sq}"`);
+  }
   const col = fileMap[sq[0]] - 1;
-  const row = 8 - parseInt(sq[1]);
+  const row = 8 - rank;
   return [row, col];
 }
 
 export function getMoves(fen: string, color: 'w' | 'b'): InstanceType<typeof Move>[] {
   const fields = fen.split(' ');
+  // Pad to 6 fields so index writes below never create sparse-array holes.
+  // A bare position FEN ("rnbqkbnr/...") has only 1 field; even "... w KQkq -" has 4.
+  while (fields.length < 6) fields.push('0');
   fields[1] = color;
   // castling disabled — custom setup means no guaranteed starting positions for king/rook
   fields[2] = '-';
   fields[3] = '-';
+  // chess.js 1.4.0 accepts string digits for halfmove/fullmove clocks
   fields[4] = '0';
   const modifiedFen = fields.join(' ');
 
@@ -91,7 +103,8 @@ export function getMoves(fen: string, color: 'w' | 'b'): InstanceType<typeof Mov
     const tempGame = new Chess(modifiedFen);
     const rawMoves: unknown[] = (tempGame as any)._moves({ legal: false });
     return rawMoves.map((raw) => new Move(tempGame, raw as any));
-  } catch {
+  } catch (err) {
+    console.warn(`getMoves: Chess() threw for FEN "${modifiedFen}":`, err);
     return [];
   }
 }
@@ -119,7 +132,13 @@ export function runRangeTest(
 
       const xDist = Math.abs(x - row);
       const yDist = Math.abs(y - col);
-      const caps = getPieceCaps(grid[x][y], pieceCapabilities);
+      let caps: ReturnType<typeof getPieceCaps>;
+      try {
+        caps = getPieceCaps(grid[x][y], pieceCapabilities);
+      } catch (err) {
+        console.warn(`runRangeTest: getPieceCaps threw for piece "${grid[x][y]}":`, err);
+        continue;
+      }
 
       // Chebyshev distance — square visibility, not circular
       if (xDist <= caps.viewRange && yDist <= caps.viewRange) {
@@ -159,6 +178,12 @@ export function isThreatening(
   return false;
 }
 
+// isThreatened: returns true if a friendly piece at currSquare has a capture move that LANDS
+// on an opponent piece with showThreatened=true — i.e., the opponent piece opts in to revealing
+// itself when under attack. The attacker (friendly) is passed myMoves; currSquare is the TARGET.
+// NOTE: both names read as "the piece at currSquare is X" — isThreatening means "this opponent
+// piece is threatening someone who opted in"; isThreatened means "this opponent piece is being
+// threatened by someone who opted in". See behavior-specs.md §fog for the authoritative definition.
 export function isThreatened(
   myMoves: InstanceType<typeof Move>[],
   currSquare: string,
@@ -199,7 +224,9 @@ export function getVisibleGrid(
   let tempGame: { get(sq: string): { type: string; color: string } | null | undefined };
   try {
     tempGame = new Chess(fen);
-  } catch {
+  } catch (err) {
+    /* v8 ignore next */
+    console.warn(`getVisibleGrid: Chess() threw for FEN "${fen}" — threat detection degraded:`, err);
     /* v8 ignore next */
     tempGame = { get: () => undefined };
   }
@@ -215,7 +242,14 @@ export function getVisibleGrid(
 
       if (isOwn) continue;
 
-      const pCaps = getPieceCaps(grid[i][j], pieceCapabilities);
+      let pCaps: ReturnType<typeof getPieceCaps>;
+      try {
+        pCaps = getPieceCaps(grid[i][j], pieceCapabilities);
+      } catch (err) {
+        console.warn(`getVisibleGrid: getPieceCaps threw for piece "${grid[i][j]}":`, err);
+        vGrid[i][j] = '-';
+        continue;
+      }
       const [inRange, maxJamming] = runRangeTest(grid, i, j, playerColor, pieceCapabilities);
 
       if (inRange && pCaps.sightStrength >= maxJamming) continue;

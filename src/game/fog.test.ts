@@ -1400,15 +1400,11 @@ describe('squareToGridIndex — direct tests', () => {
   it('d5 → [3, 3]', () => {
     expect(squareToGridIndex('d5')).toEqual([3, 3]);
   });
-  it('a9 invalid rank → row is -1 (8 - 9)', () => {
-    const [row, col] = squareToGridIndex('a9');
-    expect(row).toBe(-1);
-    expect(col).toBe(0);
+  it('a9 invalid rank → throws RangeError', () => {
+    expect(() => squareToGridIndex('a9')).toThrow(RangeError);
   });
-  it('z1 invalid file → col is NaN (undefined file char)', () => {
-    const [row, col] = squareToGridIndex('z1');
-    expect(row).toBe(7);
-    expect(Number.isNaN(col)).toBe(true);
+  it('z1 invalid file → throws RangeError', () => {
+    expect(() => squareToGridIndex('z1')).toThrow(RangeError);
   });
 });
 

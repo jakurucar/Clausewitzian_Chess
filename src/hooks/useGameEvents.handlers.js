@@ -6,9 +6,7 @@
  * imports these factories and wires them to the socket inside useEffect.
  *
  * Casing reference — use these consistently when checking sender identity:
- *   resign, move, tolobby:      msg.userId  (camelCase, matches Play.jsx emits)
- *   comparescores, sendscores,
- *   kingcapture:                msg.userID  (uppercase D, matches Play.jsx emits)
+ *   All events: msg.userId (camelCase, lowercase d) — matches Play.jsx emits.
  * The server re-broadcasts each event unchanged, so canonical casing is whatever
  * the emitting client sends. Play.jsx is the single source of truth for each event.
  */
@@ -70,18 +68,37 @@ export function makeOnMove(rulesRef, pendingMoveRef, playerName, gameId, playerC
   };
 }
 
-export function makeOnGameOver(gameId) {
+export function makeOnGameOver(gameId, fallbackDelayMs = 3000) {
   return function onGameOver(msg) {
     if (msg.gameId !== gameId) return;
-    // Don't open the modal here — comparescores arrives immediately after
-    // and has the full scores + Condition. Let onCompareScores trigger gameOver
-    // so the modal always opens with complete data.
+    // Prefer not to open the modal here — comparescores arrives immediately
+    // after and has the full scores + Condition. Let onCompareScores trigger
+    // gameOver so the modal always opens with complete data.
+    //
+    // Fallback: if comparescores is delayed or dropped (network loss, server
+    // bug, disconnect timing) the game-over modal would never render. The
+    // timer below fires after fallbackDelayMs and forces gameOver=true when
+    // comparescores hasn't arrived yet. The modal handles missing opponentScores
+    // gracefully ("Waiting for opponent scores…" render path).
+    const timer = setTimeout(() => {
+      if (!useGameStore.getState().gameOver) {
+        if (!useGameStore.getState().gameEndReason) {
+          useGameStore.getState().setGameEndReason('max_turns');
+        }
+        useGameStore.getState().setGameOver(true);
+      }
+    }, fallbackDelayMs);
+    // Cancel the fallback if the current game-over handler is replaced (e.g.
+    // the component unmounts and re-registers handlers). The timer id is
+    // attached to the closure so the useEffect cleanup in useGameEvents.js can
+    // reach it via the returned cancel function.
+    onGameOver._cancelFallback = () => clearTimeout(timer);
   };
 }
 
 export function makeOnCompareScores(playerName, gameId, emitSocket) {
   return function onCompareScores(msg) {
-    if (msg.userID === playerName) return;
+    if (msg.userId === playerName) return;
     if (msg.gameId !== gameId) return;
 
     useGameStore.getState().setOpponentScores(msg.scores);
@@ -100,7 +117,7 @@ export function makeOnCompareScores(playerName, gameId, emitSocket) {
       const { scores, victoryCondition } = useGameStore.getState();
       const { playerName: pn, gameId: gid, playerColor: pc } = useConnectionStore.getState();
       emitSocket.emit('comparescores', {
-        userID: pn, gameId: gid, pColor: pc,
+        userId: pn, gameId: gid, pColor: pc,
         scores: {
           KINGCAPTURE: scores.vcKing,
           THREECHECK: scores.vcChecks,
@@ -116,7 +133,7 @@ export function makeOnCompareScores(playerName, gameId, emitSocket) {
 
 export function makeOnSendScores(playerName, gameId) {
   return function onSendScores(msg) {
-    if (msg.userID === playerName) return;
+    if (msg.userId === playerName) return;
     if (msg.gameId !== gameId) return;
     // Merge rather than overwrite — sendscores has no Condition field, but
     // comparescores (which arrives at game end) does. Merging preserves it.
@@ -127,7 +144,7 @@ export function makeOnSendScores(playerName, gameId) {
 
 export function makeOnKingCapture(playerName, gameId, rulesRef) {
   return function onKingCapture(msg) {
-    if (msg.userID === playerName) return;
+    if (msg.userId === playerName) return;
     if (msg.gameId !== gameId) return;
     useGameStore.getState().setDualKingCapture(true);
     if (rulesRef.current) rulesRef.current.set_max_move_number('Inf');

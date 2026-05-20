@@ -1,7 +1,14 @@
 // Chess.js private API access — pinned to 1.4.0.
 // If chess.js is upgraded, verify these APIs still exist before bumping the version:
-// _moves, _makeMove, _epSquare, _halfMoves, _turn.
-import { Chess, Color, Move, PieceSymbol, Square } from 'chess.js';
+//   _moves(opts: { legal: boolean; square?: Square }): unknown[]
+//     Called with { legal: false } to get pseudo-legal moves. If chess.js renames this
+//     option, it silently falls back to legal-only — fog and king-capture break quietly.
+//   _makeMove(m: unknown): void
+//   _epSquare, _halfMoves, _turn
+//   new Move(chess, rawMove) — depends on Move having a public two-arg constructor.
+//     If Move's constructor signature changes, the prettyMoves cast on line ~89 will
+//     produce garbage Move objects without throwing.
+import { Chess, Color, Move, Piece, PieceSymbol, Square } from 'chess.js';
 
 const DEFAULT_MAX_MOVES = 20;
 // 'Inf' maps to 300 per behavior-specs.md §Group 1 — a practical ceiling for game purposes
@@ -34,6 +41,9 @@ export class ClausewitzianRules {
 
   forceEnd(): void {
     this.maxMoveNumber = this.moveNumber - 1;
+    // Clear any in-flight pass undo entries — a force-ended game cannot be undone
+    // into a pass-undo sequence, and stale entries would corrupt a subsequent load().
+    this._passUndoStack = [];
   }
 
   set_max_move_number(max_num: number | 'Inf'): void {
@@ -88,10 +98,12 @@ export class ClausewitzianRules {
     const rawMoves = internal._moves({ legal: false });
     const prettyMoves = rawMoves.map((m) => new Move(this.chess, m as ConstructorParameters<typeof Move>[1]));
 
-    let matchedRaw: unknown | null = null;
+    let matchedRaw: unknown = null;
     let matchedPretty: Move | null = null;
 
     if (typeof moveSpec === 'string') {
+      // SAN is unambiguous in legal-move contexts; in pseudo-legal mode, first match
+      // wins — callers in ambiguous positions should use `{from, to}` form instead.
       for (let i = 0; i < prettyMoves.length; i++) {
         if (prettyMoves[i].san === moveSpec) {
           matchedRaw = rawMoves[i];
@@ -103,7 +115,19 @@ export class ClausewitzianRules {
       for (let i = 0; i < prettyMoves.length; i++) {
         const m = prettyMoves[i];
         if (m.from === moveSpec.from && m.to === moveSpec.to) {
-          if (!moveSpec.promotion || m.promotion === moveSpec.promotion) {
+          if (moveSpec.promotion) {
+            // Promotion explicitly specified — require an exact match.
+            if (m.promotion === moveSpec.promotion) {
+              matchedRaw = rawMoves[i];
+              matchedPretty = prettyMoves[i];
+              break;
+            }
+          } else if (m.promotion) {
+            // Pawn reached a promotion square but caller omitted the piece.
+            // Silently picking the first match would produce an arbitrary promotion.
+            // Return null so the caller is forced to specify one.
+            return null;
+          } else {
             matchedRaw = rawMoves[i];
             matchedPretty = prettyMoves[i];
             break;
@@ -121,6 +145,15 @@ export class ClausewitzianRules {
     return matchedPretty;
   }
 
+  /**
+   * Undo the most recent move.
+   *
+   * **Contract:** Only call `undo()` on positions that were reached via sequential
+   * `move()` calls from the same instance. Calling `undo()` after `load()` without
+   * replaying moves produces undefined `moveNumber` behavior — chess.js restores the
+   * board correctly but the Clausewitzian counter is not backed by move history and
+   * will desync.
+   */
   undo(): Move | 'passed' | null {
     // Check for a pending catch-path pass undo first.
     // These have no chess.js history entry, so chess.js undo() cannot reverse them.
@@ -148,8 +181,9 @@ export class ClausewitzianRules {
 
   // --- Pseudo-legal move generation ---
 
-  moves(options?: { verbose: true; square?: Square }): Move[];
-  moves(options?: { verbose?: false; square?: Square }): string[];
+  moves(): string[];
+  moves(options: { verbose: true; square?: Square }): Move[];
+  moves(options: { verbose?: false | undefined; square?: Square }): string[];
   moves(options?: { verbose?: boolean; square?: Square }): string[] | Move[] {
     // Access private _moves() for pseudo-legal moves — check/checkmate intentionally not enforced
     const raw: unknown[] = (this.chess as unknown as {
@@ -173,22 +207,26 @@ export class ClausewitzianRules {
     if (result) this.kings = this._scanKings();
     return result;
   }
-  remove(square: Square) {
+  remove(square: Square): Piece | undefined {
     const result = this.chess.remove(square);
     this.kings = this._scanKings();
     return result;
   }
 
   /**
-   * @remarks Callers reconstructing a mid-game position MUST call `set_move_number()`
-   * immediately after `load()`. `chess.js moveNumber()` counts full moves from the FEN
-   * and diverges from the Clausewitzian counter (which only increments on black's move)
-   * after promotions, en passant, and other edge cases. Omitting the follow-up call
-   * silently desyncs turn accounting.
+   * Load a FEN position. Pass `moveNumber` to sync the Clausewitzian counter in one call.
+   *
+   * @param moveNumber - The authoritative Clausewitzian move counter for this position.
+   *   `chess.js moveNumber()` counts full moves from the FEN and diverges from the
+   *   Clausewitzian counter (which only increments on black's move) after promotions,
+   *   en passant, and other edge cases. When omitted, the counter falls back to
+   *   `chess.js moveNumber()` — correct only for positions loaded from the initial move.
+   *   Callers reconstructing a mid-game position MUST supply this argument; omitting it
+   *   silently desyncs turn accounting.
    */
-  load(fen: string): void {
+  load(fen: string, moveNumber?: number): void {
     this.chess.load(fen);
-    this.moveNumber = this.chess.moveNumber();
+    this.moveNumber = moveNumber !== undefined ? moveNumber : this.chess.moveNumber();
     this.kings = this._scanKings();
     this._passUndoStack = [];
   }
@@ -219,6 +257,13 @@ export class ClausewitzianRules {
     return kings;
   }
 
+  // Incremental update on the forward path vs full rescan on undo — intentional asymmetry.
+  // Forward: we have the Move record and can derive the new king positions cheaply.
+  // Undo: chess.js restores the board before we see the result, so we must rescan.
+  // The asymmetry is safe: _scanKings() is authoritative; _updateKingsAfterMove() is
+  // a fast-path shortcut that only covers the two cases that change king positions
+  // (king moves, king captures). If a future Move shape change breaks that derivation,
+  // tests will catch it — perft and unit tests exercise both paths.
   private _updateKingsAfterMove(move: Move): void {
     if (move.captured === 'k') {
       // Capture target color from the move record (color is the MOVER, opposite is captured)

@@ -134,8 +134,8 @@ describe('setNextFrictionPiece / getNextFrictionPiece', () => {
     expect(getNextFrictionPiece()).toBe('Bishop');
   });
 
-  it('setting null: getNextFrictionPiece() returns one of the 6 valid values', () => {
-    setNextFrictionPiece(null);
+  it('omitting arg (undefined): getNextFrictionPiece() returns one of the 6 valid values', () => {
+    setNextFrictionPiece();
     expect(VALID_FP_VALUES).toContain(getNextFrictionPiece());
   });
 });
@@ -346,9 +346,9 @@ describe('getNextFP with _frictionRandom override (deterministic)', () => {
     expect(getCurrentFrictionPiece()).toBeNull();
   });
 
-  it('setNextFrictionPiece(null) with overridden random uses the overridden value', () => {
+  it('setNextFrictionPiece() (no arg) with overridden random uses the overridden value', () => {
     setFrictionRandom(() => (3 + 0.5) / 6); // Knight bucket
-    setNextFrictionPiece(null);
+    setNextFrictionPiece();
     expect(getNextFrictionPiece()).toBe('Knight');
   });
 });

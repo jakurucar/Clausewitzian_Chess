@@ -130,6 +130,22 @@ describe('checkScoresPass', () => {
     expect(scores.vcMaterial).toBe(0);
     expect(scores.vcKing).toBe(false);
   });
+
+  it('passing while holding a check increments vcChecks — intentional game rule', () => {
+    // Design: if you have the opponent in check and choose to pass, the check persists
+    // on their turn (board is unchanged). This counts toward your Three Check total.
+    // Scenario: deliver check via checkScores, then pass while check is still on.
+    const scores = freshScores();
+    // Simulate: your move delivered check (vcChecks = 1)
+    checkScores({ color: 'w' }, scores, mockGame(true), pieceCapabilitiesDefault, false, vi.fn());
+    expect(scores.vcChecks).toBe(1);
+    // Now you pass while the opponent is still in check (board unchanged)
+    checkScoresPass(scores, mockGame(true));
+    expect(scores.vcChecks).toBe(2);
+    // Opponent escapes on their turn; you pass without check — no increment
+    checkScoresPass(scores, mockGame(false));
+    expect(scores.vcChecks).toBe(2);
+  });
 });
 
 // ─── showVictories ────────────────────────────────────────────────────────────

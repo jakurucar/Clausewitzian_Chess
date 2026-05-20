@@ -1,5 +1,6 @@
 import { squareToGridIndex, gridIndexToSquare } from './fog';
 
+// project-wide ambient declaration — TypeScript config excludes DOM/Node console global
 declare const console: { warn: (...args: unknown[]) => void; error: (...args: unknown[]) => void };
 
 type DiagonalDirection = 'ul' | 'ur' | 'dr' | 'dl';
@@ -20,7 +21,10 @@ export function relaxIllegalPawnMove(
   const sourceIdx = squareToGridIndex(source);
   const targetIdx = squareToGridIndex(target);
 
+  if (sourceIdx[1] !== targetIdx[1]) return true;
+
   const newTRowIdx = targetIdx[0] > sourceIdx[0] ? sourceIdx[0] + 1 : sourceIdx[0] - 1;
+  if (newTRowIdx < 0 || newTRowIdx > 7) return true;
   const newTarget = gridIndexToSquare(newTRowIdx, sourceIdx[1]);
 
   const rank = newTarget[1];
@@ -179,6 +183,7 @@ export function rectifyIllegalMoves(
   }
 
   if (pt === 'b') {
+    if (rowDiff === 0 || colDiff === 0 || Math.abs(rowDiff) !== Math.abs(colDiff)) return true;
     const direction = diagonalDirection(rowDiff, colDiff);
     return relaxIllegalDiagonalMove(source, target, direction, game, executeMove);
   }
@@ -190,6 +195,7 @@ export function rectifyIllegalMoves(
     if (colDiff === 0) {
       return relaxIllegalVerticalMove(source, target, game, executeMove);
     }
+    if (Math.abs(rowDiff) !== Math.abs(colDiff)) return true;
     const direction = diagonalDirection(rowDiff, colDiff);
     return relaxIllegalDiagonalMove(source, target, direction, game, executeMove);
   }
@@ -204,5 +210,8 @@ function diagonalDirection(rowDiff: number, colDiff: number): DiagonalDirection 
   if (rowDiff < 0 && colDiff < 0) return 'ul';
   if (rowDiff < 0 && colDiff > 0) return 'ur';
   if (rowDiff > 0 && colDiff > 0) return 'dr';
-  return 'dl';
+  if (rowDiff > 0 && colDiff < 0) return 'dl';
+  // Axis-aligned or same-square inputs are unreachable here: callers guard with
+  // Math.abs(rowDiff) === Math.abs(colDiff) before calling this function.
+  throw new Error(`diagonalDirection: degenerate input rowDiff=${rowDiff} colDiff=${colDiff}`);
 }

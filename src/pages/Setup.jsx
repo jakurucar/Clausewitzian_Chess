@@ -22,7 +22,20 @@ function toggleTheme() {
   localStorage.setItem('cw-theme', next);
 }
 
-export default function Setup() {
+// S-05/S-15: reads pieceCapabilities from store at call time — not a hook.
+// Module-level so it can be used both inside the component and in useMemo
+// dependencies without triggering the react-hooks/exhaustive-deps rule.
+function getPieceValueLive(pieceCode) {
+  const caps = useGameStore.getState().pieceCapabilities;
+  const typeKey = pieceCode[1].toUpperCase();
+  if (caps) {
+    const entry = caps[typeKey] ?? caps[typeKey.toLowerCase()];
+    if (entry?.value != null) return entry.value;
+  }
+  return PIECE_VALUES[typeKey] ?? 0;
+}
+
+export default function Setup({ elementFromPoint = document.elementFromPoint.bind(document) }) {
   const navigate = useNavigate();
   const { playerName, gameId, playerColor } = useConnectionStore();
   const { maxBudget, maxTurns, meReady, setMeReady, setSetupFEN, opponentReady, pieceCapabilities } = useGameStore();
@@ -37,7 +50,12 @@ export default function Setup() {
 
   useSetupEvents();
 
-  // Track whether any settings mark is neutral — drives the blinking button
+  // Track whether any settings mark is neutral — drives the blinking button.
+  // This is a SECOND listener for 'settingsState' alongside the one in
+  // useSetupEvents. The split is intentional: useSetupEvents owns store
+  // updates (maxTurns, maxBudget, pieceCapabilities); this effect owns the
+  // local UI state (settingsPending) that drives the blinking header button.
+  // Merging them would couple hook internals to component-specific UI state.
   useEffect(() => {
     function onSettingsState(payload) {
       const { marks } = payload;
@@ -50,17 +68,6 @@ export default function Setup() {
     socket.on('settingsState', onSettingsState);
     return () => socket.off('settingsState', onSettingsState);
   }, []);
-
-  // S-05/S-15: reads pieceCapabilities from store at call time — not a hook
-  function getPieceValueLive(pieceCode) {
-    const caps = useGameStore.getState().pieceCapabilities;
-    const typeKey = pieceCode[1].toUpperCase();
-    if (caps) {
-      const entry = caps[typeKey] ?? caps[typeKey.toLowerCase()];
-      if (entry?.value != null) return entry.value;
-    }
-    return PIECE_VALUES[typeKey] ?? 0;
-  }
 
   const boardPosition = useMemo(() => {
     if (!playerColor || Object.keys(position).length === 0) return EMPTY_BOARD_FEN;
@@ -76,8 +83,8 @@ export default function Setup() {
       c += 1;
     }
     return { budget: b, pieceCount: c };
-  // pieceCapabilities is read inside getPieceValueLive via getState() — include it
-  // here so the budget display recomputes when settings negotiation changes piece values.
+  // pieceCapabilities in deps triggers recompute when caps change; getPieceValueLive reads via getState() for freshness.
+  // Do NOT remove pieceCapabilities from this array — it looks unused but is load-bearing for dynamic budget recalculation.
   }, [position, pieceCapabilities]);
 
   const naturalOrientation = playerColor ?? 'white';
@@ -133,6 +140,7 @@ export default function Setup() {
   }
 
   function handleSquareClick(square) {
+    if (meReady) return;
     if (!isMyZone(square)) return;
 
     const occupant = position[square];
@@ -171,6 +179,7 @@ export default function Setup() {
   }
 
   function handleDrop(square, piece) {
+    if (meReady) return;
     if (!isMyZone(square)) return;
 
     const typeChar = piece[1];
@@ -199,7 +208,7 @@ export default function Setup() {
     e.preventDefault();
     const piece = e.dataTransfer.getData('piece');
     if (!piece) return;
-    const el = document.elementFromPoint(e.clientX, e.clientY);
+    const el = elementFromPoint(e.clientX, e.clientY);
     const squareEl = el?.closest('[data-square]');
     if (!squareEl) return;
     handleDrop(squareEl.getAttribute('data-square'), piece);
@@ -210,7 +219,12 @@ export default function Setup() {
   const canStart = hasKing && budget <= maxBudget && !meReady;
 
   function handleQuit() {
-    socket.emit('tolobby', { userId: playerName, gameId });
+    if (!socket.connected) {
+      // eslint-disable-next-line no-console
+      console.warn('Setup: socket disconnected — tolobby not sent; server will clean up the game when the socket disconnect event fires');
+    } else {
+      socket.emit('tolobby', { userId: playerName, gameId });
+    }
     useConnectionStore.getState().setPhase('lobby');
     navigate('/lobby');
   }
@@ -231,7 +245,14 @@ export default function Setup() {
     setMeReady(true);
     socket.emit('readyup', { userId: playerName, gameId, startFEN: fen, readyup: true });
 
-    const { opponentReady, theirStartFEN, setActualFEN } = useGameStore.getState();
+    const { theirStartFEN, setActualFEN } = useGameStore.getState();
+    if (opponentReady && !theirStartFEN) {
+      if (import.meta.env.DEV) {
+        // eslint-disable-next-line no-console
+        console.warn('Setup: opponentReady=true but theirStartFEN is empty — treating opponent as not ready yet');
+      }
+      return;
+    }
     if (opponentReady && theirStartFEN) {
       const fullFEN = mergeFENs(fen, theirStartFEN, playerColor);
       setActualFEN(fullFEN);
@@ -455,7 +476,7 @@ export default function Setup() {
                 Review settings
               </button>
               <button className="cw-btn cw-btn--ghost cw-btn--sm" onClick={() => setShowStartWarning(false)}>
-                Dismiss
+                Go Back
               </button>
             </div>
           </div>

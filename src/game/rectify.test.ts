@@ -114,6 +114,16 @@ describe('relaxIllegalPawnMove', () => {
     expect(execute).not.toHaveBeenCalled();
     expect(result).toBe(true);
   });
+
+  it('pawn move to a different file returns true (no relaxation)', () => {
+    // e2→d3 is a diagonal capture attempt — files differ, cannot relax
+    const execute = vi.fn();
+    const game = mockGame({}, new Set(['d3', 'e3']));
+    const result = relaxIllegalPawnMove('e2', 'd3', game, execute);
+    expect(game.move).not.toHaveBeenCalled();
+    expect(execute).not.toHaveBeenCalled();
+    expect(result).toBe(true);
+  });
 });
 
 // ─── relaxIllegalHorizontalMove ───────────────────────────────────────────────
@@ -1869,37 +1879,31 @@ describe('while-loop exit: distinguishing target-reached from stopper-exit', () 
 
 // ─── pawn: same-row edge case (targetIdx[0] === sourceIdx[0]) ────────────────
 //
-// The ternary `targetIdx[0] > sourceIdx[0] ? sourceIdx[0] + 1 : sourceIdx[0] - 1`
-// is mutated to `>= sourceIdx[0]` (EqualityOperator). When target row equals source
-// row, the mutation changes from `-1` (subtract) to `+1` (add). This only occurs if
-// a pawn is asked to move horizontally — an invalid but fog-possible scenario.
-// The `>` vs `>=` mutation is only distinguishable when targetIdx[0] === sourceIdx[0].
+// A same-row pawn drag is a horizontal move — source and target are on different files.
+// The file-mismatch guard (`if (sourceIdx[1] !== targetIdx[1]) return true`) catches
+// this before reaching the ternary, so game.move is never called and snapback fires
+// immediately. These tests verify that early-return behavior.
 
 describe('pawn direction: target same row as source (fog anomaly)', () => {
-  it('pawn same-row "move" (targetIdx[0] === sourceIdx[0]): original uses -1 step, mutation uses +1 step', () => {
-    // e4=[4,4] → d4=[4,3]: same row, fog caused a horizontal drag.
-    // sourceIdx[0]=4, targetIdx[0]=4. 4 > 4 is false → newTRowIdx = 4-1 = 3.
-    // Pawn stays in sourceIdx[1]=4 (e-file). gridIndexToSquare(3,4) → rank=8-3=5, file=e → e5.
-    // With >= mutation: 4 >= 4 is true → newTRowIdx = 4+1 = 5. gridIndexToSquare(5,4) → rank=3, file=e → e3.
-    // Original calls game.move({e4, e5}); mutation calls game.move({e4, e3}).
-    // Only e5 is in legalMoves → original returns false, mutation returns true.
+  it('pawn same-row "move" (e4→d4): file guard fires, game.move not called, returns true', () => {
+    // e4=[4,4] → d4=[4,3]: same row, different file — file-mismatch guard fires.
+    // sourceIdx[1]=4, targetIdx[1]=3 → 4 !== 3 → return true immediately.
     const execute = vi.fn();
     const game = mockGame({}, new Set(['e5']));
     const result = relaxIllegalPawnMove('e4', 'd4', game, execute);
-    expect(game.move).toHaveBeenCalledWith({ from: 'e4', to: 'e5' });
-    expect(result).toBe(false);
+    expect(game.move).not.toHaveBeenCalled();
+    expect(execute).not.toHaveBeenCalled();
+    expect(result).toBe(true);
   });
 
-  it('pawn same-row "move" reversed: with e3 in legalMoves but not e5 — distinguishes direction', () => {
-    // Same geometry: e4→d4. Original: newTRowIdx=3 → e5. Mutation: newTRowIdx=5 → e3.
-    // Only e3 in legalMoves → original returns true (e5 not legal), mutation returns false (e3 legal).
+  it('pawn same-row "move" reversed (e4→d4, e3 legal): file guard still fires, returns true', () => {
+    // Same geometry. Even if e3 is legal, the file guard returns before trying any move.
     const execute = vi.fn();
     const game = mockGame({}, new Set(['e3']));
     const result = relaxIllegalPawnMove('e4', 'd4', game, execute);
-    // Original: calls game.move({e4, e5}) → null (not in set) → returns true.
-    expect(game.move).toHaveBeenCalledWith({ from: 'e4', to: 'e5' });
-    expect(result).toBe(true);
+    expect(game.move).not.toHaveBeenCalled();
     expect(execute).not.toHaveBeenCalled();
+    expect(result).toBe(true);
   });
 });
 

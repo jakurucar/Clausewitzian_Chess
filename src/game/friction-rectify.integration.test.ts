@@ -502,36 +502,41 @@ describe('Full cycle: friction-block → rectify → commit to real board', () =
   });
 });
 
-// ─── Test 7: getVisibleGrid with partial caps — getPieceCaps undefined crash path ─
+// ─── Test 7: getVisibleGrid with partial caps — getPieceCaps missing-key path ──
 //
 // Documents P19: if a custom PieceCapabilities object is missing entries for
-// valid piece types present on the board, getPieceCaps returns undefined and
-// the caller (runRangeTest or getVisibleGrid) dereferences .viewRange on
-// undefined, producing a TypeError. This is a silent crash, not a graceful
-// error. The test pins the current behavior so any future fix (e.g. a fallback
-// to default caps, or an explicit throw in getPieceCaps) is caught here and
-// must be deliberately re-pinned.
+// valid piece types present on the board, getPieceCaps now throws an explicit
+// error (rather than returning undefined and crashing on .viewRange deref).
+// getVisibleGrid and runRangeTest both wrap getPieceCaps in try/catch and treat
+// a missing-piece error as "hide the piece" — they do not re-throw. The function
+// therefore completes normally; unknown pieces become '-' in the visible grid.
 
 const STARTING_FEN_GRID = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
-describe('getVisibleGrid with partial caps — missing piece type does not silently swallow crash', () => {
-  it('partial caps (only P defined) causes a catchable TypeError, not undefined behavior', () => {
-    // Only uppercase 'P' is defined. All other pieces (N, B, R, Q, K and all
-    // lowercase equivalents) are absent from the caps object. The starting
-    // position has kings, queens, rooks, bishops, knights, and pawns — any
-    // friendly piece other than 'P' will cause runRangeTest to call
-    // getPieceCaps and get back undefined, then dereference .viewRange.
-    const partialCaps: PieceCapabilities = {
+describe('getVisibleGrid with partial caps — missing piece type is treated as hidden', () => {
+  it('partial caps (only P defined) causes missing pieces to appear as hidden, not a crash', () => {
+    // Only uppercase 'P' is defined. All other pieces will cause getPieceCaps to
+    // throw; getVisibleGrid catches those throws and marks the square as '-'.
+    // Cast is intentional — simulates a JS caller bypassing the type system with
+    // an incomplete caps object. PieceCapabilities now requires all 12 keys.
+    const partialCaps = {
       P: { viewRange: 2, sightStrength: 1, jammingValue: 0, showThreatening: false, showThreatened: false, friction: true, value: 1 },
-    };
+    } as PieceCapabilities;
 
     const grid = fenToGrid(STARTING_FEN_GRID);
 
-    // Current behavior: TypeError when .viewRange is read from undefined.
-    // This documents the crash path so it cannot be silently regressed.
-    // If the code is later hardened (fallback to defaults, or explicit throw
-    // in getPieceCaps), this assertion must be updated to match the new contract.
-    expect(() => getVisibleGrid(grid, 'white', partialCaps, STARTING_FEN_GRID)).toThrow();
+    // getVisibleGrid must complete without throwing — missing caps are caught
+    // internally and the affected squares become '-' (hidden).
+    let result: string[][] | undefined;
+    expect(() => {
+      result = getVisibleGrid(grid, 'white', partialCaps, STARTING_FEN_GRID);
+    }).not.toThrow();
+
+    // All opponent pieces (black, lowercase) that lack caps entries are hidden.
+    // The grid should contain no lowercase piece characters in the result.
+    const flatResult = result!.flat();
+    const unexpectedOpponent = flatResult.filter((cell) => cell !== '-' && cell === cell.toLowerCase());
+    expect(unexpectedOpponent).toHaveLength(0);
   });
 });
 

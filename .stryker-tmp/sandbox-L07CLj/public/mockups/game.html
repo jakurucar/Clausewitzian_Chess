@@ -1,0 +1,1543 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Clausewitzian Chess — Game Screen (MOCKUP)</title>
+<style>
+  /* ── Reset & Base ── */
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:        #0d1117;
+    --surface:   #161b22;
+    --accent:    #c9a227;
+    --secondary: #4a7c59;
+    --text:      #e6edf3;
+    --muted:     #8b949e;
+    --border:    #30363d;
+    --sq-light:  #f0d9b5;
+    --sq-dark:   #b58863;
+    --sq-fog:    #2d3748;
+    --danger:    #da3633;
+    --surface2:  #1f2937;
+    --tertiary:     #7c5cbf;
+    --tertiary-dim: #5a3f8a;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-size: 13px;
+    min-width: 1280px;
+  }
+
+  /* ── Mockup Footer Banner ── */
+  .mockup-banner {
+    position: fixed;
+    bottom: 0; left: 0; right: 0;
+    background: #2d1b00;
+    border-top: 2px solid var(--accent);
+    color: var(--accent);
+    text-align: center;
+    padding: 4px 0;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    z-index: 9000;
+  }
+
+  /* ── Socket.io Annotations ── */
+  .sio-label {
+    display: inline-block;
+    font-size: 9px;
+    color: var(--muted);
+    background: rgba(0,0,0,0.4);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    padding: 1px 4px;
+    margin-left: 5px;
+    vertical-align: middle;
+    font-family: monospace;
+    white-space: nowrap;
+  }
+  .sio-emit  { color: #58a6ff; border-color: #1f3a5f; }
+  .sio-listen{ color: var(--tertiary); border-color: #3a2a5f; }
+
+  /* ── Header ── */
+  .header {
+    background: var(--surface);
+    border-bottom: 2px solid var(--accent);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 20px;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+  .header-title {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--accent);
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+  .header-vs {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text);
+  }
+  .header-vs .opp-name { color: var(--accent); }
+  .header-actions { display: flex; gap: 8px; align-items: center; }
+  .btn {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 5px 12px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .btn:hover { border-color: var(--muted); }
+  .btn-danger {
+    background: rgba(218,54,51,0.15);
+    border-color: var(--danger);
+    color: #ff7b7b;
+  }
+  .btn-accent {
+    background: rgba(201,162,39,0.15);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .btn-secondary {
+    background: rgba(74,124,89,0.15);
+    border-color: var(--secondary);
+    color: #6bc47e;
+  }
+
+  /* ── Main Layout ── */
+  .main-layout {
+    display: grid;
+    grid-template-columns: 60% 40%;
+    gap: 0;
+    height: calc(100vh - 48px - 24px); /* minus header, minus banner */
+    padding: 14px 16px 30px 16px;
+    gap: 14px;
+  }
+
+  /* ── Left Column ── */
+  .left-col {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    overflow-y: auto;
+  }
+
+  /* ── Phase Tabs ── */
+  .phase-tabs {
+    display: flex;
+    gap: 0;
+    border-bottom: 2px solid var(--border);
+  }
+  .tab-btn {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-bottom: none;
+    color: var(--muted);
+    padding: 7px 20px;
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    border-radius: 4px 4px 0 0;
+    position: relative;
+    top: 2px;
+  }
+  .tab-btn.active {
+    background: var(--surface2);
+    color: var(--accent);
+    border-color: var(--accent);
+    border-bottom: 2px solid var(--surface2);
+  }
+
+  /* ── Section Card ── */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 12px;
+  }
+  .card-title {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--accent);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    margin-bottom: 10px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  /* ── Chess Board ── */
+  .board-wrapper {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+  .board-label {
+    font-size: 11px;
+    color: var(--muted);
+    font-style: italic;
+  }
+  .board-with-coords {
+    display: flex;
+    gap: 4px;
+    align-items: flex-start;
+  }
+  .rank-labels {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-around;
+    font-size: 10px;
+    color: var(--muted);
+    height: 400px;
+    padding: 0 2px;
+  }
+  .rank-labels span {
+    display: flex;
+    align-items: center;
+    height: 50px;
+    line-height: 1;
+  }
+  .file-labels {
+    display: flex;
+    justify-content: space-around;
+    font-size: 10px;
+    color: var(--muted);
+    width: 400px;
+    padding: 2px 0;
+  }
+  .file-labels span { width: 50px; text-align: center; }
+
+  .chess-board {
+    border-collapse: collapse;
+    border: 2px solid var(--border);
+    width: 400px;
+    height: 400px;
+    table-layout: fixed;
+  }
+  .chess-board td {
+    width: 50px;
+    height: 50px;
+    text-align: center;
+    vertical-align: middle;
+    font-size: 28px;
+    cursor: default;
+    position: relative;
+    user-select: none;
+  }
+  .sq-light { background: var(--sq-light); color: #222; }
+  .sq-dark  { background: var(--sq-dark);  color: #111; }
+  /* sq-fog overrides light/dark via !important; font-size:0 hides any
+     text content in the cell so the ::after "?" is the only visible element */
+  .sq-fog   { background: var(--sq-fog) !important; color: transparent; font-size: 0 !important; }
+  .sq-fog::after {
+    content: "?";
+    font-size: 16px;
+    color: #4a5568;
+    font-weight: bold;
+    display: block;
+  }
+  .sq-highlight { outline: 3px solid var(--accent); outline-offset: -3px; }
+  .sq-last-move { background: rgba(201,162,39,0.35) !important; }
+
+  /* ── Spare Pieces ── */
+  .spare-pieces {
+    background: var(--surface2);
+    border: 1px dashed var(--border);
+    border-radius: 4px;
+    padding: 8px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .spare-row {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .spare-row .row-label {
+    font-size: 10px;
+    color: var(--muted);
+    width: 48px;
+    flex-shrink: 0;
+  }
+  .spare-piece {
+    width: 42px;
+    height: 42px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 24px;
+    cursor: grab;
+  }
+  .spare-piece:hover { border-color: var(--accent); }
+  .spare-piece.used { opacity: 0.3; border-style: dashed; cursor: default; }
+
+  /* ── Piece Composition Panel ── */
+  .pcomp-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+  .pcomp-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: var(--bg);
+    padding: 4px 8px;
+    border-radius: 3px;
+    border: 1px solid var(--border);
+  }
+  .pcomp-piece { font-size: 18px; }
+  .pcomp-name { color: var(--text); font-size: 12px; flex: 1; padding: 0 6px; }
+  .pcomp-pts  { color: var(--accent); font-size: 12px; font-weight: 600; }
+  .budget-bar-wrap {
+    margin-bottom: 10px;
+    background: var(--bg);
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    padding: 8px;
+  }
+  .budget-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    margin-bottom: 4px;
+  }
+  .budget-bar {
+    height: 8px;
+    background: var(--border);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  .budget-fill {
+    height: 100%;
+    width: 85%;
+    background: var(--accent);
+    border-radius: 4px;
+  }
+  .budget-fill.over { background: var(--danger); }
+
+  /* ── Turn Indicator ── */
+  .turn-indicator {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .turn-badge {
+    padding: 4px 14px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .turn-badge.white {
+    background: rgba(240,217,181,0.15);
+    border: 1px solid var(--sq-light);
+    color: var(--sq-light);
+  }
+  .turn-badge.black {
+    background: rgba(181,136,99,0.15);
+    border: 1px solid var(--sq-dark);
+    color: var(--sq-dark);
+  }
+  .turn-badge.active-turn {
+    box-shadow: 0 0 0 2px currentColor;
+  }
+
+  /* ── Right Column ── */
+  .right-col {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    overflow-y: auto;
+  }
+
+  /* ── Status Panel ── */
+  .status-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+  .status-item {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    padding: 5px 8px;
+    font-size: 11px;
+  }
+  .status-item .si-label { color: var(--muted); display: block; }
+  .status-item .si-value { color: var(--text); font-weight: 600; margin-top: 2px; display: block; }
+  .status-item.your-turn .si-value { color: #3fb950; }
+
+  /* ── Chat Panel ── */
+  .chat-users {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 8px;
+  }
+  .chat-user {
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    color: var(--muted);
+  }
+  .chat-user.you { border-color: var(--sq-light); color: var(--sq-light); }
+  .chat-user.opp { border-color: var(--sq-dark);  color: var(--sq-dark); }
+  .chat-history {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    height: 110px;
+    padding: 8px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-bottom: 6px;
+  }
+  .chat-msg { font-size: 11px; line-height: 1.4; }
+  .chat-msg .msg-sender { font-weight: 600; }
+  .chat-msg.you .msg-sender  { color: var(--sq-light); }
+  .chat-msg.opp .msg-sender  { color: var(--sq-dark); }
+  .chat-msg.sys .msg-sender  { color: var(--secondary); }
+  .chat-input-row {
+    display: flex;
+    gap: 6px;
+  }
+  .chat-input {
+    flex: 1;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 5px 8px;
+    border-radius: 4px;
+    font-size: 12px;
+  }
+
+  /* ── Friction Panel ── */
+  .friction-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 6px;
+  }
+  .friction-item {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    padding: 6px 8px;
+    text-align: center;
+  }
+  .friction-item .fi-label { font-size: 10px; color: var(--muted); }
+  .friction-item .fi-value { font-size: 22px; display: block; margin: 2px 0; }
+  .friction-item .fi-name  { font-size: 10px; color: var(--text); }
+  .friction-item.hidden-fp { opacity: 0.5; }
+  .immunity-tag {
+    display: inline-block;
+    font-size: 10px;
+    padding: 2px 6px;
+    border-radius: 3px;
+    margin-top: 6px;
+    font-weight: 600;
+  }
+  .immunity-tag.yes { background: rgba(63,185,80,0.15); border: 1px solid #3fb950; color: #3fb950; }
+  .immunity-tag.no  { background: rgba(218,54,51,0.15); border: 1px solid var(--danger); color: #ff7b7b; }
+
+  /* ── Score Panel ── */
+  .score-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 11px;
+  }
+  .score-table th {
+    background: var(--bg);
+    color: var(--muted);
+    padding: 4px 6px;
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+    font-weight: 600;
+    font-size: 10px;
+    text-transform: uppercase;
+  }
+  .score-table td {
+    padding: 4px 6px;
+    border-bottom: 1px solid rgba(48,54,61,0.5);
+  }
+  .score-table tr:last-child td { border-bottom: none; }
+  .vc-name  { color: var(--text); }
+  .vc-score { color: var(--accent); font-weight: 600; text-align: right; }
+  .vc-opp   { color: var(--muted); text-align: right; }
+
+  .captured-label { font-size: 10px; color: var(--muted); margin-top: 8px; margin-bottom: 4px; }
+  .captured-pieces { font-size: 18px; letter-spacing: 2px; line-height: 1.4; }
+
+  /* ── Pass Button ── */
+  .pass-section {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .btn-pass {
+    background: rgba(74,124,89,0.15);
+    border: 1px solid var(--secondary);
+    color: #6bc47e;
+    padding: 7px 20px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  /* ── Config Toggle Buttons ── */
+  .config-toggles {
+    display: flex;
+    gap: 8px;
+  }
+
+  /* ── Config Panel (Piece Config) ── */
+  .config-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.7);
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding-top: 60px;
+    z-index: 500;
+  }
+  .config-panel-box {
+    background: var(--surface);
+    border: 2px solid var(--accent);
+    border-radius: 8px;
+    width: 780px;
+    max-height: 80vh;
+    overflow-y: auto;
+    padding: 16px;
+  }
+  .config-panel-box h3 {
+    color: var(--accent);
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 12px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+  }
+  .overlay-label {
+    display: inline-block;
+    background: var(--accent);
+    color: #000;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    padding: 2px 6px;
+    border-radius: 2px;
+    margin-bottom: 6px;
+    text-transform: uppercase;
+  }
+
+  /* Config table */
+  .config-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 11px;
+  }
+  .config-table th {
+    background: var(--bg);
+    color: var(--accent);
+    padding: 5px 6px;
+    text-align: center;
+    border: 1px solid var(--border);
+    font-size: 10px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .config-table th.piece-col { text-align: left; min-width: 80px; }
+  .config-table td {
+    padding: 3px 4px;
+    border: 1px solid var(--border);
+    text-align: center;
+    vertical-align: middle;
+  }
+  .config-table td.piece-name {
+    text-align: left;
+    font-size: 13px;
+    padding-left: 8px;
+    white-space: nowrap;
+  }
+  .config-table .piece-symbol { font-size: 18px; }
+  .config-table tr:nth-child(even) td { background: rgba(22,27,34,0.5); }
+  .config-table tr.set-all-row td {
+    background: rgba(201,162,39,0.08);
+    border-top: 2px solid var(--accent);
+  }
+  .config-table input[type="number"] {
+    width: 52px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 3px 4px;
+    border-radius: 3px;
+    font-size: 11px;
+    text-align: center;
+  }
+  .config-table input[type="checkbox"] {
+    width: 14px; height: 14px;
+    accent-color: var(--accent);
+  }
+  .config-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 12px;
+  }
+
+  /* ── Admin Config Panel ── */
+  .admin-panel-box {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--tertiary);
+    border-radius: 8px;
+    width: 420px;
+    padding: 16px;
+  }
+  .admin-panel-box h3 {
+    color: var(--tertiary);
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 12px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+  }
+  .admin-form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .admin-field {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 5px 0;
+    border-bottom: 1px solid rgba(48,54,61,0.4);
+  }
+  .admin-field label { color: var(--text); font-size: 12px; }
+  .admin-field input[type="number"],
+  .admin-field select {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 4px 8px;
+    border-radius: 3px;
+    font-size: 12px;
+    width: 140px;
+  }
+  .admin-field input[type="checkbox"] {
+    width: 15px; height: 15px;
+    accent-color: #6bc47e;
+  }
+  .admin-toggles-section {
+    margin-bottom: 10px;
+  }
+  .admin-toggles-label {
+    font-size: 10px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    margin-bottom: 6px;
+  }
+
+  /* ── Modals ── */
+  .modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.75);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 700;
+  }
+  .modal-box {
+    background: var(--surface);
+    border: 2px solid var(--border);
+    border-radius: 8px;
+    padding: 24px 28px;
+    min-width: 320px;
+    max-width: 460px;
+    text-align: center;
+  }
+  .modal-box.invite-modal   { border-color: var(--accent); }
+  .modal-box.awaiting-modal { border-color: var(--muted); }
+  .modal-box.gameover-modal { border-color: var(--secondary); }
+  .modal-title {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--accent);
+    margin-bottom: 6px;
+  }
+  .modal-box.awaiting-modal .modal-title { color: var(--muted); }
+  .modal-box.gameover-modal .modal-title { color: #6bc47e; }
+  .modal-body {
+    font-size: 13px;
+    color: var(--text);
+    margin-bottom: 16px;
+    line-height: 1.5;
+  }
+  .modal-actions { display: flex; gap: 10px; justify-content: center; }
+  .modal-spinner {
+    display: inline-block;
+    width: 16px; height: 16px;
+    border: 2px solid var(--border);
+    border-top-color: var(--muted);
+    border-radius: 50%;
+    margin-right: 6px;
+    vertical-align: middle;
+    animation: spin 1s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── Play Phase specific ── */
+  .phase-content { display: none; }
+  .phase-content.active { display: block; }
+
+  /* ── Stacked overlays mockup layout ── */
+  /* We position overlays absolutely within their section for the mockup,
+     so they're visible without truly covering the main UI */
+  .overlay-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    margin-top: 14px;
+  }
+  .overlay-section {
+    position: relative;
+  }
+  .overlay-section-title {
+    font-size: 10px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    margin-bottom: 6px;
+    font-weight: 600;
+  }
+  .mock-overlay-container {
+    border: 1px dashed rgba(201,162,39,0.3);
+    border-radius: 6px;
+    padding: 10px;
+    background: rgba(13,17,23,0.5);
+    position: relative;
+  }
+
+  /* ── Divider ── */
+  .section-divider {
+    border: none;
+    border-top: 1px solid var(--border);
+    margin: 4px 0;
+  }
+
+  /* ── Scrollbar styling ── */
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<!-- ═══════════════════════════════════════════════
+     HEADER
+═══════════════════════════════════════════════ -->
+<header class="header">
+  <div class="header-title">⚔ Clausewitzian Chess</div>
+  <div class="header-vs">
+    You (White) <span class="opp-name">vs Patton_42</span>
+  </div>
+  <div class="header-actions">
+    <button class="btn btn-danger">
+      Resign
+      <span class="sio-label sio-emit">emit: resign</span>
+    </button>
+    <button class="btn">
+      ← Lobby
+      <span class="sio-label sio-emit">emit: tolobby</span>
+    </button>
+  </div>
+</header>
+
+<!-- ═══════════════════════════════════════════════
+     MAIN TWO-COLUMN LAYOUT
+═══════════════════════════════════════════════ -->
+<div class="main-layout">
+
+  <!-- ╔════════════════════════════════╗
+       ║  LEFT COLUMN — Board + Setup  ║
+       ╚════════════════════════════════╝ -->
+  <div class="left-col">
+
+    <!-- Phase Tabs -->
+    <div class="phase-tabs">
+      <button class="tab-btn active" onclick="showTab('setup')">Setup Phase</button>
+      <button class="tab-btn" onclick="showTab('play')">Play Phase</button>
+    </div>
+
+    <!-- ── SETUP PHASE TAB ── -->
+    <div id="tab-setup" class="phase-content active">
+
+      <!-- Setup Board -->
+      <div class="card">
+        <div class="card-title">
+          Setup Board
+          <span style="font-size:10px;color:var(--muted);text-transform:none;font-weight:400;margin-left:8px;">Place your pieces (back 2 ranks only)</span>
+          <span class="sio-label sio-emit" style="float:right;">Start → emit: readyup</span>
+        </div>
+
+        <div class="board-wrapper">
+          <div class="board-with-coords">
+            <div class="rank-labels">
+              <span>8</span><span>7</span><span>6</span><span>5</span>
+              <span>4</span><span>3</span><span>2</span><span>1</span>
+            </div>
+
+            <!-- Setup board: ranks 1-2 are placement zones (light border highlight) -->
+            <!-- Ranks 7-8 show opponent's placed pieces (hidden) -->
+            <table class="chess-board" id="set-board">
+              <tbody>
+                <!-- Rank 8 — opponent back row (shown as fog/hidden) -->
+                <tr>
+                  <td class="sq-fog"></td><td class="sq-fog"></td><td class="sq-fog"></td>
+                  <td class="sq-fog"></td><td class="sq-fog"></td><td class="sq-fog"></td>
+                  <td class="sq-fog"></td><td class="sq-fog"></td>
+                </tr>
+                <!-- Rank 7 — opponent second row -->
+                <tr>
+                  <td class="sq-fog"></td><td class="sq-fog"></td><td class="sq-fog"></td>
+                  <td class="sq-fog"></td><td class="sq-fog"></td><td class="sq-fog"></td>
+                  <td class="sq-fog"></td><td class="sq-fog"></td>
+                </tr>
+                <!-- Ranks 6-3: empty middle -->
+                <tr>
+                  <td class="sq-light"></td><td class="sq-dark"></td><td class="sq-light"></td>
+                  <td class="sq-dark"></td><td class="sq-light"></td><td class="sq-dark"></td>
+                  <td class="sq-light"></td><td class="sq-dark"></td>
+                </tr>
+                <tr>
+                  <td class="sq-dark"></td><td class="sq-light"></td><td class="sq-dark"></td>
+                  <td class="sq-light"></td><td class="sq-dark"></td><td class="sq-light"></td>
+                  <td class="sq-dark"></td><td class="sq-light"></td>
+                </tr>
+                <tr>
+                  <td class="sq-light"></td><td class="sq-dark"></td><td class="sq-light"></td>
+                  <td class="sq-dark"></td><td class="sq-light"></td><td class="sq-dark"></td>
+                  <td class="sq-light"></td><td class="sq-dark"></td>
+                </tr>
+                <tr>
+                  <td class="sq-dark"></td><td class="sq-light"></td><td class="sq-dark"></td>
+                  <td class="sq-light"></td><td class="sq-dark"></td><td class="sq-light"></td>
+                  <td class="sq-dark"></td><td class="sq-light"></td>
+                </tr>
+                <!-- Rank 2 — your placement zone, partially filled -->
+                <tr style="outline: 2px solid rgba(201,162,39,0.4);">
+                  <td class="sq-light">♙</td><td class="sq-dark">♙</td><td class="sq-light">♙</td>
+                  <td class="sq-dark">♙</td><td class="sq-light">♙</td><td class="sq-dark">♙</td>
+                  <td class="sq-light">♙</td><td class="sq-dark">♙</td>
+                </tr>
+                <!-- Rank 1 — your back row, partially filled -->
+                <tr style="outline: 2px solid rgba(201,162,39,0.4);">
+                  <td class="sq-dark">♖</td><td class="sq-light">♘</td><td class="sq-dark">♗</td>
+                  <td class="sq-light">♕</td><td class="sq-dark">♔</td><td class="sq-light"></td>
+                  <td class="sq-dark"></td><td class="sq-light">♖</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="file-labels">
+            <span>a</span><span>b</span><span>c</span>
+            <span>d</span><span>e</span><span>f</span>
+            <span>g</span><span>h</span>
+          </div>
+        </div>
+
+        <!-- Spare Pieces Area -->
+        <div style="margin-top:12px;">
+          <div class="card-title" style="border:none;padding-bottom:4px;">Spare Pieces (drag to board)</div>
+          <div class="spare-pieces">
+            <div class="spare-row">
+              <span class="row-label">Available:</span>
+              <div class="spare-piece">♗</div>
+              <div class="spare-piece">♘</div>
+              <div class="spare-piece">♙</div>
+              <div class="spare-piece">♙</div>
+              <!-- used = already placed -->
+              <div class="spare-piece used">♕</div>
+              <div class="spare-piece used">♔</div>
+              <div class="spare-piece used">♖</div>
+              <div class="spare-piece used">♖</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Budget Bar -->
+        <div style="margin-top:12px;">
+          <div class="budget-bar-wrap">
+            <div class="budget-label">
+              <span>Budget Used</span>
+              <span style="color:var(--accent);font-weight:700;">340 / 400 pts</span>
+            </div>
+            <div class="budget-bar"><div class="budget-fill"></div></div>
+          </div>
+        </div>
+
+        <!-- Start Game Button -->
+        <div style="margin-top:8px;display:flex;justify-content:flex-end;">
+          <button class="btn btn-accent" style="padding:8px 24px;font-size:13px;font-weight:700;" id="startBtn">
+            Start Game ▶
+            <span class="sio-label sio-emit">emit: readyup</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Piece Composition Panel -->
+      <div class="card" id="pcomp-panel">
+        <div class="card-title">Piece Composition</div>
+        <div class="pcomp-grid">
+          <div class="pcomp-row"><span class="pcomp-piece">♔</span><span class="pcomp-name">King</span><span class="pcomp-pts">∞ pts</span></div>
+          <div class="pcomp-row"><span class="pcomp-piece">♕</span><span class="pcomp-name">Queen</span><span class="pcomp-pts">90 pts</span></div>
+          <div class="pcomp-row"><span class="pcomp-piece">♖</span><span class="pcomp-name">Rook ×2</span><span class="pcomp-pts">50 pts ea</span></div>
+          <div class="pcomp-row"><span class="pcomp-piece">♗</span><span class="pcomp-name">Bishop ×2</span><span class="pcomp-pts">30 pts ea</span></div>
+          <div class="pcomp-row"><span class="pcomp-piece">♘</span><span class="pcomp-name">Knight ×2</span><span class="pcomp-pts">30 pts ea</span></div>
+          <div class="pcomp-row"><span class="pcomp-piece">♙</span><span class="pcomp-name">Pawn ×8</span><span class="pcomp-pts">10 pts ea</span></div>
+        </div>
+        <div style="margin-top:8px;font-size:11px;color:var(--muted);">Total budget: 340 pts &nbsp;|&nbsp; Remaining: <span style="color:var(--accent);font-weight:600;">60 pts</span></div>
+      </div>
+
+    </div><!-- /tab-setup -->
+
+    <!-- ── PLAY PHASE TAB ── -->
+    <div id="tab-play" class="phase-content">
+
+      <div class="card">
+        <div class="card-title" style="display:flex;align-items:center;justify-content:space-between;">
+          <span>Game Board</span>
+          <span style="font-size:10px;color:var(--muted);text-transform:none;font-weight:400;">Your view (fog applied)</span>
+        </div>
+        <!-- Turn indicator — own row for clarity -->
+        <div class="turn-indicator" style="margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid var(--border);">
+          <span style="font-size:11px;color:var(--muted);margin-right:8px;">Turn:</span>
+          <span class="turn-badge white active-turn">White's Turn</span>
+          <span class="turn-badge black" style="margin-left:6px;">Black's Turn</span>
+          <span style="font-size:10px;color:var(--muted);margin-left:10px;font-style:italic;">Active = glowing border</span>
+          <span class="sio-label sio-listen" style="margin-left:8px;">listen: move</span>
+        </div>
+
+        <div class="board-wrapper">
+          <div class="board-with-coords">
+            <div class="rank-labels">
+              <span>8</span><span>7</span><span>6</span><span>5</span>
+              <span>4</span><span>3</span><span>2</span><span>1</span>
+            </div>
+
+            <!-- Play board: mid-game with fog squares -->
+            <table class="chess-board" id="game-board">
+              <tbody>
+                <!-- Rank 8 -->
+                <tr>
+                  <td class="sq-dark sq-fog"></td>
+                  <td class="sq-light sq-fog"></td>
+                  <td class="sq-dark sq-fog"></td>
+                  <td class="sq-light">♚</td>
+                  <td class="sq-dark"></td>
+                  <td class="sq-light sq-fog"></td>
+                  <td class="sq-dark sq-fog"></td>
+                  <td class="sq-light">♜</td>
+                </tr>
+                <!-- Rank 7 -->
+                <tr>
+                  <td class="sq-light sq-fog"></td>
+                  <td class="sq-dark">♟</td>
+                  <td class="sq-light">♟</td>
+                  <td class="sq-dark sq-fog"></td>
+                  <td class="sq-light">♟</td>
+                  <td class="sq-dark"></td>
+                  <td class="sq-light">♟</td>
+                  <td class="sq-dark"></td>
+                </tr>
+                <!-- Rank 6 -->
+                <tr>
+                  <td class="sq-dark"></td>
+                  <td class="sq-light"></td>
+                  <td class="sq-dark"></td>
+                  <td class="sq-light"></td>
+                  <td class="sq-dark sq-fog"></td>
+                  <td class="sq-light">♞</td>
+                  <td class="sq-dark"></td>
+                  <td class="sq-light sq-fog"></td>
+                </tr>
+                <!-- Rank 5 -->
+                <tr>
+                  <td class="sq-light"></td>
+                  <td class="sq-dark sq-fog"></td>
+                  <td class="sq-light">♙</td>
+                  <td class="sq-dark"></td>
+                  <td class="sq-light sq-fog"></td>
+                  <td class="sq-dark"></td>
+                  <td class="sq-light"></td>
+                  <td class="sq-dark sq-fog"></td>
+                </tr>
+                <!-- Rank 4 -->
+                <tr>
+                  <td class="sq-dark"></td>
+                  <td class="sq-light"></td>
+                  <td class="sq-dark sq-fog"></td>
+                  <td class="sq-light">♙</td>
+                  <td class="sq-dark"></td>
+                  <td class="sq-light sq-fog"></td>
+                  <td class="sq-dark"></td>
+                  <td class="sq-light">♖</td>
+                </tr>
+                <!-- Rank 3 -->
+                <tr>
+                  <td class="sq-light"></td>
+                  <td class="sq-dark">♘</td>
+                  <td class="sq-light sq-fog"></td>
+                  <td class="sq-dark"></td>
+                  <td class="sq-light">♗</td>
+                  <td class="sq-dark"></td>
+                  <td class="sq-light"></td>
+                  <td class="sq-dark"></td>
+                </tr>
+                <!-- Rank 2 — sq-last-move on e2 -->
+                <tr>
+                  <td class="sq-dark">♙</td>
+                  <td class="sq-light">♙</td>
+                  <td class="sq-dark"></td>
+                  <td class="sq-light">♙</td>
+                  <td class="sq-dark sq-last-move">♙</td>
+                  <td class="sq-light"></td>
+                  <td class="sq-dark">♙</td>
+                  <td class="sq-light">♙</td>
+                </tr>
+                <!-- Rank 1 -->
+                <tr>
+                  <td class="sq-light">♖</td>
+                  <td class="sq-dark"></td>
+                  <td class="sq-light">♗</td>
+                  <td class="sq-dark">♕</td>
+                  <td class="sq-light">♔</td>
+                  <td class="sq-dark"></td>
+                  <td class="sq-light"></td>
+                  <td class="sq-dark">♖</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="file-labels">
+            <span>a</span><span>b</span><span>c</span>
+            <span>d</span><span>e</span><span>f</span>
+            <span>g</span><span>h</span>
+          </div>
+          <div style="margin-top:4px;font-size:10px;color:var(--muted);font-style:italic;">
+            Fog squares (blue-gray) = hidden — opponent pieces may be present &nbsp;|&nbsp;
+            <span class="sio-label sio-emit">drag-drop → emit: move</span>
+            <span class="sio-label sio-listen">listen: move</span>
+          </div>
+        </div>
+      </div>
+
+    </div><!-- /tab-play -->
+
+  </div><!-- /left-col -->
+
+  <!-- ╔═══════════════════════════════╗
+       ║  RIGHT COLUMN — Panels       ║
+       ╚═══════════════════════════════╝ -->
+  <div class="right-col">
+
+    <!-- Status Panel -->
+    <div class="card">
+      <div class="card-title">Status</div>
+      <div class="status-grid">
+        <div class="status-item">
+          <span class="si-label">Turn</span>
+          <span class="si-value">8 of 20</span>
+        </div>
+        <div class="status-item">
+          <span class="si-label">Phase</span>
+          <span class="si-value">Play</span>
+        </div>
+        <div class="status-item your-turn">
+          <span class="si-label">Action</span>
+          <span class="si-value">▶ Your turn</span>
+        </div>
+        <div class="status-item">
+          <span class="si-label">Game ID</span>
+          <span class="si-value" style="color:var(--muted);font-size:10px;">a7f2c...</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Chat Panel -->
+    <div class="card">
+      <div class="card-title" style="display:flex;align-items:center;justify-content:space-between;">
+        Chat
+        <span class="sio-label sio-emit">send → emit: sendchat</span>
+      </div>
+      <div class="chat-users">
+        <span class="chat-user you">You (White)</span>
+        <span class="chat-user opp">Patton_42 (Black)</span>
+      </div>
+      <div class="chat-history">
+        <div class="chat-msg sys"><span class="msg-sender">System:</span> Game started. Good luck!</div>
+        <div class="chat-msg you"><span class="msg-sender">You:</span> gl hf</div>
+        <div class="chat-msg opp"><span class="msg-sender">Patton_42:</span> gl hf — watch your flanks</div>
+        <div class="chat-msg you"><span class="msg-sender">You:</span> Bold words from someone pinned on c-file</div>
+      </div>
+      <div class="chat-input-row">
+        <input class="chat-input" type="text" placeholder="Type a message..." value="">
+        <button class="btn btn-accent" style="font-size:11px;padding:5px 10px;">Send</button>
+      </div>
+    </div>
+
+    <!-- Friction Panel -->
+    <div class="card" style="border-left: 3px solid var(--tertiary);">
+      <div class="card-title" style="color: var(--tertiary);">Friction Piece</div>
+      <div class="friction-grid">
+        <div class="friction-item">
+          <div class="fi-label">Current FP</div>
+          <span class="fi-value">♜</span>
+          <div class="fi-name">Rook (Black)</div>
+        </div>
+        <div class="friction-item">
+          <div class="fi-label">Immunity</div>
+          <span class="fi-value" style="font-size:14px;padding-top:6px;display:block;">No</span>
+          <div><span class="immunity-tag no">No Immunity</span></div>
+        </div>
+        <div class="friction-item hidden-fp">
+          <div class="fi-label">Next FP</div>
+          <span class="fi-value">?</span>
+          <div class="fi-name">[hidden]</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Score Panel -->
+    <div class="card">
+      <div class="card-title">Scores &amp; VCs</div>
+      <table class="score-table">
+        <thead>
+          <tr>
+            <th>Condition</th>
+            <th>You</th>
+            <th>Opp</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="vc-name">VC1 (secret)</td>
+            <td class="vc-score">12 pts</td>
+            <td class="vc-opp">—</td>
+          </tr>
+          <tr>
+            <td class="vc-name">VC2 (secret)</td>
+            <td class="vc-score">5 pts</td>
+            <td class="vc-opp">—</td>
+          </tr>
+          <tr>
+            <td class="vc-name">VC3 (secret)</td>
+            <td class="vc-score">0 pts</td>
+            <td class="vc-opp">—</td>
+          </tr>
+          <tr>
+            <td class="vc-name">VC4 (secret)</td>
+            <td class="vc-score">8 pts</td>
+            <td class="vc-opp">—</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="captured-label">Captured by you:</div>
+      <div class="captured-pieces">♟♟♞</div>
+      <div class="captured-label" style="margin-top:6px;">Captured by opponent:</div>
+      <div class="captured-pieces">♙</div>
+    </div>
+
+    <!-- Pass Button -->
+    <div class="card pass-section">
+      <button class="btn-pass" id="passBtn">
+        ⏭ Pass Turn
+      </button>
+      <span class="sio-label sio-emit">emit: pass</span>
+      <span style="font-size:10px;color:var(--muted);margin-left:4px;">(skip your move)</span>
+    </div>
+
+    <!-- Config Toggle Buttons -->
+    <div class="card">
+      <div class="card-title">Configuration</div>
+      <div class="config-toggles">
+        <button class="btn btn-accent">⚙ Piece Config
+          <span class="sio-label sio-emit">submit → emit: configupdate</span>
+        </button>
+        <button class="btn" style="background:rgba(124,92,191,0.15);border-color:var(--tertiary);color:var(--tertiary);">⚙ Admin Config
+          <span class="sio-label sio-emit">submit → emit: adminupdate</span>
+        </button>
+      </div>
+    </div>
+
+  </div><!-- /right-col -->
+
+</div><!-- /main-layout -->
+
+
+<!-- ═══════════════════════════════════════════════════════
+     OVERLAYS SECTION (shown inline in mockup, below main layout)
+     In production these would be fixed-position overlays.
+═══════════════════════════════════════════════════════ -->
+
+<div style="padding:20px 16px 40px;border-top:2px dashed var(--border);margin-top:4px;">
+  <h2 style="color:var(--accent);font-size:13px;letter-spacing:0.1em;text-transform:uppercase;margin-bottom:16px;">
+    ▼ OVERLAYS &amp; MODALS (shown inline for mockup — production: fixed-position)
+  </h2>
+
+  <div class="overlay-stack">
+
+    <!-- ── PIECE CONFIG PANEL ── -->
+    <div class="overlay-section">
+      <div class="overlay-section-title">Config Panel — Piece Configuration</div>
+      <div class="mock-overlay-container">
+        <span class="overlay-label">OVERLAY: Piece Config Panel (#config-panel)</span>
+        <div class="config-panel-box" style="width:100%;max-height:none;">
+          <h3>⚙ Piece Configuration
+            <span class="sio-label sio-emit" style="margin-left:8px;">submit → emit: configupdate</span>
+          </h3>
+          <table class="config-table">
+            <thead>
+              <tr>
+                <th class="piece-col">Piece</th>
+                <th>viewRange</th>
+                <th>sightStrength</th>
+                <th>jammingValue</th>
+                <th>showThreatening</th>
+                <th>showThreatened</th>
+                <th>friction</th>
+                <th>value</th>
+              </tr>
+            </thead>
+            <tbody>
+              <!-- White pieces -->
+              <tr>
+                <td class="piece-name"><span class="piece-symbol">♔</span> W King</td>
+                <td><input type="number" value="3"></td>
+                <td><input type="number" value="2"></td>
+                <td><input type="number" value="0"></td>
+                <td><input type="checkbox" checked></td>
+                <td><input type="checkbox" checked></td>
+                <td><input type="checkbox"></td>
+                <td><input type="number" value="0"></td>
+              </tr>
+              <tr>
+                <td class="piece-name"><span class="piece-symbol">♕</span> W Queen</td>
+                <td><input type="number" value="4"></td>
+                <td><input type="number" value="3"></td>
+                <td><input type="number" value="2"></td>
+                <td><input type="checkbox" checked></td>
+                <td><input type="checkbox"></td>
+                <td><input type="checkbox"></td>
+                <td><input type="number" value="90"></td>
+              </tr>
+              <tr>
+                <td class="piece-name"><span class="piece-symbol">♖</span> W Rook</td>
+                <td><input type="number" value="3"></td>
+                <td><input type="number" value="2"></td>
+                <td><input type="number" value="1"></td>
+                <td><input type="checkbox" checked></td>
+                <td><input type="checkbox"></td>
+                <td><input type="checkbox" checked></td>
+                <td><input type="number" value="50"></td>
+              </tr>
+              <tr>
+                <td class="piece-name"><span class="piece-symbol">♗</span> W Bishop</td>
+                <td><input type="number" value="2"></td>
+                <td><input type="number" value="2"></td>
+                <td><input type="number" value="1"></td>
+                <td><input type="checkbox"></td>
+                <td><input type="checkbox"></td>
+                <td><input type="checkbox"></td>
+                <td><input type="number" value="30"></td>
+              </tr>
+              <tr>
+                <td class="piece-name"><span class="piece-symbol">♘</span> W Knight</td>
+                <td><input type="number" value="2"></td>
+                <td><input type="number" value="1"></td>
+                <td><input type="number" value="0"></td>
+                <td><input type="checkbox"></td>
+                <td><input type="checkbox"></td>
+                <td><input type="checkbox"></td>
+                <td><input type="number" value="30"></td>
+              </tr>
+              <tr>
+                <td class="piece-name"><span class="piece-symbol">♙</span> W Pawn</td>
+                <td><input type="number" value="1"></td>
+                <td><input type="number" value="1"></td>
+                <td><input type="number" value="0"></td>
+                <td><input type="checkbox"></td>
+                <td><input type="checkbox" checked></td>
+                <td><input type="checkbox"></td>
+                <td><input type="number" value="10"></td>
+              </tr>
+              <!-- Black pieces -->
+              <tr>
+                <td class="piece-name"><span class="piece-symbol">♚</span> B King</td>
+                <td><input type="number" value="3"></td>
+                <td><input type="number" value="2"></td>
+                <td><input type="number" value="0"></td>
+                <td><input type="checkbox" checked></td>
+                <td><input type="checkbox" checked></td>
+                <td><input type="checkbox"></td>
+                <td><input type="number" value="0"></td>
+              </tr>
+              <tr>
+                <td class="piece-name"><span class="piece-symbol">♛</span> B Queen</td>
+                <td><input type="number" value="4"></td>
+                <td><input type="number" value="3"></td>
+                <td><input type="number" value="2"></td>
+                <td><input type="checkbox" checked></td>
+                <td><input type="checkbox"></td>
+                <td><input type="checkbox"></td>
+                <td><input type="number" value="90"></td>
+              </tr>
+              <tr>
+                <td class="piece-name"><span class="piece-symbol">♜</span> B Rook</td>
+                <td><input type="number" value="3"></td>
+                <td><input type="number" value="2"></td>
+                <td><input type="number" value="1"></td>
+                <td><input type="checkbox" checked></td>
+                <td><input type="checkbox"></td>
+                <td><input type="checkbox" checked></td>
+                <td><input type="number" value="50"></td>
+              </tr>
+              <tr>
+                <td class="piece-name"><span class="piece-symbol">♝</span> B Bishop</td>
+                <td><input type="number" value="2"></td>
+                <td><input type="number" value="2"></td>
+                <td><input type="number" value="1"></td>
+                <td><input type="checkbox"></td>
+                <td><input type="checkbox"></td>
+                <td><input type="checkbox"></td>
+                <td><input type="number" value="30"></td>
+              </tr>
+              <tr>
+                <td class="piece-name"><span class="piece-symbol">♞</span> B Knight</td>
+                <td><input type="number" value="2"></td>
+                <td><input type="number" value="1"></td>
+                <td><input type="number" value="0"></td>
+                <td><input type="checkbox"></td>
+                <td><input type="checkbox"></td>
+                <td><input type="checkbox"></td>
+                <td><input type="number" value="30"></td>
+              </tr>
+              <tr>
+                <td class="piece-name"><span class="piece-symbol">♟</span> B Pawn</td>
+                <td><input type="number" value="1"></td>
+                <td><input type="number" value="1"></td>
+                <td><input type="number" value="0"></td>
+                <td><input type="checkbox"></td>
+                <td><input type="checkbox" checked></td>
+                <td><input type="checkbox"></td>
+                <td><input type="number" value="10"></td>
+              </tr>
+              <!-- Set All row -->
+              <tr class="set-all-row">
+                <td class="piece-name" style="color:var(--accent);font-weight:700;">Set All</td>
+                <td><input type="number" placeholder="—"></td>
+                <td><input type="number" placeholder="—"></td>
+                <td><input type="number" placeholder="—"></td>
+                <td><input type="checkbox"></td>
+                <td><input type="checkbox"></td>
+                <td><input type="checkbox"></td>
+                <td><input type="number" placeholder="—"></td>
+              </tr>
+            </tbody>
+          </table>
+          <div class="config-actions">
+            <button class="btn">Cancel</button>
+            <button class="btn btn-accent">Submit</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── ADMIN CONFIG PANEL ── -->
+    <div class="overlay-section">
+      <div class="overlay-section-title">Config Panel — Admin Configuration</div>
+      <div class="mock-overlay-container">
+        <span class="overlay-label">OVERLAY: Admin Config Panel (#admin-panel)</span>
+        <div class="admin-panel-box">
+          <h3>⚙ Admin Configuration
+            <span class="sio-label sio-emit" style="margin-left:8px;">submit → emit: adminupdate</span>
+          </h3>
+          <div class="admin-form-group">
+            <div class="admin-field">
+              <label>Max Turns</label>
+              <input type="number" value="20">
+            </div>
+            <div class="admin-field">
+              <label>Max Budget</label>
+              <input type="number" value="400">
+            </div>
+            <div class="admin-field">
+              <label>Victory Condition</label>
+              <select>
+                <option selected>Standard (VC1–VC4)</option>
+                <option>King Capture Only</option>
+                <option>Points Only</option>
+                <option>Custom</option>
+              </select>
+            </div>
+          </div>
+          <div class="admin-toggles-section">
+            <div class="admin-toggles-label">Display Toggles</div>
+            <div class="admin-form-group">
+              <div class="admin-field">
+                <label>showScore</label>
+                <input type="checkbox" checked>
+              </div>
+              <div class="admin-field">
+                <label>showCurrFP</label>
+                <input type="checkbox" checked>
+              </div>
+              <div class="admin-field">
+                <label>showNextFP</label>
+                <input type="checkbox">
+              </div>
+              <div class="admin-field">
+                <label>showCaptured</label>
+                <input type="checkbox" checked>
+              </div>
+              <div class="admin-field">
+                <label>showAdvScores</label>
+                <input type="checkbox">
+              </div>
+            </div>
+          </div>
+          <div class="config-actions">
+            <button class="btn">Cancel</button>
+            <button class="btn btn-secondary">Submit</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── MODALS ── -->
+    <div class="overlay-section">
+      <div class="overlay-section-title">Modals (3 total — shown simultaneously for review)</div>
+      <div style="display:flex;gap:16px;flex-wrap:wrap;">
+
+        <!-- Modal 1: Invite Received -->
+        <div class="mock-overlay-container" style="flex:1;min-width:280px;">
+          <span class="overlay-label">MODAL 1: Invite Received</span>
+          <div class="modal-box invite-modal" style="position:static;min-width:0;margin:10px auto 0;">
+            <div class="modal-title">Incoming Invite</div>
+            <div class="modal-body">
+              <strong style="color:var(--accent);">Clausewitz_Bot</strong> has invited you to a game.<br>
+              <span style="font-size:11px;color:var(--muted);">(This may arrive mid-game)</span>
+            </div>
+            <div class="modal-actions">
+              <button class="btn btn-accent">Accept</button>
+              <button class="btn btn-danger">Decline</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Modal 2: Awaiting Invite Response -->
+        <div class="mock-overlay-container" style="flex:1;min-width:280px;">
+          <span class="overlay-label">MODAL 2: Awaiting Invite Response</span>
+          <div class="modal-box awaiting-modal" style="position:static;min-width:0;margin:10px auto 0;">
+            <div class="modal-title">Invite Sent</div>
+            <div class="modal-body">
+              <span class="modal-spinner"></span>
+              Waiting for <strong>Napoleon_XIV</strong> to respond…
+            </div>
+            <div class="modal-actions">
+              <button class="btn btn-danger">Rescind
+                <span class="sio-label sio-emit">emit: inviterescinded</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Modal 3: Game Over -->
+        <div class="mock-overlay-container" style="flex:1;min-width:280px;">
+          <span class="overlay-label">MODAL 3: Game Over</span>
+          <div class="modal-box gameover-modal" style="position:static;min-width:0;margin:10px auto 0;">
+            <div class="modal-title">Game Over</div>
+            <div class="modal-body">
+              <strong style="color:#6bc47e;">White wins</strong> by Victory Condition 1<br>
+              <span style="font-size:11px;color:var(--muted);">
+                Final score — You: 25 pts &nbsp;|&nbsp; Patton_42: 14 pts
+              </span>
+            </div>
+            <div class="modal-actions">
+              <button class="btn btn-accent">OK — Return to Lobby
+                <span class="sio-label sio-listen">listen: gameover</span>
+              </button>
+            </div>
+            <div style="font-size:10px;color:var(--muted);margin-top:8px;">
+              <span class="sio-label sio-listen">listen: resign</span>
+              (opponent resign variant)
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+  </div><!-- /overlay-stack -->
+</div>
+
+<!-- ═══════════════════════════════════════════════
+     MOCKUP FOOTER
+═══════════════════════════════════════════════ -->
+<div class="mockup-banner">
+  MOCKUP — static HTML, no logic &nbsp;|&nbsp; Clausewitzian Chess · Game Screen &nbsp;|&nbsp; Target width: 1280px
+</div>
+
+<script>
+// @ts-nocheck
+
+  // Tab switching — purely for mockup interaction
+  function showTab(name) {
+    document.querySelectorAll('.phase-content').forEach(el => el.classList.remove('active'));
+    document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+    document.getElementById('tab-' + name).classList.add('active');
+    event.target.classList.add('active');
+  }
+
+</script>
+
+</body>
+</html>

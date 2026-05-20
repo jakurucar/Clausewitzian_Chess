@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Clausewitzian Chess — Login</title>
+  <style>
+    /* ─── Design tokens ──────────────────────────────────────────── */
+    :root {
+      --tertiary: #7c5cbf;
+    }
+
+    /* ─── Reset ───────────────────────────────────────────────────── */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    /* ─── Base ────────────────────────────────────────────────────── */
+    body {
+      background-color: #0d1117;
+      color: #e6edf3;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 2rem;
+      /* Subtle grid overlay — suggests a tactical map */
+      background-image:
+        linear-gradient(rgba(201, 162, 39, 0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(201, 162, 39, 0.04) 1px, transparent 1px);
+      background-size: 40px 40px;
+    }
+
+    /* ─── Wrapper ─────────────────────────────────────────────────── */
+    .login-wrapper {
+      width: 100%;
+      max-width: 420px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2rem;
+    }
+
+    /* ─── Header / Title block ────────────────────────────────────── */
+    .title-block {
+      text-align: center;
+    }
+
+    .game-title {
+      font-family: 'Courier New', monospace;
+      font-size: 2rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #c9a227;
+      /* Subtle text shadow for aged-map warmth */
+      text-shadow: 0 0 24px rgba(201, 162, 39, 0.35);
+      line-height: 1.2;
+    }
+
+    .game-subtitle {
+      margin-top: 0.6rem;
+      font-size: 0.78rem;
+      font-family: 'Courier New', monospace;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--tertiary);
+    }
+
+    /* Thin brass rule under the title */
+    .title-rule {
+      margin: 1rem auto 0;
+      width: 60px;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, #c9a227, transparent);
+    }
+
+    /* ─── Card ────────────────────────────────────────────────────── */
+    .login-card {
+      width: 100%;
+      background-color: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 6px;
+      padding: 2rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
+    }
+
+    /* ─── Error state ─────────────────────────────────────────────── */
+    .error-banner {
+      background-color: rgba(201, 39, 39, 0.12);
+      border: 1px solid rgba(201, 39, 39, 0.45);
+      border-radius: 4px;
+      padding: 0.65rem 0.85rem;
+      display: flex;
+      align-items: flex-start;
+      gap: 0.6rem;
+    }
+
+    .error-banner-text {
+      flex: 1;
+      font-size: 0.82rem;
+      color: #f08080;
+      line-height: 1.5;
+    }
+
+    .error-banner-dismiss {
+      background: none;
+      border: none;
+      color: #8b949e;
+      cursor: pointer;
+      font-size: 1rem;
+      line-height: 1;
+      padding: 0;
+      flex-shrink: 0;
+    }
+
+    .error-banner-dismiss:hover {
+      color: #e6edf3;
+    }
+
+    .error-event-label {
+      font-family: 'Courier New', monospace;
+      font-size: 0.68rem;
+      color: #8b949e;
+      letter-spacing: 0.05em;
+      margin-top: 0.25rem;
+    }
+
+    /* ─── Form fields ─────────────────────────────────────────────── */
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+    }
+
+    .field label {
+      font-size: 0.75rem;
+      font-family: 'Courier New', monospace;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: #8b949e;
+    }
+
+    .field input[type="text"] {
+      background-color: #0d1117;
+      border: 1px solid #30363d;
+      border-radius: 4px;
+      color: #e6edf3;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      font-size: 0.95rem;
+      padding: 0.6rem 0.75rem;
+      width: 100%;
+      transition: border-color 0.15s ease;
+      outline: none;
+    }
+
+    .field input[type="text"]:focus {
+      border-color: #c9a227;
+      box-shadow: 0 0 0 3px rgba(201, 162, 39, 0.15);
+    }
+
+    .field input[type="text"]::placeholder {
+      color: #4a5058;
+    }
+
+    /* ─── Submit button ───────────────────────────────────────────── */
+    .btn-enter-wrapper {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 0.35rem;
+    }
+
+    .btn-enter {
+      background-color: #c9a227;
+      border: none;
+      border-radius: 4px;
+      color: #0d1117;
+      cursor: pointer;
+      font-family: 'Courier New', monospace;
+      font-size: 0.9rem;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      padding: 0.7rem 1rem;
+      text-transform: uppercase;
+      transition: background-color 0.15s ease, transform 0.08s ease;
+      width: 100%;
+    }
+
+    .btn-enter:hover {
+      background-color: #d9b340;
+    }
+
+    .btn-enter:active {
+      transform: translateY(1px);
+    }
+
+    .event-label {
+      font-family: 'Courier New', monospace;
+      font-size: 0.68rem;
+      color: #8b949e;
+      letter-spacing: 0.05em;
+      text-align: right;
+    }
+
+    /* ─── Divider ─────────────────────────────────────────────────── */
+    .card-divider {
+      height: 1px;
+      background: #30363d;
+    }
+
+    /* ─── Status indicator strip ──────────────────────────────────── */
+    .status-strip {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-family: 'Courier New', monospace;
+      font-size: 0.7rem;
+      color: #4a7c59;
+      letter-spacing: 0.06em;
+    }
+
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background-color: #4a7c59;
+      flex-shrink: 0;
+      /* Subtle pulse to suggest live connection */
+      animation: pulse 2.4s ease-in-out infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
+
+    /* ─── Footer ──────────────────────────────────────────────────── */
+    footer {
+      font-family: 'Courier New', monospace;
+      font-size: 0.65rem;
+      color: #4a5058;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      text-align: center;
+    }
+
+    footer .mockup-badge {
+      border: 1px solid #30363d;
+      border-radius: 3px;
+      padding: 0.2rem 0.5rem;
+      display: inline-block;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="login-wrapper">
+
+    <!-- ── Title ─────────────────────────────────────────────────── -->
+    <div class="title-block">
+      <h1 class="game-title">Clausewitzian Chess</h1>
+      <p class="game-subtitle">Fog of war. Friction. Incomplete information.</p>
+      <div class="title-rule"></div>
+    </div>
+
+    <!-- ── Login card ─────────────────────────────────────────────── -->
+    <div class="login-card" role="main">
+
+      <!-- Error state (visible in mockup) -->
+      <div class="error-banner" role="alert" aria-live="assertive">
+        <div>
+          <p class="error-banner-text">Username already taken. Choose a different call sign.</p>
+          <p class="error-event-label" aria-hidden="true">listen: <strong>loginfailure</strong></p>
+        </div>
+        <button
+          class="error-banner-dismiss"
+          aria-label="Dismiss error"
+          title="Dismiss"
+        >✕</button>
+      </div>
+
+      <!-- Form: username + submit -->
+      <form aria-label="Login form" onsubmit="return false;">
+
+        <!-- Username field -->
+        <div class="field">
+          <label for="username">Username</label>
+          <input
+            type="text"
+            id="username"
+            name="username"
+            placeholder="Enter username"
+            autocomplete="off"
+            spellcheck="false"
+          />
+        </div>
+
+        <!-- Submit -->
+        <div class="btn-enter-wrapper" style="margin-top: 1.25rem;">
+          <button class="btn-enter" type="submit" aria-label="Enter the game">
+            Enter
+          </button>
+          <span class="event-label" aria-hidden="true">emit: login</span>
+        </div>
+
+      </form>
+
+      <div class="card-divider"></div>
+
+      <!-- Live connection indicator -->
+      <div class="status-strip" aria-label="Server connection status">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span>SERVER CONNECTED</span>
+      </div>
+
+    </div><!-- /.login-card -->
+
+    <!-- ── Footer ─────────────────────────────────────────────────── -->
+    <footer>
+      <span class="mockup-badge">MOCKUP — static HTML, no logic</span>
+    </footer>
+
+  </div><!-- /.login-wrapper -->
+
+</body>
+</html>

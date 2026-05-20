@@ -41,6 +41,9 @@ export function useGameEvents(rulesRef, pendingMoveRef) {
       socket.off('kingcapture', onKingCapture);
       socket.off('resign', onResign);
       socket.off('opponentdropped', onOpponentDropped);
+      // Cancel any pending gameover fallback timer so it doesn't fire after
+      // the component unmounts or handlers are re-registered.
+      onGameOver._cancelFallback?.();
     };
   }, [playerName, gameId, playerColor, rulesRef, navigate]);
 }

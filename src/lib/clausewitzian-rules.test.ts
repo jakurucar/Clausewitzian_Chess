@@ -528,6 +528,25 @@ describe('ClausewitzianRules', () => {
         // chess.js returns undefined for empty squares
         expect(removed).toBeFalsy();
       });
+
+      it('returns a Piece object with type and color fields when square is occupied', () => {
+        // Verifies the explicit Piece | undefined return type annotation on remove().
+        // Starting position: a1 has a white rook.
+        const game = new ClausewitzianRules();
+        const removed = game.remove('a1');
+        expect(removed).toBeDefined();
+        expect(removed).toHaveProperty('type');
+        expect(removed).toHaveProperty('color');
+        expect(removed!.type).toBe('r');
+        expect(removed!.color).toBe('w');
+      });
+
+      it('returns undefined (not null or a Piece) when square is empty', () => {
+        // e4 is empty from the starting position — remove() must return undefined.
+        const game = new ClausewitzianRules();
+        const removed = game.remove('e4');
+        expect(removed).toBeUndefined();
+      });
     });
 
     describe('get()', () => {
@@ -1600,14 +1619,13 @@ describe('move() — {from, to} branch return-value mutation guards', () => {
     expect(game.get('a8')?.type).toBe('q');
   });
 
-  it('promotion filter: omitting promotion accepts the first available promotion piece', () => {
-    // Without specifying promotion, the filter passes on the first match (no filter applied).
-    // !moveSpec.promotion is true (undefined is falsy) → short-circuit, accept any promotion.
+  it('promotion filter: omitting promotion on a promotion square returns null (ambiguous)', () => {
+    // Omitting promotion when moving to a promotion square is now rejected — callers must
+    // specify the promotion piece explicitly to avoid returning an arbitrary piece type.
     const game = new ClausewitzianRules();
     game.load('7k/P7/8/8/8/8/8/7K w - - 0 1');
     const result = game.move({ from: 'a7', to: 'a8' });
-    // Some promotion piece is chosen — result is not null
-    expect(result).not.toBeNull();
+    expect(result).toBeNull();
   });
 });
 
