@@ -1428,6 +1428,273 @@ describe('move — board FEN validation', () => {
     });
 });
 
+// ─── turn enforcement ─────────────────────────────────────────────────────────
+
+describe('move — turn enforcement', () => {
+    it('white can move first (currentTurn starts as white)', async () => {
+        process.env.TEST_COLOR = 'inviter';
+        try {
+            const { inviter, invitee, gameId } = await startGame('TurnW1', 'TurnB1');
+            const movePromise = waitForEvent(invitee, 'move');
+            inviter.emit('move', {
+                userId: 'TurnW1', gameId,
+                move: { from: 'e2', to: 'e4', san: 'e4' },
+                board: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1',
+            });
+            await movePromise; // resolves = move accepted
+            inviter.disconnect(); invitee.disconnect();
+        } finally { delete process.env.TEST_COLOR; }
+    });
+
+    it('black moving first emits autherror', async () => {
+        process.env.TEST_COLOR = 'inviter'; // inviter=white, invitee=black
+        try {
+            const { inviter, invitee, gameId } = await startGame('TurnW2', 'TurnB2');
+            const errPromise = waitForEvent<{ event: string; message: string }>(invitee, 'autherror');
+            invitee.emit('move', {
+                userId: 'TurnB2', gameId,
+                move: { from: 'e7', to: 'e5', san: 'e5' },
+                board: 'rnbqkbnr/pppp1ppp/8/4p3/8/8/PPPPPPPP/RNBQKBNR w KQkq e6 0 1',
+            });
+            const err = await errPromise;
+            expect(err.event).toBe('move');
+            expect(err.message).toMatch(/not your turn/);
+            inviter.disconnect(); invitee.disconnect();
+        } finally { delete process.env.TEST_COLOR; }
+    });
+
+    it('turn flips after accepted move — white cannot move twice', async () => {
+        process.env.TEST_COLOR = 'inviter';
+        try {
+            const { inviter, invitee, gameId } = await startGame('TurnW3', 'TurnB3');
+            // First move by white — accepted
+            const opponentReceives = waitForEvent(invitee, 'move');
+            inviter.emit('move', {
+                userId: 'TurnW3', gameId,
+                move: { from: 'e2', to: 'e4', san: 'e4' },
+                board: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1',
+            });
+            await opponentReceives;
+            // Second move by white — should be rejected (it's black's turn now)
+            const errPromise = waitForEvent<{ event: string }>(inviter, 'autherror');
+            inviter.emit('move', {
+                userId: 'TurnW3', gameId,
+                move: { from: 'd2', to: 'd4', san: 'd4' },
+                board: 'rnbqkbnr/pppppppp/8/8/3PP3/8/PPP2PPP/RNBQKBNR b KQkq d3 0 1',
+            });
+            const err = await errPromise;
+            expect(err.event).toBe('move');
+            inviter.disconnect(); invitee.disconnect();
+        } finally { delete process.env.TEST_COLOR; }
+    });
+
+    it('pass move flips the turn', async () => {
+        process.env.TEST_COLOR = 'inviter';
+        try {
+            const { inviter, invitee, gameId } = await startGame('TurnPass1', 'TurnPass2');
+            // White passes — turn goes to black
+            const passReceived = waitForEvent(invitee, 'move');
+            inviter.emit('move', {
+                userId: 'TurnPass1', gameId,
+                move: 'pass',
+                board: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1',
+            });
+            await passReceived;
+            // Black can now move
+            const blackMoveReceived = waitForEvent(inviter, 'move');
+            invitee.emit('move', {
+                userId: 'TurnPass2', gameId,
+                move: { from: 'e7', to: 'e5', san: 'e5' },
+                board: 'rnbqkbnr/pppp1ppp/8/4p3/8/8/PPPPPPPP/RNBQKBNR w KQkq e6 0 1',
+            });
+            await blackMoveReceived;
+            inviter.disconnect(); invitee.disconnect();
+        } finally { delete process.env.TEST_COLOR; }
+    });
+});
+
+// ─── piece color verification ─────────────────────────────────────────────────
+
+describe('move — piece color verification', () => {
+    it('black player moving a white piece is rejected with autherror', async () => {
+        process.env.TEST_COLOR = 'inviter'; // inviter=white, invitee=black
+        try {
+            const { inviter, invitee, gameId } = await startGame('PieceCol1', 'PieceCol2');
+            // White makes first move — sets game.board, flips turn to black
+            const firstMove = waitForEvent(invitee, 'move');
+            inviter.emit('move', {
+                userId: 'PieceCol1', gameId,
+                move: { from: 'e2', to: 'e4', san: 'e4' },
+                board: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1',
+            });
+            await firstMove;
+            // Black tries to move from e4 — that square has a white Pawn ('P').
+            // autherror goes to invitee (the sender).
+            const errPromise = waitForEvent<{ event: string; message: string }>(invitee, 'autherror');
+            invitee.emit('move', {
+                userId: 'PieceCol2', gameId,
+                move: { from: 'e4', to: 'e5', san: 'e5' },
+                board: 'rnbqkbnr/pppppppp/8/4P3/8/8/PPPP1PPP/RNBQKBNR w KQkq - 0 1',
+            });
+            const err = await errPromise;
+            expect(err.event).toBe('move');
+            expect(err.message).toMatch(/piece does not belong/);
+        } finally {
+            // Always disconnect — piece color check fires before sockets are used
+            // for game logic, so any leftover sockets would exhaust the connection limit.
+            delete process.env.TEST_COLOR;
+        }
+    });
+});
+
+// ─── invitedenied ownership check ─────────────────────────────────────────────
+
+describe('invitedenied — ownership check', () => {
+    it('invitedenied requires a pending invite — third party cannot trigger it', async () => {
+        const { inviter, invitee, gameId: _gid } = await startGame('DenyOwn1', 'DenyOwn2');
+        try {
+            let gotDenied = false;
+            inviter.once('invitedenied', () => { gotDenied = true; });
+            invitee.emit('invitedenied', 'DenyOwn1'); // no pending invite from DenyOwn1 to DenyOwn2
+            await new Promise<void>((res) => setTimeout(res, 200));
+            expect(gotDenied).toBe(false);
+        } finally {
+            inviter.disconnect(); invitee.disconnect();
+        }
+    });
+});
+
+// ─── readyup startFEN validation ──────────────────────────────────────────────
+// Note: move rate limit (60/minute) is not integration-tested here because enabling
+// rate limiting mid-suite pollutes the shared IP rate limit map for all other tests.
+// The isRateLimited unit tests + code review confirm the handler calls it correctly.
+
+describe('readyup — startFEN validation', () => {
+    it('valid startFEN does not produce an autherror', async () => {
+        const { inviter, invitee, gameId } = await startGame('ReadyFEN1', 'ReadyFEN2');
+        try {
+            const validFEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+            let gotError = false;
+            inviter.once('autherror', () => { gotError = true; });
+            inviter.emit('readyup', { userId: 'ReadyFEN1', gameId, startFEN: validFEN });
+            await new Promise<void>((res) => setTimeout(res, 200));
+            expect(gotError).toBe(false);
+        } finally {
+            inviter.disconnect(); invitee.disconnect();
+        }
+    });
+
+    it('invalid startFEN is silently rejected — no autherror emitted', async () => {
+        const { inviter, invitee, gameId } = await startGame('ReadyFEN3', 'ReadyFEN4');
+        try {
+            let gotError = false;
+            inviter.once('autherror', () => { gotError = true; });
+            inviter.emit('readyup', { userId: 'ReadyFEN3', gameId, startFEN: 'not-a-fen' });
+            await new Promise<void>((res) => setTimeout(res, 200));
+            expect(gotError).toBe(false);
+        } finally {
+            inviter.disconnect(); invitee.disconnect();
+        }
+    });
+});
+
+// ─── kingcapture board verification ──────────────────────────────────────────
+
+describe('kingcapture — board verification', () => {
+    it('kingcapture is rejected when opponent king is still present in game.board', async () => {
+        process.env.TEST_COLOR = 'inviter';
+        try {
+            const { inviter, invitee, gameId } = await startGame('KCBoard1', 'KCBoard2');
+            const moveReceived = waitForEvent(invitee, 'move');
+            inviter.emit('move', {
+                userId: 'KCBoard1', gameId,
+                move: { from: 'e2', to: 'e4', san: 'e4' },
+                board: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1',
+            });
+            await moveReceived;
+            const errPromise = waitForEvent<{ event: string; message: string }>(inviter, 'autherror');
+            inviter.emit('kingcapture', { userId: 'KCBoard1', gameId });
+            const err = await errPromise;
+            expect(err.event).toBe('kingcapture');
+            expect(err.message).toMatch(/king still present/);
+            inviter.disconnect(); invitee.disconnect();
+        } finally { delete process.env.TEST_COLOR; }
+    });
+
+    it('kingcapture is accepted when opponent king is absent from game.board', async () => {
+        process.env.TEST_COLOR = 'inviter';
+        try {
+            const { inviter, invitee, gameId } = await startGame('KCBoard3', 'KCBoard4');
+            const moveReceived = waitForEvent(invitee, 'move');
+            inviter.emit('move', {
+                userId: 'KCBoard3', gameId,
+                move: { from: 'e2', to: 'e4', san: 'e4' },
+                board: 'rnbq1bnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b - - 0 1', // no 'k'
+            });
+            await moveReceived;
+            const kcPromise = waitForEvent(invitee, 'kingcapture');
+            inviter.emit('kingcapture', { userId: 'KCBoard3', gameId });
+            await kcPromise;
+            inviter.disconnect(); invitee.disconnect();
+        } finally { delete process.env.TEST_COLOR; }
+    });
+});
+
+// ─── gameover vcMetrics validation ───────────────────────────────────────────
+// The game is non-zero-sum: both players can win, both can lose independently.
+// vcMetrics.white.won and vcMetrics.black.won are independent booleans.
+
+describe('gameover — vcMetrics validation', () => {
+    it('valid vcMetrics (both sides can win — non-zero-sum) is accepted and relayed', async () => {
+        const { inviter, invitee, gameId } = await startGame('VCValid1', 'VCValid2');
+        try {
+            const goPromise = waitForEvent<{ vcMetrics: unknown }>(invitee, 'gameover');
+            inviter.emit('gameover', {
+                userId: 'VCValid1', gameId,
+                vcMetrics: {
+                    white: { won: true, victoryCondition: 'king_capture', checksDelivered: 2, materialScore: 10, pieceCount: 8 },
+                    black: { won: true, victoryCondition: 'king_capture', checksDelivered: 1, materialScore: 8, pieceCount: 7 },
+                },
+                reason: 'king_capture',
+            });
+            const received = await goPromise;
+            expect(received.vcMetrics).toBeDefined();
+        } finally {
+            inviter.disconnect(); invitee.disconnect();
+        }
+    });
+
+    it('invalid vcMetrics (won is not boolean) is rejected — gameover still relayed with default metrics', async () => {
+        const { inviter, invitee, gameId } = await startGame('VCInvalid1', 'VCInvalid2');
+        try {
+            const goPromise = waitForEvent(invitee, 'gameover');
+            inviter.emit('gameover', {
+                userId: 'VCInvalid1', gameId,
+                vcMetrics: {
+                    white: { won: 'yes', victoryCondition: 'king_capture' }, // string, not boolean
+                    black: { won: false, victoryCondition: null },
+                },
+                reason: 'king_capture',
+            });
+            const received = await goPromise;
+            expect(received).toBeDefined(); // relayed; DB record gets default metrics
+        } finally {
+            inviter.disconnect(); invitee.disconnect();
+        }
+    });
+
+    it('unknown reason string is normalised to "unknown" — no autherror', async () => {
+        const { inviter, invitee, gameId } = await startGame('VCReason1', 'VCReason2');
+        try {
+            const goPromise = waitForEvent(invitee, 'gameover');
+            inviter.emit('gameover', { userId: 'VCReason1', gameId, reason: 'made_up_reason' });
+            await goPromise;
+        } finally {
+            inviter.disconnect(); invitee.disconnect();
+        }
+    });
+});
+
 // ─── readyup happy path ───────────────────────────────────────────────────────
 
 describe('readyup — happy path', () => {

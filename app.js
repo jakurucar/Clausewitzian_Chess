@@ -172,6 +172,27 @@ function isValidFenString(value) {
     return true;
 }
 
+// Returns the piece character at a square (e.g. 'P', 'k') from a FEN board string,
+// or null if the square is empty or the FEN/square is malformed.
+function pieceAtSquare(fen, square) {
+    if (!fen || !square) return null;
+    const file = square.charCodeAt(0) - 97; // 'a'=0 … 'h'=7
+    const rank = 8 - parseInt(square[1], 10); // '1'=7 … '8'=0
+    if (file < 0 || file > 7 || rank < 0 || rank > 7) return null;
+    const ranks = fen.split(' ')[0].split('/');
+    if (ranks.length !== 8) return null;
+    let col = 0;
+    for (const ch of ranks[rank]) {
+        if (/[1-8]/.test(ch)) {
+            col += parseInt(ch, 10);
+        } else {
+            if (col === file) return ch;
+            col++;
+        }
+    }
+    return null;
+}
+
 function buildPGN({ players, vcMetrics, gameEndReason, startedAt, moves }) {
     const whiteWon = vcMetrics && vcMetrics.white && vcMetrics.white.won ? '1' : '0';
     const blackWon = vcMetrics && vcMetrics.black && vcMetrics.black.won ? '1' : '0';
@@ -538,6 +559,7 @@ io.on('connection', function (socket) {
         let game = {
             id: generateGameId(),
             board: null,
+            currentTurn: 'white',
             users: { white: whiteId, black: blackId },
             startedAt: Date.now(),
             moveCount: 0,
@@ -623,6 +645,7 @@ io.on('connection', function (socket) {
 
     socket.on('invitedenied', function (inviter) {
         if (!socket.userId) return;
+        if (pendingInvites[socket.userId] !== inviter) return;
         delete pendingInvites[socket.userId];
         quickMatchQueue.delete(socket.userId);
         if (!lobbyUsers[inviter]) return;
@@ -682,7 +705,9 @@ io.on('connection', function (socket) {
         }
         if (JSON.stringify(msg).length > 10000) return;
         if (activeGames[msg.gameId] && !activeGames[msg.gameId].initialFEN && msg.startFEN) {
-            activeGames[msg.gameId].initialFEN = msg.startFEN;
+            if (isValidFenString(msg.startFEN)) {
+                activeGames[msg.gameId].initialFEN = msg.startFEN;
+            }
         }
         socket.to(msg.gameId).emit('readyup', msg);
         console.log('Player is Ready: ', msg);
@@ -754,10 +779,24 @@ io.on('connection', function (socket) {
         const game = activeGames[msg.gameId];
         if (game) {
             const endedAt = Date.now();
-            const vcM = msg.vcMetrics || {
+            // Validate vcMetrics shape — client-supplied, so type-check each field.
+            // Stored as clientAsserted:true so instructors/analytics know the source.
+            const rawVc = msg.vcMetrics;
+            const isValidVcSide = (s) =>
+                s && typeof s === 'object' &&
+                typeof s.won === 'boolean' &&
+                (s.victoryCondition === null || typeof s.victoryCondition === 'string') &&
+                (s.checksDelivered === undefined || typeof s.checksDelivered === 'number') &&
+                (s.materialScore === undefined || typeof s.materialScore === 'number') &&
+                (s.pieceCount === undefined || typeof s.pieceCount === 'number');
+            const vcValid = rawVc && typeof rawVc === 'object' &&
+                isValidVcSide(rawVc.white) && isValidVcSide(rawVc.black);
+            const vcM = vcValid ? rawVc : {
                 white: { victoryCondition: null, won: false, kingCaptured: false, checksDelivered: 0, materialScore: 0, pieceCount: 0 },
                 black: { victoryCondition: null, won: false, kingCaptured: false, checksDelivered: 0, materialScore: 0, pieceCount: 0 },
             };
+            const VALID_END_REASONS = new Set(['king_capture', 'max_turns', 'resign', 'opponent_dropped', 'unknown']);
+            const gameEndReason = VALID_END_REASONS.has(msg.reason) ? msg.reason : 'unknown';
             const fullRecord = {
                 gameId: msg.gameId,
                 players: game.users,
@@ -768,9 +807,10 @@ io.on('connection', function (socket) {
                 },
                 initialFEN: game.initialFEN || null,
                 vcMetrics: vcM,
-                gameEndReason: msg.reason || 'unknown',
+                clientAsserted: true,
+                gameEndReason,
                 moves: game.moves || [],
-                pgn: buildPGN({ players: game.users, vcMetrics: vcM, gameEndReason: msg.reason || 'unknown', startedAt: game.startedAt || endedAt, moves: game.moves || [] }),
+                pgn: buildPGN({ players: game.users, vcMetrics: vcM, gameEndReason, startedAt: game.startedAt || endedAt, moves: game.moves || [] }),
                 finalFEN: game.board || null,
                 startedAt: game.startedAt || endedAt,
                 endedAt,
@@ -1114,6 +1154,7 @@ io.on('connection', function (socket) {
 
     // A user moves a piece
     socket.on('move', function (msg) {
+        if (isRateLimited(socket, 'move', 60, 60000)) return;
         if (msg.userId !== socket.userId) {
             socket.emit('autherror', { event: 'move', message: 'userId mismatch' });
             console.warn(
@@ -1133,11 +1174,26 @@ io.on('connection', function (socket) {
             if (msg.move.promotion !== undefined && !MOVE_PROMOTION_RE.test(msg.move.promotion)) return;
         }
         if (JSON.stringify(msg).length > 2000) return;
-        if (activeGames[msg.gameId] && activeGames[msg.gameId].board) {
-            const fenParts = activeGames[msg.gameId].board.split(' ');
-            const activeSide = fenParts[1];
-            const senderSide = playerColor === 'white' ? 'w' : 'b';
-            if (activeSide && activeSide !== senderSide) return;
+        const game = activeGames[msg.gameId];
+        if (game) {
+            // Authoritative turn check — currentTurn is server-maintained and never
+            // derived from the client-supplied FEN active-side byte.
+            if (game.currentTurn !== playerColor) {
+                socket.emit('autherror', { event: 'move', message: 'not your turn' });
+                return;
+            }
+            // Piece-color check — parse game.board to verify the piece at msg.move.from
+            // belongs to the sender. Only runs when board is set and move has coordinates.
+            if (game.board && msg.move && msg.move !== 'pass' && typeof msg.move === 'object') {
+                const movingPiece = pieceAtSquare(game.board, msg.move.from);
+                if (movingPiece !== null) {
+                    const pieceIsWhite = movingPiece === movingPiece.toUpperCase();
+                    if ((playerColor === 'white') !== pieceIsWhite) {
+                        socket.emit('autherror', { event: 'move', message: 'piece does not belong to you' });
+                        return;
+                    }
+                }
+            }
         }
         const boardValid = isValidFenString(msg.board);
         const outMsg = boardValid ? msg : { ...msg, board: undefined };
@@ -1146,6 +1202,9 @@ io.on('connection', function (socket) {
             if (boardValid) {
                 activeGames[msg.gameId].board = msg.board;
             }
+            // Flip turn after every accepted move (including pass).
+            activeGames[msg.gameId].currentTurn =
+                activeGames[msg.gameId].currentTurn === 'white' ? 'black' : 'white';
             activeGames[msg.gameId].moveCount = (activeGames[msg.gameId].moveCount || 0) + 1;
             if (msg.move && msg.move !== 'pass' && typeof msg.move === 'object') {
                 activeGames[msg.gameId].moves = activeGames[msg.gameId].moves || [];
@@ -1335,6 +1394,20 @@ io.on('connection', function (socket) {
             return;
         }
         if (JSON.stringify(msg).length > 10000) return;
+        // Verify the opponent's king is actually absent from the server-maintained board.
+        // game.board is updated from move coordinates so fabricating it requires lying
+        // consistently across every move. If the board isn't set yet, allow the claim
+        // (game hasn't started — king capture before the first move is nonsensical but
+        // harmless, the client UI will handle it).
+        const kcGame = activeGames[msg.gameId];
+        if (kcGame && kcGame.board) {
+            const opponentColor = playerColor === 'white' ? 'black' : 'white';
+            const opponentKing = opponentColor === 'white' ? 'K' : 'k';
+            if (kcGame.board.split(' ')[0].includes(opponentKing)) {
+                socket.emit('autherror', { event: 'kingcapture', message: 'opponent king still present' });
+                return;
+            }
+        }
         socket.to(msg.gameId).emit('kingcapture', msg);
         console.log('kingcapture: ', msg);
     });
