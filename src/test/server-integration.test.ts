@@ -1182,6 +1182,46 @@ describe('sendscores — happy path', () => {
         spectator.disconnect();
     });
 
+    it('spectator truth uses server game.board over client-supplied actualFEN when a move has been made', async () => {
+        const { inviter, invitee, gameId } = await startGame('SSBoardTruth1', 'SSBoardTruth2');
+
+        const spectator = connect();
+        await new Promise<void>((res) => spectator.once('connect', res));
+        spectator.emit('spectatorJoin', { gameId });
+        await waitForEvent(spectator, 'activeGamesList');
+
+        // Make a move so game.board gets set server-side.
+        // Turn check is skipped when game.board is null so either player can go first.
+        const serverFEN = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1';
+        inviter.emit('move', {
+            userId: 'SSBoardTruth1',
+            gameId,
+            move: { from: 'e2', to: 'e4', san: 'e4' },
+            board: serverFEN,
+        });
+        await new Promise<void>((res) => setTimeout(res, 100));
+
+        // Now send sendscores with a FABRICATED actualFEN
+        const fabricatedFEN = '8/8/8/8/8/8/8/4K2k w - - 0 1'; // structurally valid but fake
+        const spectatorStatePromise = waitForEvent<{ truth: string }>(spectator, 'spectatorState');
+        inviter.emit('sendscores', {
+            userId: 'SSBoardTruth1',
+            gameId,
+            scores: { total: 1 },
+            actualFEN: fabricatedFEN,
+            myVisibleFEN: fabricatedFEN,
+        });
+
+        const state = await spectatorStatePromise;
+        // Spectator should see the server-maintained board, not the fabricated FEN
+        expect(state.truth).toBe(serverFEN);
+        expect(state.truth).not.toBe(fabricatedFEN);
+
+        inviter.disconnect();
+        invitee.disconnect();
+        spectator.disconnect();
+    });
+
     it('sendscores with actualFEN updates spectatorViews and emits spectatorState', async () => {
         const { inviter, invitee, gameId } = await startGame('SSA2', 'SSB2');
 
@@ -2183,9 +2223,8 @@ function isValidFenStringImpl(value: unknown): boolean {
         if (squares !== 8) return false;
     }
     if (!/^[wb]$/.test(parts[1])) return false;
-    // Both kings must be present — chess.js throws on kingless FENs.
-    const board = parts[0];
-    return board.includes('k') && board.includes('K');
+    // King presence is NOT required — king capture is a valid Clausewitzian end state.
+    return true;
 }
 
 describe('isValidFenString — unit', () => {
@@ -2303,21 +2342,22 @@ describe('isValidFenString — unit', () => {
         ).toBe(false);
     });
 
-    // king-presence checks — chess.js throws on kingless FENs
-    it('rejects a FEN with no black king', () => {
+    // King capture is a valid Clausewitzian end state — single-king FENs are accepted.
+    // The server never feeds these to chess.js; clients do and wrap in try/catch.
+    it('accepts a FEN with no black king (king capture end state)', () => {
         expect(
             isValidFenStringImpl('rnbqnbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'),
-        ).toBe(false);
+        ).toBe(true);
     });
 
-    it('rejects a FEN with no white king', () => {
+    it('accepts a FEN with no white king (king capture end state)', () => {
         expect(
             isValidFenStringImpl('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQNBNR w KQkq - 0 1'),
-        ).toBe(false);
+        ).toBe(true);
     });
 
-    it('rejects a FEN with neither king', () => {
-        expect(isValidFenStringImpl('8/8/8/8/8/8/8/8 w - - 0 1')).toBe(false);
+    it('accepts a FEN with neither king (valid Clausewitzian variant position)', () => {
+        expect(isValidFenStringImpl('8/8/8/8/8/8/8/8 w - - 0 1')).toBe(true);
     });
 });
 

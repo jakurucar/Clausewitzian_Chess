@@ -167,8 +167,9 @@ function isValidFenString(value) {
         if (squares !== 8) return false;
     }
     if (!/^[wb]$/.test(parts[1])) return false;
-    const board = parts[0];
-    return board.includes('k') && board.includes('K');
+    // King presence is NOT required — king capture is a valid Clausewitzian end state.
+    // The server never feeds these FENs to chess.js so there's no throw risk here.
+    return true;
 }
 
 function buildPGN({ players, vcMetrics, gameEndReason, startedAt, moves }) {
@@ -1223,7 +1224,12 @@ io.on('connection', function (socket) {
             if (!game.spectatorViews) {
                 game.spectatorViews = {};
             }
-            game.spectatorViews.truth = msg.actualFEN;
+            // Prefer the server-maintained board over the client-supplied actualFEN.
+            // game.board is updated from move coordinates on every move event, so
+            // fabricating it requires consistent lying across every single move rather
+            // than a one-shot lie here. Fall back to actualFEN only before the first
+            // move (game.board is null at game start).
+            game.spectatorViews.truth = game.board || msg.actualFEN;
             // Derive color from server state — do not trust msg.pColor to prevent FEN forgery.
             const senderColor = getPlayerColor(msg.gameId, socket.userId);
             const viewKey = senderColor === 'white' ? 'whiteView' : 'blackView';
