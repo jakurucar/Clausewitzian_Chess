@@ -11,7 +11,7 @@
  *   P3 — Login validation (duplicate name, invalid chars, empty, length)
  */
 
-import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach, vi } from 'vitest';
 import { EventEmitter } from 'events';
 import type { Socket as ServerSocket } from 'socket.io';
 import { io as ioc, Socket } from 'socket.io-client';
@@ -490,6 +490,105 @@ describe('settings negotiation — settingsReadyUp', () => {
     });
 });
 
+describe('settings consent — proposed vs confirmed', () => {
+    it('settingsUpdate puts value in proposed, not live pieceCapabilities', async () => {
+        const { inviter, invitee, gameId } = await startGame('Con1_A', 'Con1_B');
+        try {
+            const stateP = waitForEvent<Record<string, unknown>>(invitee, 'settingsState');
+            inviter.emit('settingsUpdate', {
+                userId: 'Con1_A', gameId,
+                path: 'pieceCapabilities',
+                value: { pawnRange: 7 },
+            });
+            const state = await stateP;
+            // Value must be in proposed, not promoted to confirmed yet
+            expect((state as any).proposed?.pieceCapabilities).toEqual({ pawnRange: 7 });
+            expect(state.pieceCapabilities).toBeNull();
+        } finally {
+            inviter.disconnect(); invitee.disconnect();
+        }
+    });
+
+    it('proposed is promoted to confirmed after both players do settingsReadyUp', async () => {
+        process.env.TEST_COLOR = 'inviter';
+        try {
+            const { inviter, invitee, gameId } = await startGame('Con2_A', 'Con2_B');
+
+            // Inviter proposes pieceCapabilities
+            inviter.emit('settingsUpdate', {
+                userId: 'Con2_A', gameId,
+                path: 'pieceCapabilities',
+                value: { pawnRange: 5 },
+            });
+            await Promise.all([waitForEvent(inviter, 'settingsState'), waitForEvent(invitee, 'settingsState')]);
+
+            // Inviter readies up (already auto-marked ok by settingsUpdate)
+            inviter.emit('settingsReadyUp', { userId: 'Con2_A', gameId });
+            await Promise.all([waitForEvent(inviter, 'settingsState'), waitForEvent(invitee, 'settingsState')]);
+
+            // Invitee readies up — this is when both marks become ok → promotion fires
+            const stateP = waitForEvent<Record<string, unknown>>(inviter, 'settingsState');
+            invitee.emit('settingsReadyUp', { userId: 'Con2_B', gameId });
+            const state = await stateP;
+
+            // Confirmed: proposed should be cleared, live pieceCapabilities should have the value
+            expect(state.pieceCapabilities).toEqual({ pawnRange: 5 });
+            expect((state as any).proposed?.pieceCapabilities).toBeNull();
+
+            inviter.disconnect(); invitee.disconnect();
+        } finally {
+            delete process.env.TEST_COLOR;
+        }
+    });
+
+    it('live pieceCapabilities unchanged if opponent never agrees', async () => {
+        const { inviter, invitee, gameId } = await startGame('Con3_A', 'Con3_B');
+        try {
+            // Inviter proposes
+            inviter.emit('settingsUpdate', {
+                userId: 'Con3_A', gameId,
+                path: 'pieceCapabilities',
+                value: { pawnRange: 9 },
+            });
+            await Promise.all([waitForEvent(inviter, 'settingsState'), waitForEvent(invitee, 'settingsState')]);
+
+            // Invitee does NOT readyUp — just check live settings are unchanged
+            const stateP = waitForEvent<Record<string, unknown>>(inviter, 'settingsState');
+            inviter.emit('settingsReadyUp', { userId: 'Con3_A', gameId });
+            const state = await stateP;
+
+            // Inviter alone marking ok is not enough — live stays null
+            expect(state.pieceCapabilities).toBeNull();
+            expect((state as any).proposed?.pieceCapabilities).toEqual({ pawnRange: 9 });
+        } finally {
+            inviter.disconnect(); invitee.disconnect();
+        }
+    });
+
+    it('settingsReset clears both proposed and confirmed', async () => {
+        const { inviter, invitee, gameId } = await startGame('Con4_A', 'Con4_B');
+        try {
+            // Propose something
+            inviter.emit('settingsUpdate', {
+                userId: 'Con4_A', gameId,
+                path: 'pieceCapabilities',
+                value: { pawnRange: 3 },
+            });
+            await Promise.all([waitForEvent(inviter, 'settingsState'), waitForEvent(invitee, 'settingsState')]);
+
+            // Reset
+            const stateP = waitForEvent<Record<string, unknown>>(invitee, 'settingsState');
+            inviter.emit('settingsReset', { userId: 'Con4_A', gameId, path: 'pieceCapabilities' });
+            const state = await stateP;
+
+            expect(state.pieceCapabilities).toBeNull();
+            expect((state as any).proposed?.pieceCapabilities).toBeNull();
+        } finally {
+            inviter.disconnect(); invitee.disconnect();
+        }
+    });
+});
+
 describe('settings negotiation — settingsReset', () => {
     it('full reset broadcasts settingsState with default matchSettings', async () => {
         const { inviter, invitee, gameId } = await startGame('SR_Inviter1', 'SR_Invitee1');
@@ -598,6 +697,9 @@ describe('settings negotiation — settingsResolve', () => {
 // ─── Spectator flow ───────────────────────────────────────────────────────────
 
 describe('spectator flow — spectatorJoin', () => {
+    beforeEach(() => { process.env.TEST_COLOR = 'inviter'; });
+    afterEach(() => { delete process.env.TEST_COLOR; });
+
     it('spectator receives activeGamesList after joining a game room', async () => {
         const { inviter, invitee, gameId } = await startGame('Spec_Inviter1', 'Spec_Invitee1');
         const spectator = await connectAndLogin('Spec_Spectator1');
@@ -1117,6 +1219,8 @@ describe('invitedenied and inviterescinded', () => {
 // ─── sendscores happy path ────────────────────────────────────────────────────
 
 describe('sendscores — happy path', () => {
+    beforeEach(() => { process.env.TEST_COLOR = 'inviter'; });
+    afterEach(() => { delete process.env.TEST_COLOR; });
     it('sendscores is relayed to opponent', async () => {
         const { inviter, invitee, gameId } = await startGame('SSA1', 'SSB1');
 
@@ -1323,6 +1427,8 @@ describe('comparescores — happy path', () => {
 // ─── move happy path ──────────────────────────────────────────────────────────
 
 describe('move — happy path', () => {
+    beforeEach(() => { process.env.TEST_COLOR = 'inviter'; });
+    afterEach(() => { delete process.env.TEST_COLOR; });
     it('move is relayed to opponent with full payload', async () => {
         const { inviter, invitee, gameId } = await startGame('MoveA1', 'MoveB1');
 
@@ -1364,6 +1470,8 @@ describe('move — happy path', () => {
 // move event so the opponent still receives the move but not garbage state.
 
 describe('move — board FEN validation', () => {
+    beforeEach(() => { process.env.TEST_COLOR = 'inviter'; });
+    afterEach(() => { delete process.env.TEST_COLOR; });
     it('valid board FEN is forwarded intact to opponent', async () => {
         const { inviter, invitee, gameId } = await startGame('FenValid_A1', 'FenValid_B1');
 
@@ -1789,7 +1897,8 @@ describe('settingsResolve — split and useTheirs actions', () => {
         });
 
         const state = await statePromise;
-        expect(state.matchSettings.maxTurns).toBe(15);
+        // Value is proposed until both agree — check proposed, not confirmed matchSettings
+        expect((state as any).proposed?.matchSettings?.maxTurns).toBe(15);
 
         inviter.disconnect();
         invitee.disconnect();
@@ -1980,8 +2089,8 @@ describe('settingsResolve — edge cases', () => {
         });
 
         const state = await statePromise;
-        // (4 + 2) / 2 = 3
-        expect(state.pieceCapabilities.pawnRange).toBe(3);
+        // Split result is proposed until both agree — check proposed
+        expect((state as any).proposed?.pieceCapabilities?.pawnRange).toBe(3);
 
         inviter.disconnect();
         invitee.disconnect();
@@ -2074,7 +2183,9 @@ describe('settingsUpdate — security', () => {
         });
 
         const state = await statePromise;
-        expect(state.pieceCapabilities).toEqual({ pawnRange: 3 });
+        // Proposed until both agree — live pieceCapabilities stays null
+        expect((state as any).proposed?.pieceCapabilities).toEqual({ pawnRange: 3 });
+        expect(state.pieceCapabilities).toBeNull();
 
         inviter.disconnect();
         invitee.disconnect();

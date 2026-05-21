@@ -62,12 +62,16 @@ export function useSetupEvents() {
     // intentional: this hook owns store updates; Setup.jsx owns local UI state.
     // Both listeners are correctly cleaned up in their respective effects.
     function onSettingsState(payload) {
-      const { matchSettings, pieceCapabilities: pc } = payload || {};
-      if (matchSettings) {
-        if (matchSettings.maxTurns  != null) useGameStore.getState().setMaxTurns(matchSettings.maxTurns);
-        if (matchSettings.maxBudget != null) useGameStore.getState().setMaxBudget(matchSettings.maxBudget);
+      const { matchSettings, pieceCapabilities: pc, proposed } = payload || {};
+      // Show proposed values during negotiation so both players see what's pending.
+      // Falls back to the confirmed value once both agree (proposed becomes null).
+      const displayMs = proposed?.matchSettings || matchSettings;
+      const displayPc = proposed?.pieceCapabilities ?? pc;
+      if (displayMs) {
+        if (displayMs.maxTurns  != null) useGameStore.getState().setMaxTurns(displayMs.maxTurns);
+        if (displayMs.maxBudget != null) useGameStore.getState().setMaxBudget(displayMs.maxBudget);
       }
-      if (pc) useGameStore.getState().setPieceCapabilities(pc);
+      if (displayPc) useGameStore.getState().setPieceCapabilities(displayPc);
     }
 
     socket.on('readyup', onReadyUp);

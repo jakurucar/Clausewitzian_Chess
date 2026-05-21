@@ -234,12 +234,14 @@ function getPlayerColor(gameId, userId) {
 // Builds and returns the settingsState broadcast payload for a game.
 function buildSettingsState(gameId) {
     const s = activeGames[gameId].settings;
-    // Ensure markValues exists on game objects created before this field was added.
     if (!s.markValues) s.markValues = {};
-    const { matchSettings, pieceCapabilities, marks, markValues, readyFlags } = s;
+    if (!s.proposed) s.proposed = { matchSettings: null, pieceCapabilities: null };
+    if (!s.lastProposedBy) s.lastProposedBy = {};
+    const { matchSettings, pieceCapabilities, marks, markValues, proposed, readyFlags } = s;
     return {
         matchSettings,
         pieceCapabilities,
+        proposed,
         marks,
         markValues,
         readyFlags,
@@ -570,6 +572,8 @@ io.on('connection', function (socket) {
                 pieceCapabilities: null,
                 marks: {},
                 markValues: {},
+                proposed: { matchSettings: null, pieceCapabilities: null },
+                lastProposedBy: {},
                 readyFlags: { white: false, black: false },
             },
         };
@@ -941,18 +945,15 @@ io.on('connection', function (socket) {
                 socket.emit('autherror', { event: 'settingsUpdate', message: 'invalid matchSettings value type' });
                 return;
             }
-            settings.matchSettings = value;
+            if (!settings.proposed) settings.proposed = { matchSettings: null, pieceCapabilities: null };
+            settings.proposed.matchSettings = value;
         } else if (topKey === 'pieceCapabilities') {
-            // pieceCapabilities is stored as-is — the settings layer is a general-purpose
-            // key-value store and does not validate game-logic schemas. Shape validation
-            // happens at use time in isFrictionBlocked (getPieceCaps throws on unknown keys)
-            // and getVisibleGrid (try/catch around getPieceCaps). Arbitrary client-supplied
-            // objects are bounded by the JSON size guard above.
             if (typeof value !== 'object' || value === null || Array.isArray(value)) {
                 socket.emit('autherror', { event: 'settingsUpdate', message: 'invalid pieceCapabilities value' });
                 return;
             }
-            settings.pieceCapabilities = value;
+            if (!settings.proposed) settings.proposed = { matchSettings: null, pieceCapabilities: null };
+            settings.proposed.pieceCapabilities = value;
         }
 
         const VALID_SETTINGS_PATHS = new Set(['matchSettings', 'pieceCapabilities']);
@@ -970,6 +971,10 @@ io.on('connection', function (socket) {
             settings.markValues[path] = {};
         }
         settings.markValues[path][senderColor] = value;
+
+        // Track who proposed last — used at promotion time to pick the agreed value.
+        if (!settings.lastProposedBy) settings.lastProposedBy = {};
+        settings.lastProposedBy[path] = senderColor;
 
         settings.readyFlags.white = false;
         settings.readyFlags.black = false;
@@ -994,9 +999,26 @@ io.on('connection', function (socket) {
 
         const settings = activeGames[gameId].settings;
 
-        // Mark all tracked paths ok for sender
+        if (!settings.proposed) settings.proposed = { matchSettings: null, pieceCapabilities: null };
+        if (!settings.lastProposedBy) settings.lastProposedBy = {};
+
+        // Mark all tracked paths ok for sender; promote proposed→live when both are ok.
         Object.keys(settings.marks).forEach((path) => {
             settings.marks[path][senderColor] = 'ok';
+            if (settings.marks[path].white === 'ok' && settings.marks[path].black === 'ok') {
+                const topKey = path.split('.')[0];
+                const proposer = settings.lastProposedBy[path];
+                if (proposer) {
+                    if (topKey === 'matchSettings' && settings.proposed.matchSettings != null) {
+                        settings.matchSettings = settings.proposed.matchSettings;
+                        settings.proposed.matchSettings = null;
+                    } else if (topKey === 'pieceCapabilities') {
+                        settings.pieceCapabilities = settings.proposed.pieceCapabilities;
+                        settings.proposed.pieceCapabilities = null;
+                    }
+                    delete settings.lastProposedBy[path];
+                }
+            }
         });
         settings.readyFlags[senderColor] = true;
 
@@ -1021,22 +1043,28 @@ io.on('connection', function (socket) {
 
         const settings = activeGames[gameId].settings;
 
+        if (!settings.proposed) settings.proposed = { matchSettings: null, pieceCapabilities: null };
+        if (!settings.lastProposedBy) settings.lastProposedBy = {};
+
         if (path) {
-            // Reset a single top-level key to its default value
             const topKey = path.split('.')[0];
             if (topKey === 'matchSettings') {
                 settings.matchSettings = { maxTurns: 20, maxBudget: 42, fullFog: false };
+                settings.proposed.matchSettings = null;
             } else if (topKey === 'pieceCapabilities') {
                 settings.pieceCapabilities = null;
+                settings.proposed.pieceCapabilities = null;
             }
             delete settings.marks[path];
             delete settings.markValues[path];
+            delete settings.lastProposedBy[path];
         } else {
-            // Full reset
             settings.matchSettings = { maxTurns: 20, maxBudget: 42, fullFog: false };
             settings.pieceCapabilities = null;
             settings.marks = {};
             settings.markValues = {};
+            settings.proposed = { matchSettings: null, pieceCapabilities: null };
+            settings.lastProposedBy = {};
             settings.readyFlags = { white: false, black: false };
         }
 
@@ -1068,69 +1096,55 @@ io.on('connection', function (socket) {
         // Only top-level keys supported for MVP.
         if (topKey !== 'matchSettings' && topKey !== 'pieceCapabilities') return;
 
+        if (!settings.proposed) settings.proposed = { matchSettings: null, pieceCapabilities: null };
+        if (!settings.lastProposedBy) settings.lastProposedBy = {};
+
+        let resolvedValue;
         if (action === 'useTheirs') {
             const opponentValue =
                 settings.markValues[path] && settings.markValues[path][opponentColor];
-            // Opponent has not made an explicit change — nothing to apply.
             if (opponentValue === undefined) return;
-            // markValues is populated exclusively via settingsUpdate, which schema-validates
-            // matchSettings fields before storing. opponentValue for matchSettings is therefore
-            // already validated at write time — no repeat validation needed here.
-            // Guard: pieceCapabilities must be an object. A non-object value (e.g. a string
-            // sent by a malicious client) would corrupt the settings object on write.
             if (topKey === 'pieceCapabilities' && (typeof opponentValue !== 'object' || opponentValue === null)) {
                 return;
             }
-            settings[topKey] = opponentValue;
+            resolvedValue = opponentValue;
         } else if (action === 'split') {
             const myValue = settings.markValues[path] && settings.markValues[path][senderColor];
             const theirValue =
                 settings.markValues[path] && settings.markValues[path][opponentColor];
-            // Both sides must have a last-accepted value to split.
             if (myValue === undefined || theirValue === undefined) return;
 
             if (topKey === 'matchSettings') {
-                // Build a merged object: for numeric fields average, else keep sender's value.
-                const merged = Object.assign({}, settings.matchSettings);
+                const merged = Object.assign({}, settings.proposed.matchSettings || settings.matchSettings);
                 const allKeys = new Set([...Object.keys(myValue), ...Object.keys(theirValue)]);
                 allKeys.forEach((k) => {
-                    if (
-                        MATCH_SETTINGS_NUMERIC.has(k) &&
-                        myValue[k] !== undefined &&
-                        theirValue[k] !== undefined
-                    ) {
+                    if (MATCH_SETTINGS_NUMERIC.has(k) && myValue[k] !== undefined && theirValue[k] !== undefined) {
                         merged[k] = Math.round((myValue[k] + theirValue[k]) / 2);
                     }
-                    // Boolean or unknown fields: do not split — leave current value in place.
                 });
-                settings.matchSettings = merged;
+                resolvedValue = merged;
             } else if (topKey === 'pieceCapabilities') {
-                // Per-field split for pieceCapabilities: numeric sub-fields get midpoint.
-                const merged = Object.assign({}, settings.pieceCapabilities);
-                const allKeys = new Set([
-                    ...Object.keys(myValue || {}),
-                    ...Object.keys(theirValue || {}),
-                ]);
+                const base = settings.proposed.pieceCapabilities || settings.pieceCapabilities || {};
+                const merged = Object.assign({}, base);
+                const allKeys = new Set([...Object.keys(myValue || {}), ...Object.keys(theirValue || {})]);
                 allKeys.forEach((k) => {
-                    const mv = myValue[k];
-                    const tv = theirValue[k];
-                    if (typeof mv === 'number' && typeof tv === 'number') {
-                        merged[k] = Math.round((mv + tv) / 2);
-                    }
-                    // Booleans and strings: skip — not meaningful to average.
+                    const mv = myValue[k]; const tv = theirValue[k];
+                    if (typeof mv === 'number' && typeof tv === 'number') merged[k] = Math.round((mv + tv) / 2);
                 });
-                settings.pieceCapabilities = merged;
+                resolvedValue = merged;
             }
         } else if (action === 'useStandard') {
-            if (topKey === 'matchSettings') {
-                settings.matchSettings = Object.assign({}, DEFAULT_MATCH_SETTINGS);
-            } else if (topKey === 'pieceCapabilities') {
-                settings.pieceCapabilities = null;
-            }
+            resolvedValue = topKey === 'matchSettings' ? Object.assign({}, DEFAULT_MATCH_SETTINGS) : null;
             delete settings.markValues[path];
         } else {
             // Unknown action — ignore.
             return;
+        }
+
+        // Write resolved value to proposed — not live until both agree.
+        if (resolvedValue !== undefined) {
+            settings.proposed[topKey] = resolvedValue;
+            settings.lastProposedBy[path] = senderColor;
         }
 
         // After any resolve: sender accepts the result, opponent must re-confirm.
@@ -1144,7 +1158,7 @@ io.on('connection', function (socket) {
         if (!settings.markValues[path]) {
             settings.markValues[path] = {};
         }
-        settings.markValues[path][senderColor] = settings[topKey];
+        settings.markValues[path][senderColor] = resolvedValue;
 
         settings.readyFlags.white = false;
         settings.readyFlags.black = false;
