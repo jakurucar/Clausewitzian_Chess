@@ -76,14 +76,27 @@ Previously: no type check — object/array/null passed directly to `lobbyUsers[]
 
 ## Residual Risks (Deferred)
 
-| Risk | Severity | Deferred to |
-|------|----------|-------------|
-| Rate limit bypass via socket reconnect | Medium | Session 17 (deployment) — requires persistent storage |
-| `activeGames` state broadcast to all authenticated users on login via `emitLoginAndJoinLobby` | Medium | By design; evaluate at deployment |
-| `sendscores` FEN validation weaker than `isValidFenString` (type + length only, no structure) | Low | Session 15 (feature dev) |
-| `inviterescinded` allows removal of any valid username from `quickMatchQueue` without ownership check | Low | Session 15 |
+*Updated after pre-Session 15 security pass (2026-05-20). Items marked ✓ are resolved.*
+
+| Risk | Severity | Status |
+|------|----------|--------|
+| Rate limit bypass via socket reconnect | Medium | Session 17 — requires persistent storage |
+| `activeGames` truth FEN broadcast to lobby users on login via `emitLoginAndJoinLobby` | Medium | ✓ Fixed — gameadd payload filtered to summary only |
+| `sendscores` forwarding truth FEN to opponent | Critical | ✓ Fixed — actualFEN stripped from relay |
+| `sendscores` client-fabricated FEN as spectator truth | Medium | ✓ Fixed — game.board takes priority |
+| `inviterescinded` ownership check | Low | ✓ Fixed — ownership guard added |
+| `invitedenied` no pending check | Medium | ✓ Fixed — pending invite required |
+| `readyup` startFEN unvalidated | High | ✓ Fixed — isValidFenString applied |
+| Turn enforcement skipped when board=null | High | ✓ Fixed — server-side currentTurn field |
+| Move handler no piece color check | High | ✓ Fixed — pieceAtSquare() FEN parsing |
+| `kingcapture` client-asserted | High | ✓ Fixed — game.board king presence check |
+| `gameover` vcMetrics unvalidated | High | ✓ Fixed — type validation + clientAsserted flag |
+| `isValidFenString` requires kings (breaks king capture end state) | High | ✓ Fixed — king requirement removed |
+| Dashboard (`dashboardlogin`) full state dump | Critical | ✓ Fixed — dashboard removed entirely |
+| Self-spectating via second tab | Medium | ✓ Mitigated — username + IP guard; SPECTATOR_FINGERPRINT_CHECK flag |
 | MongoDB plaintext `mongodb://` (no TLS) | Medium | Session 17–18 (deployment prep) |
-| `.env.example` not updated with `CORS_ORIGIN` and `DASHBOARD_ENABLED` documentation | Low | Manual — update before Session 19 |
+| `settingsUpdate` pieceCapabilities applied before consent | Low | Accepted — marks system gates game start; fog is client-side |
+| Move rate limit state resets on reconnect | Medium | Session 17 — requires persistent storage |
 
 ---
 
