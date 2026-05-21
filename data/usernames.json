@@ -1,0 +1,15 @@
+{
+  "adjectives": [
+    "Sneaky", "Dizzy", "Wobbly", "Grumpy", "Spooky", "Wiggly", "Snarky",
+    "Bouncy", "Zesty", "Cranky", "Funky", "Quirky", "Wacky", "Zippy",
+    "Plucky", "Snazzy", "Jazzy", "Cheeky", "Loopy", "Sassy", "Feisty",
+    "Scrappy", "Frisky", "Spiffy", "Giddy", "Perky", "Jolly", "Sprightly",
+    "Nervy", "Brash"
+  ],
+  "nouns": [
+    "Rook", "Bishop", "Knight", "Pawn", "Queen", "King", "Gambit",
+    "Sacrifice", "Checkmate", "Fianchetto", "Zugzwang", "Fork", "Pin",
+    "Skewer", "Castling", "Promotion", "EnPassant", "Blitz", "Desperado",
+    "Ninja", "Wizard", "Ghost", "Phantom", "Chaos", "Stalemate"
+  ]
+}

@@ -37,7 +37,7 @@ let express = require('express');
 const util = require('util');
 const { v4: uuidv4 } = require('uuid');
 const helmet = require('helmet');
-const { isValidUsername } = require('./src/lib/usernames.js');
+const { isValidUsername } = require('./lib/usernames.js');
 let app = express();
 app.use(
     helmet({

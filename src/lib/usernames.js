@@ -1,19 +1,8 @@
-const ADJECTIVES = [
-    'Sneaky', 'Dizzy', 'Wobbly', 'Grumpy', 'Spooky', 'Wiggly', 'Snarky',
-    'Bouncy', 'Zesty', 'Cranky', 'Funky', 'Quirky', 'Wacky', 'Zippy',
-    'Plucky', 'Snazzy', 'Jazzy', 'Cheeky', 'Loopy', 'Sassy', 'Feisty',
-    'Scrappy', 'Frisky', 'Spiffy', 'Giddy', 'Perky', 'Jolly', 'Sprightly',
-    'Nervy', 'Brash',
-];
+import data from '../../data/usernames.json';
 
-const NOUNS = [
-    'Rook', 'Bishop', 'Knight', 'Pawn', 'Queen', 'King', 'Gambit',
-    'Sacrifice', 'Checkmate', 'Fianchetto', 'Zugzwang', 'Fork', 'Pin',
-    'Skewer', 'Castling', 'Promotion', 'EnPassant', 'Blitz', 'Desperado',
-    'Ninja', 'Wizard', 'Ghost', 'Phantom', 'Chaos', 'Stalemate',
-];
+const ADJECTIVES = data.adjectives;
+const NOUNS = data.nouns;
 
-// Pre-computed Set for O(1) lookup — 750 valid combinations.
 const VALID_USERNAMES = new Set(
     ADJECTIVES.flatMap((adj) => NOUNS.map((noun) => `${adj}${noun}`))
 );
@@ -28,4 +17,4 @@ function randomUsername() {
     return `${adj}${noun}`;
 }
 
-module.exports = { ADJECTIVES, NOUNS, VALID_USERNAMES, isValidUsername, randomUsername };
+export { ADJECTIVES, NOUNS, VALID_USERNAMES, isValidUsername, randomUsername };

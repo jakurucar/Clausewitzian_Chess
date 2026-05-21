@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import socket from '../socket';
 import { useConnectionStore } from '../store/connectionStore';
 import { useLoginFlow } from '../hooks/useLoginFlow';
-import { randomUsername } from '../../lib/usernames.js';
+import { randomUsername } from '../lib/usernames.js';
 
 function toggleTheme() {
   const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
