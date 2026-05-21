@@ -1200,8 +1200,11 @@ io.on('connection', function (socket) {
             }
         }
 
-        socket.to(msg.gameId).emit('sendscores', msg);
-        console.log('sendscores: ', msg);
+        // Strip FEN fields before relaying to the opponent — they already have the truth
+        // board from move events and don't need actualFEN. Keeping it in the relay would
+        // expose the sender's full board position in the opponent's Network tab.
+        const { actualFEN: _fen, myVisibleFEN: _vis, ...scoresOnly } = msg;
+        socket.to(msg.gameId).emit('sendscores', scoresOnly);
 
         // Store per-player visible FEN for spectator broadcasts when provided.
         if (msg.actualFEN && msg.myVisibleFEN && msg.gameId && activeGames[msg.gameId]) {

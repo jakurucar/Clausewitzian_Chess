@@ -1048,6 +1048,57 @@ describe('sendscores — happy path', () => {
         invitee.disconnect();
     });
 
+    it('sendscores strips actualFEN and myVisibleFEN from opponent relay', async () => {
+        const { inviter, invitee, gameId } = await startGame('SSFog1', 'SSFog2');
+
+        const validFEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+        const sendPromise = waitForEvent<Record<string, unknown>>(invitee, 'sendscores');
+        inviter.emit('sendscores', {
+            userId: 'SSFog1',
+            gameId,
+            scores: { total: 5 },
+            actualFEN: validFEN,
+            myVisibleFEN: validFEN,
+        });
+
+        const received = await sendPromise;
+        // Scores must arrive
+        expect((received as any).scores).toEqual({ total: 5 });
+        // FEN fields must NOT reach the opponent — fog-of-war protection
+        expect('actualFEN' in received).toBe(false);
+        expect('myVisibleFEN' in received).toBe(false);
+
+        inviter.disconnect();
+        invitee.disconnect();
+    });
+
+    it('sendscores with actualFEN still delivers spectatorState with truth FEN to spectators', async () => {
+        const { inviter, invitee, gameId } = await startGame('SSSpec1', 'SSSpec2');
+
+        const spectator = connect();
+        await new Promise<void>((res) => spectator.once('connect', res));
+        spectator.emit('spectatorJoin', { gameId });
+        await waitForEvent(spectator, 'activeGamesList');
+
+        const validFEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+        const spectatorStatePromise = waitForEvent<{ truth: string }>(spectator, 'spectatorState');
+        inviter.emit('sendscores', {
+            userId: 'SSSpec1',
+            gameId,
+            scores: { total: 3 },
+            actualFEN: validFEN,
+            myVisibleFEN: validFEN,
+        });
+
+        const state = await spectatorStatePromise;
+        // Spectators should still receive the truth FEN
+        expect(state.truth).toBe(validFEN);
+
+        inviter.disconnect();
+        invitee.disconnect();
+        spectator.disconnect();
+    });
+
     it('sendscores with actualFEN updates spectatorViews and emits spectatorState', async () => {
         const { inviter, invitee, gameId } = await startGame('SSA2', 'SSB2');
 
