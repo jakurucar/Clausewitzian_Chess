@@ -128,20 +128,10 @@ function getClientIp(socket) {
     return socket.handshake.address;
 }
 
-// Returns an object with the components used to fingerprint a browser across tabs.
-// Only used when SPECTATOR_FINGERPRINT_CHECK=true.
+// Returns the IP used to identify a player's connection for the spectator self-join guard.
+// Only used when SPECTATOR_FINGERPRINT_CHECK is not set to 'false'.
 function buildPlayerFingerprint(socket) {
-    return {
-        ip: getClientIp(socket),
-        ua: socket.handshake.headers['user-agent'] || '',
-        lang: socket.handshake.headers['accept-language'] || '',
-    };
-}
-
-function fingerprintMatches(a, b) {
-    // Never match on empty UA — headless clients and automation would all collide.
-    if (!a.ua || !b.ua) return false;
-    return a.ip === b.ip && a.ua === b.ua && a.lang === b.lang;
+    return getClientIp(socket);
 }
 
 function isRateLimited(socket, key, maxCalls, windowMs) {
@@ -1274,9 +1264,12 @@ io.on('connection', function (socket) {
                 // Disable with SPECTATOR_FINGERPRINT_CHECK=false in .env if it causes false
                 // positives on shared networks (e.g. all students behind the same NAT).
                 if (process.env.SPECTATOR_FINGERPRINT_CHECK !== 'false' && game.playerFingerprints) {
-                    const fp = buildPlayerFingerprint(socket);
-                    if (fingerprintMatches(fp, game.playerFingerprints.white) ||
-                        fingerprintMatches(fp, game.playerFingerprints.black)) {
+                    const ip = buildPlayerFingerprint(socket);
+                    // Skip on loopback — dev/test environments route all sockets through
+                    // 127.0.0.1, so the check would block every spectator locally.
+                    const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
+                    if (ip && !LOOPBACK.has(ip) &&
+                        (ip === game.playerFingerprints.white || ip === game.playerFingerprints.black)) {
                         socket.emit('autherror', { event: 'spectatorJoin', message: 'cannot spectate your own game' });
                         return;
                     }
