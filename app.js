@@ -128,6 +128,22 @@ function getClientIp(socket) {
     return socket.handshake.address;
 }
 
+// Returns an object with the components used to fingerprint a browser across tabs.
+// Only used when SPECTATOR_FINGERPRINT_CHECK=true.
+function buildPlayerFingerprint(socket) {
+    return {
+        ip: getClientIp(socket),
+        ua: socket.handshake.headers['user-agent'] || '',
+        lang: socket.handshake.headers['accept-language'] || '',
+    };
+}
+
+function fingerprintMatches(a, b) {
+    // Never match on empty UA — headless clients and automation would all collide.
+    if (!a.ua || !b.ua) return false;
+    return a.ip === b.ip && a.ua === b.ua && a.lang === b.lang;
+}
+
 function isRateLimited(socket, key, maxCalls, windowMs) {
     if (process.env.TEST_RATE_LIMIT_DISABLE === 'true') return false;
     const now = Date.now();
@@ -570,6 +586,11 @@ io.on('connection', function (socket) {
             deleteActiveAndUserGamesSafely(game.id);
             return;
         }
+
+        game.playerFingerprints = {
+            white: buildPlayerFingerprint(whiteSocket),
+            black: buildPlayerFingerprint(blackSocket),
+        };
 
         whiteSocket.join(game.id);
         blackSocket.join(game.id);
@@ -1240,6 +1261,28 @@ io.on('connection', function (socket) {
         if (gameId) {
             const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
             if (!UUID_RE.test(gameId)) return;
+
+            const game = activeGames[gameId];
+            if (game) {
+                // Always: block a player from spectating their own game by username.
+                if (socket.userId &&
+                    (socket.userId === game.users.white || socket.userId === game.users.black)) {
+                    socket.emit('autherror', { event: 'spectatorJoin', message: 'cannot spectate your own game' });
+                    return;
+                }
+                // Optional: block same-device spectating via IP + User-Agent fingerprint.
+                // Disable with SPECTATOR_FINGERPRINT_CHECK=false in .env if it causes false
+                // positives on shared networks (e.g. all students behind the same NAT).
+                if (process.env.SPECTATOR_FINGERPRINT_CHECK !== 'false' && game.playerFingerprints) {
+                    const fp = buildPlayerFingerprint(socket);
+                    if (fingerprintMatches(fp, game.playerFingerprints.white) ||
+                        fingerprintMatches(fp, game.playerFingerprints.black)) {
+                        socket.emit('autherror', { event: 'spectatorJoin', message: 'cannot spectate your own game' });
+                        return;
+                    }
+                }
+            }
+
             socket.join('spectator:' + gameId);
             // Send current state immediately if the game exists.
             if (activeGames[gameId]) {

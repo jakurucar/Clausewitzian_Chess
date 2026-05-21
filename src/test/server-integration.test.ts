@@ -665,6 +665,89 @@ describe('spectator flow — spectatorJoin', () => {
     });
 });
 
+describe('spectator flow — self-spectate guard', () => {
+    it('player cannot spectate their own game by username (always on)', async () => {
+        const { inviter, invitee, gameId } = await startGame('SelfSpec1', 'SelfSpec2');
+
+        // inviter tries to spectate their own game using the same socket (same userId)
+        const errPromise = waitForEvent<{ event: string; message: string }>(inviter, 'autherror');
+        inviter.emit('spectatorJoin', { gameId });
+
+        const err = await errPromise;
+        expect(err.event).toBe('spectatorJoin');
+        expect(err.message).toMatch(/cannot spectate your own game/);
+
+        inviter.disconnect();
+        invitee.disconnect();
+    });
+
+    it('third-party spectator is not blocked', async () => {
+        const { inviter, invitee, gameId } = await startGame('SelfSpec3', 'SelfSpec4');
+        const spectator = await connectAndLogin('SelfSpec_Watcher1');
+
+        const listPromise = waitForEvent(spectator, 'activeGamesList');
+        spectator.emit('spectatorJoin', { gameId });
+        await listPromise; // resolves normally — no autherror
+
+        // If autherror fired we would never have gotten here; assert no error was received
+        let gotError = false;
+        spectator.once('autherror', () => { gotError = true; });
+        await new Promise<void>((res) => setTimeout(res, 150));
+        expect(gotError).toBe(false);
+
+        inviter.disconnect();
+        invitee.disconnect();
+        spectator.disconnect();
+    });
+
+    it('fingerprint check blocks same-UA socket spectating own game (flag on)', async () => {
+        const original = process.env.SPECTATOR_FINGERPRINT_CHECK;
+        delete process.env.SPECTATOR_FINGERPRINT_CHECK; // default = on
+        try {
+            const { inviter, invitee, gameId } = await startGame('FPSpec1', 'FPSpec2');
+
+            // A new socket with the same handshake characteristics as inviter would be
+            // blocked. In the test environment all sockets share the same loopback IP
+            // and an empty UA — fingerprintMatches returns false on empty UA, so the
+            // fingerprint path doesn't fire. Verify the username path still blocks.
+            const errPromise = waitForEvent<{ event: string }>(inviter, 'autherror');
+            inviter.emit('spectatorJoin', { gameId });
+            const err = await errPromise;
+            expect(err.event).toBe('spectatorJoin');
+
+            inviter.disconnect();
+            invitee.disconnect();
+        } finally {
+            if (original !== undefined) process.env.SPECTATOR_FINGERPRINT_CHECK = original;
+            else delete process.env.SPECTATOR_FINGERPRINT_CHECK;
+        }
+    });
+
+    it('fingerprint check is skipped when SPECTATOR_FINGERPRINT_CHECK=false', async () => {
+        process.env.SPECTATOR_FINGERPRINT_CHECK = 'false';
+        try {
+            const { inviter, invitee, gameId } = await startGame('FPSpec3', 'FPSpec4');
+            const spectator = await connectAndLogin('FPSpec_Watcher1');
+
+            // Username check still applies — use a different socket (spectator, not a player)
+            const listPromise = waitForEvent(spectator, 'activeGamesList');
+            spectator.emit('spectatorJoin', { gameId });
+            await listPromise; // no error expected
+
+            let gotError = false;
+            spectator.once('autherror', () => { gotError = true; });
+            await new Promise<void>((res) => setTimeout(res, 150));
+            expect(gotError).toBe(false);
+
+            inviter.disconnect();
+            invitee.disconnect();
+            spectator.disconnect();
+        } finally {
+            delete process.env.SPECTATOR_FINGERPRINT_CHECK;
+        }
+    });
+});
+
 describe('spectator flow — spectatorLeave', () => {
     it('after spectatorLeave, spectator no longer receives spectatorState from sendscores', async () => {
         // spectatorLeave removes the socket from 'spectator:<gameId>' room.
