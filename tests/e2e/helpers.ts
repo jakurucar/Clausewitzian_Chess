@@ -9,24 +9,6 @@
 import { expect, type Page, type Locator } from '@playwright/test';
 import { loginAs } from './fixtures';
 
-// ─── Username generation ──────────────────────────────────────────────────────
-
-// Module-level counter — increments across all tests in a run, preventing
-// username collisions when a previous test's socket disconnect hasn't fully
-// cleared `users[name]` from server state.
-let _userCounter = 0;
-
-/**
- * Return a fresh unique username pair for a test run.
- *
- * Each call produces a new pair. The counter is module-level so it increments
- * across all tests that import this module in a single runner process.
- */
-export function nextUsernames(): { alice: string; bob: string } {
-  _userCounter++;
-  return { alice: `Alice${_userCounter}`, bob: `Bob${_userCounter}` };
-}
-
 // ─── Login + invite flow ──────────────────────────────────────────────────────
 
 /**
@@ -45,10 +27,8 @@ export async function loginAndSetupWith(
   bob: Page,
   layout: (page: Page) => Promise<void>,
 ): Promise<{ aliceName: string; bobName: string }> {
-  const { alice: aliceName, bob: bobName } = nextUsernames();
-
-  await loginAs(alice, aliceName);
-  await loginAs(bob, bobName);
+  const aliceName = await loginAs(alice);
+  const bobName = await loginAs(bob);
 
   await expect(alice.getByRole('listitem').filter({ hasText: bobName })).toBeVisible({ timeout: 5_000 });
 
@@ -95,10 +75,8 @@ export async function loginAndSetupFullBoard(
   alice: Page,
   bob: Page,
 ): Promise<{ aliceName: string; bobName: string }> {
-  const { alice: aliceName, bob: bobName } = nextUsernames();
-
-  await loginAs(alice, aliceName);
-  await loginAs(bob, bobName);
+  const aliceName = await loginAs(alice);
+  const bobName = await loginAs(bob);
 
   await expect(alice.getByRole('listitem').filter({ hasText: bobName })).toBeVisible({ timeout: 5_000 });
 

@@ -33,6 +33,12 @@ export default function Login() {
     if (loginError) setJoining(false);
   }, [loginError]);
 
+  useEffect(() => {
+    if (!import.meta.env.VITE_TEST_MODE) return;
+    window.__setTestUsername = (name) => setUsername(name);
+    return () => { delete window.__setTestUsername; };
+  }, []);
+
   function handleConnect() {
     if (joining) return;
     setJoining(true);

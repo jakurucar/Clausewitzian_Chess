@@ -6,7 +6,7 @@
  */
 import { expect, Page } from '@playwright/test';
 import { test, loginAs } from './fixtures';
-import { loginAndSetup, loginAndSetupWith, nextUsernames, placePieces } from './helpers';
+import { loginAndSetup, loginAndSetupWith, placePieces } from './helpers';
 
 // ─── Fog isolation ────────────────────────────────────────────────────────────
 
@@ -299,9 +299,8 @@ async function readVC(page: Page): Promise<string | null> {
 test.describe('T-01: maxTurns sync (Match tab)', () => {
   test('Alice changes maxTurns from 20 to 5 — Bob reads 5 in setup before start', async ({ alice, bob }) => {
     // Reach setup
-    const { alice: aliceName, bob: bobName } = nextUsernames();
-    await loginAs(alice, aliceName);
-    await loginAs(bob, bobName);
+    const _aliceName = await loginAs(alice);
+    const bobName = await loginAs(bob);
     await expect(alice.getByRole('listitem').filter({ hasText: bobName })).toBeVisible({ timeout: 5_000 });
     await alice.getByRole('listitem').filter({ hasText: bobName }).getByRole('button', { name: 'Invite' }).click();
     await bob.getByRole('button', { name: 'Accept' }).click();
@@ -337,9 +336,8 @@ test.describe('F17: maxTurns set via slider triggers game-over', () => {
     test.setTimeout(90_000);
 
     // Reach /setup
-    const { alice: aliceName, bob: bobName } = nextUsernames();
-    await loginAs(alice, aliceName);
-    await loginAs(bob, bobName);
+    const _aliceName = await loginAs(alice);
+    const bobName = await loginAs(bob);
     await expect(alice.getByRole('listitem').filter({ hasText: bobName })).toBeVisible({ timeout: 5_000 });
     await alice.getByRole('listitem').filter({ hasText: bobName }).getByRole('button', { name: 'Invite' }).click();
     await bob.getByRole('button', { name: 'Accept' }).click();

@@ -8,15 +8,13 @@
  */
 import { expect, Page, Locator } from '@playwright/test';
 import { test, loginAs } from './fixtures';
-import { nextUsernames } from './helpers';
 
 // ─── Shared helpers ───────────────────────────────────────────────────────────
 
 /** Navigate both players through the invite flow to /setup. */
 async function reachSetup(alice: Page, bob: Page) {
-  const { alice: aliceName, bob: bobName } = nextUsernames();
-  await loginAs(alice, aliceName);
-  await loginAs(bob, bobName);
+  const _aliceName = await loginAs(alice);
+  const bobName = await loginAs(bob);
   await expect(alice.getByRole('listitem').filter({ hasText: bobName })).toBeVisible({ timeout: 5_000 });
   await alice.getByRole('listitem').filter({ hasText: bobName }).getByRole('button', { name: 'Invite' }).click();
   await bob.getByRole('button', { name: 'Accept' }).click();

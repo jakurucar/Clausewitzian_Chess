@@ -42,6 +42,12 @@ export default async function globalSetup(): Promise<void> {
   if (alreadyUp) {
     fs.writeFileSync(PID_FILE, EXTERNAL_SERVER_SENTINEL);
     console.log('[global-setup] Attached to existing server on :3000');
+    // Clear stale in-memory state from previous runs (only works if the
+    // server was started with NODE_ENV=test — silently skipped otherwise).
+    await new Promise<void>((resolve) => {
+      http.get('http://localhost:3000/__test/reset', (res) => { res.resume(); resolve(); })
+        .on('error', () => resolve());
+    });
     return;
   }
 

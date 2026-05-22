@@ -40,12 +40,12 @@ import { loginAndSetupFullBoard } from './helpers';
 // ─── Shared setup helpers (copied from king-capture.spec.ts) ─────────────────
 
 async function loginAndSetup(alice: Page, bob: Page): Promise<void> {
-  await loginAs(alice, 'Alice');
-  await loginAs(bob, 'Bob');
+  const _aliceName = await loginAs(alice);
+  const bobName = await loginAs(bob);
 
-  await expect(alice.getByRole('listitem').filter({ hasText: 'Bob' })).toBeVisible({ timeout: 5_000 });
+  await expect(alice.getByRole('listitem').filter({ hasText: bobName })).toBeVisible({ timeout: 5_000 });
 
-  await alice.getByRole('listitem').filter({ hasText: 'Bob' })
+  await alice.getByRole('listitem').filter({ hasText: bobName })
     .getByRole('button', { name: 'Invite' }).click();
   await bob.getByRole('button', { name: 'Accept' }).click();
   await Promise.all([alice.waitForURL('/setup'), bob.waitForURL('/setup')]);
@@ -255,11 +255,11 @@ test.describe('Drag gesture — headed browser (real pointer events)', () => {
    * origin, turn flips to black.
    */
   test('non-capture drag — white rook a1 → a4 to empty square', async ({ alice, bob }) => {
-    await loginAs(alice, 'Alice');
-    await loginAs(bob, 'Bob');
+    const _aliceName = await loginAs(alice);
+    const bobName = await loginAs(bob);
 
-    await expect(alice.getByRole('listitem').filter({ hasText: 'Bob' })).toBeVisible({ timeout: 5_000 });
-    await alice.getByRole('listitem').filter({ hasText: 'Bob' })
+    await expect(alice.getByRole('listitem').filter({ hasText: bobName })).toBeVisible({ timeout: 5_000 });
+    await alice.getByRole('listitem').filter({ hasText: bobName })
       .getByRole('button', { name: 'Invite' }).click();
     await bob.getByRole('button', { name: 'Accept' }).click();
     await Promise.all([alice.waitForURL('/setup'), bob.waitForURL('/setup')]);
@@ -304,11 +304,11 @@ test.describe('Drag gesture — headed browser (real pointer events)', () => {
    * real OS pointer events should resolve correctly.
    */
   test('capture drag — white rook captures black pawn on a5', async ({ alice, bob }) => {
-    await loginAs(alice, 'Alice');
-    await loginAs(bob, 'Bob');
+    const _aliceName = await loginAs(alice);
+    const bobName = await loginAs(bob);
 
-    await expect(alice.getByRole('listitem').filter({ hasText: 'Bob' })).toBeVisible({ timeout: 5_000 });
-    await alice.getByRole('listitem').filter({ hasText: 'Bob' })
+    await expect(alice.getByRole('listitem').filter({ hasText: bobName })).toBeVisible({ timeout: 5_000 });
+    await alice.getByRole('listitem').filter({ hasText: bobName })
       .getByRole('button', { name: 'Invite' }).click();
     await bob.getByRole('button', { name: 'Accept' }).click();
     await Promise.all([alice.waitForURL('/setup'), bob.waitForURL('/setup')]);

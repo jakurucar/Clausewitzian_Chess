@@ -11,7 +11,7 @@
  */
 import { expect, Page, BrowserContext } from '@playwright/test';
 import { test as base, loginAs } from './fixtures';
-import { nextUsernames, placePieces } from './helpers';
+import { placePieces } from './helpers';
 
 // ─── Three-player fixture ─────────────────────────────────────────────────────
 
@@ -32,10 +32,9 @@ const test = base.extend<ThreePlayerFixtures>({
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-async function startGame(alice: Page, bob: Page) {
-  const { alice: aliceName, bob: bobName } = nextUsernames();
-  await loginAs(alice, aliceName);
-  await loginAs(bob, bobName);
+async function startGame(alice: Page, bob: Page): Promise<{ aliceName: string; bobName: string }> {
+  const aliceName = await loginAs(alice);
+  const bobName = await loginAs(bob);
   await expect(alice.getByRole('listitem').filter({ hasText: bobName })).toBeVisible({ timeout: 5_000 });
   await alice.getByRole('listitem').filter({ hasText: bobName })
     .getByRole('button', { name: 'Invite' }).click();
@@ -45,6 +44,7 @@ async function startGame(alice: Page, bob: Page) {
   await alice.getByRole('button', { name: 'Start Game' }).click();
   await bob.getByRole('button', { name: 'Start Game' }).click();
   await Promise.all([alice.waitForURL('/play'), bob.waitForURL('/play')]);
+  return { aliceName, bobName };
 }
 
 // ─── Tests ───────────────────────────────────────────────────────────────────
@@ -56,59 +56,56 @@ test('/spectator route loads and shows empty state when no games running', async
 
 test('spectator sees game appear in rail after game starts', async ({ alice, bob, charlie }) => {
   await charlie.goto('/spectator');
-  await startGame(alice, bob);
-  // Game should appear in the spectator rail
-  await expect(charlie.getByText(/Alice|Bob/i)).toBeVisible({ timeout: 8_000 });
+  const { aliceName, bobName } = await startGame(alice, bob);
+  const namePattern = new RegExp(`${aliceName}|${bobName}`);
+  await expect(charlie.getByText(namePattern)).toBeVisible({ timeout: 8_000 });
 });
 
 test('clicking game card in rail makes it the featured game', async ({ alice, bob, charlie }) => {
   await charlie.goto('/spectator');
-  await startGame(alice, bob);
-  // Click first game card
-  const gameCard = charlie.getByRole('button').filter({ hasText: /Alice|Bob/ }).first();
+  const { aliceName, bobName } = await startGame(alice, bob);
+  const namePattern = new RegExp(`${aliceName}|${bobName}`);
+  const gameCard = charlie.getByRole('button').filter({ hasText: namePattern }).first();
   await expect(gameCard).toBeVisible({ timeout: 8_000 });
   await gameCard.click();
-  // Featured panel should show boards or player names
-  await expect(charlie.getByText(/Alice|Bob/i).nth(1)).toBeVisible({ timeout: 5_000 });
-  // Empty state message should be gone
+  await expect(charlie.getByText(namePattern).nth(1)).toBeVisible({ timeout: 5_000 });
   await expect(charlie.getByText(/Select a match from the right rail/i))
     .not.toBeVisible({ timeout: 3_000 });
 });
 
 test('featured game board updates in real-time after a pass move', async ({ alice, bob, charlie }) => {
   await charlie.goto('/spectator');
-  await startGame(alice, bob);
-  const gameCard = charlie.getByRole('button').filter({ hasText: /Alice|Bob/ }).first();
+  const { aliceName, bobName } = await startGame(alice, bob);
+  const namePattern = new RegExp(`${aliceName}|${bobName}`);
+  const gameCard = charlie.getByRole('button').filter({ hasText: namePattern }).first();
   await expect(gameCard).toBeVisible({ timeout: 8_000 });
   await gameCard.click();
   // Wait for boards to appear
-  await charlie.waitForTimeout(1_000);
-  // Read the featured game's actualFEN from Charlie's store before the pass
+  // Wait for spectatorState to arrive (sent in response to spectatorJoin with gameId)
+  await charlie.waitForFunction(
+    () => typeof (window as Record<string, unknown>).__spectatorState !== 'undefined',
+    { timeout: 5_000 }
+  );
+  // Read the truth FEN before the pass — exposed via __spectatorState in VITE_TEST_MODE
+  type SpectatorStateHook = { truth?: string };
   const fenBefore = await charlie.evaluate(
-    () => (window as unknown as { __gameStore?: { getState: () => { actualFEN?: string } } })
-      .__gameStore?.getState().actualFEN ?? null
+    () => ((window as Record<string, unknown>).__spectatorState as SpectatorStateHook)?.truth ?? null
   );
   // One player passes
   const aliceCanPass = await alice.getByRole('button', { name: 'Pass turn' }).isEnabled();
   await (aliceCanPass ? alice : bob).getByRole('button', { name: 'Pass turn' }).click();
-  // Spectator receives gameupdate — poll until the store reflects the updated FEN
+  // Poll until __spectatorState.truth reflects the updated FEN (sendscores → spectatorState)
   await expect.poll(
     () => charlie.evaluate(
-      () => (window as unknown as { __gameStore?: { getState: () => { actualFEN?: string } } })
-        .__gameStore?.getState().actualFEN ?? null
+      () => ((window as Record<string, unknown>).__spectatorState as SpectatorStateHook)?.truth ?? null
     ),
-    { timeout: 5_000 }
+    { timeout: 8_000 }
   ).not.toBe(fenBefore);
   const fenAfter = await charlie.evaluate(
-    () => (window as unknown as { __gameStore?: { getState: () => { actualFEN?: string } } })
-      .__gameStore?.getState().actualFEN ?? null
+    () => ((window as Record<string, unknown>).__spectatorState as SpectatorStateHook)?.truth ?? null
   );
-  // After a pass move the FEN's active color flips — fenAfter must differ from fenBefore,
-  // proving the spectator received and applied the gameupdate event.
-  // __gameStore is always present in build:e2e builds. A null value here means the
-  // test hook is broken — that IS a bug worth catching, so we fail explicitly.
-  expect(fenBefore, '__gameStore.actualFEN was null before pass — test hook missing?').not.toBeNull();
-  expect(fenAfter, '__gameStore.actualFEN was null after pass — gameupdate not applied?').not.toBeNull();
+  expect(fenBefore, '__spectatorState.truth was null before pass — hook missing or spectatorJoin not fired?').not.toBeNull();
+  expect(fenAfter, '__spectatorState.truth was null after pass — spectatorState not received?').not.toBeNull();
   expect(fenAfter).not.toBe(fenBefore);
   // A pass move flips the active color in the FEN (field index 1 in the space-delimited string)
   expect(fenAfter!.split(' ')[1]).not.toBe(fenBefore!.split(' ')[1]);
@@ -116,19 +113,26 @@ test('featured game board updates in real-time after a pass move', async ({ alic
 
 test('gameover event → featured panel shows match-ended state', async ({ alice, bob, charlie }) => {
   await charlie.goto('/spectator');
-  await startGame(alice, bob);
-  const gameCard = charlie.getByRole('button').filter({ hasText: /Alice|Bob/ }).first();
+  const { aliceName, bobName } = await startGame(alice, bob);
+  const namePattern = new RegExp(`${aliceName}|${bobName}`);
+  const gameCard = charlie.getByRole('button').filter({ hasText: namePattern }).first();
   await expect(gameCard).toBeVisible({ timeout: 8_000 });
   await gameCard.click();
-  await charlie.waitForTimeout(500);
-  // Alice resigns — triggers gameover
+  // Get alice's gameId so we can verify charlie has featured the right game
+  const aliceGameId = await alice.evaluate(
+    () => ((window as Record<string, unknown>).__connectionStore as { getState: () => { gameId?: string } } | undefined)?.getState().gameId ?? null
+  );
+  // Wait for charlie's featuredGameId to match alice's game (ref + spectatorState both set)
+  await charlie.waitForFunction(
+    (gid: string) => (window as Record<string, unknown>).__featuredGameId === gid
+      && typeof (window as Record<string, unknown>).__spectatorState !== 'undefined',
+    aliceGameId,
+    { timeout: 8_000 }
+  );
   await alice.getByRole('button', { name: 'Resign' }).click();
-  // Spectator.jsx FeaturedCard renders this exact string when gameEnded=true.
   await expect(charlie.getByText('This match has ended.')).toBeVisible({ timeout: 8_000 });
-  // Game card must be removed from the rail (onGameOver filters it out of activeGames)
-  await expect(charlie.getByRole('button').filter({ hasText: /Alice.*Bob|Bob.*Alice/ }))
+  await expect(charlie.getByRole('button').filter({ hasText: namePattern }))
     .not.toBeVisible({ timeout: 3_000 });
-  // Spectator page must not have crashed — Live spectator header is still present
   await expect(charlie.getByText('Live spectator')).toBeVisible({ timeout: 2_000 });
 });
 
@@ -141,24 +145,26 @@ test('no active games — spectator shows empty rail and empty state', async ({ 
 });
 
 test('spectator deep-linked to game sees "This match has ended." when a player resigns', async ({ alice, bob, charlie }) => {
-  await startGame(alice, bob);
+  const { aliceName, bobName } = await startGame(alice, bob);
+  const namePattern = new RegExp(`${aliceName}|${bobName}`);
 
-  // gameId lives in Zustand (not the URL). Read it from the test-mode hook
-  // exposed on window.__connectionStore (available in build:e2e builds only).
   const gameId = await alice.evaluate(
     () => (window as unknown as { __connectionStore?: { getState: () => { gameId?: string } } })
       .__connectionStore?.getState().gameId ?? null
   );
   if (!gameId) throw new Error('Could not read gameId from Alice\'s __connectionStore');
 
-  // Charlie deep-links directly into the spectator view for this specific game.
   await charlie.goto(`/spectator?gameId=${gameId}`);
 
-  // Wait for the featured panel to show the game (player names visible).
-  await expect(charlie.getByText(/Alice|Bob/i)).toBeVisible({ timeout: 8_000 });
+  await expect(charlie.getByText(namePattern).first()).toBeVisible({ timeout: 8_000 });
+  // Wait for charlie's featuredGameId to match the deep-linked gameId AND spectatorState to arrive
+  await charlie.waitForFunction(
+    (gid: string) => (window as Record<string, unknown>).__featuredGameId === gid
+      && typeof (window as Record<string, unknown>).__spectatorState !== 'undefined',
+    gameId,
+    { timeout: 8_000 }
+  );
 
-  // Alice resigns — this is the fix being validated: the resign handler now
-  // emits gameover to 'spectator:<gameId>' before deleting the active game.
   await alice.getByRole('button', { name: 'Resign' }).click();
 
   // Spectator.jsx FeaturedCard renders this exact string when gameEnded=true.
@@ -167,26 +173,16 @@ test('spectator deep-linked to game sees "This match has ended." when a player r
 
 test('navigate away and back — no crash (featuredGameIdRef stale-closure guard)', async ({ alice, bob, charlie }) => {
   await charlie.goto('/spectator');
-  await startGame(alice, bob);
-  await expect(charlie.getByRole('button').filter({ hasText: /Alice|Bob/ }).first())
+  const { aliceName, bobName } = await startGame(alice, bob);
+  const namePattern = new RegExp(`${aliceName}|${bobName}`);
+  await expect(charlie.getByRole('button').filter({ hasText: namePattern }).first())
     .toBeVisible({ timeout: 8_000 });
-  // Navigate away
   await charlie.goto('/login');
-  // Navigate back
   await charlie.goto('/spectator');
-  // Page should be functional — no crash. The "Live spectator" header is always rendered
-  // regardless of game state; its presence confirms the page mounted without error.
   await expect(charlie.getByText('Live spectator')).toBeVisible({ timeout: 5_000 });
-  // Featured panel shows either the empty-state prompt or a live game — both are valid
-  // after navigating back while Alice and Bob are still playing. This assertion must fail
-  // if the page is blank, shows a React error boundary, or renders neither known state.
-  // Use exact strings: the empty-state sentinel from FeaturedCard (game=null branch),
-  // OR a game card button labelled with Alice/Bob from the rail (game=running branch).
-  // A React error boundary replaces both with an error UI — neither would be visible.
   const emptyStateText = 'Select a match from the right rail to spectate.';
   const emptyStateVisible = await charlie.getByText(emptyStateText, { exact: true }).isVisible();
-  const aliceName = charlie.getByRole('button').filter({ hasText: /Alice\d+|Bob\d+/ }).first();
-  const gameCardVisible = await aliceName.isVisible();
+  const gameCardVisible = await charlie.getByRole('button').filter({ hasText: namePattern }).first().isVisible();
   expect(
     emptyStateVisible || gameCardVisible,
     `After navigate-back, expected either empty-state ("${emptyStateText}") or a game card button — page may be blank or showing an error boundary`,

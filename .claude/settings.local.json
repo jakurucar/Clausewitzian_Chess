@@ -69,7 +69,15 @@
       "Bash(conda env *)",
       "Bash(sed -n '1888,1910p' src/test/server-integration.test.ts)",
       "Bash(sed -n '30,55p' tests/e2e/king-capture.spec.ts)",
-      "Bash(sed -n '665,685p' tests/e2e/pgn-replay.spec.ts)"
+      "Bash(sed -n '665,685p' tests/e2e/pgn-replay.spec.ts)",
+      "Bash(powershell *)",
+      "Bash(curl -s http://localhost:3000/__test/reset)",
+      "Bash(netstat -ano)",
+      "Bash(taskkill *)",
+      "Bash(kill 30748)",
+      "Bash(kill -9 30748)",
+      "Bash(curl -s --connect-timeout 2 http://localhost:3000/)",
+      "Bash(cmd.exe *)"
     ]
   }
 }

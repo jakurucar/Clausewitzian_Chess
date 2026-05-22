@@ -65,6 +65,25 @@ function BoardPanel({ fen, label, sublabel, accentColor, boardWidth = '100%' }) 
 }
 
 function FeaturedCard({ game, spectatorState, gameEnded }) {
+  // gameEnded check must come before the !game early-return: when a game ends, it is
+  // removed from activeGames (game becomes null) at the same time gameEnded is set.
+  // Without this ordering, the empty-state branch fires and "This match has ended." is
+  // never rendered.
+  if (gameEnded) {
+    return (
+      <div style={{
+        background: 'var(--panel)', backdropFilter: 'blur(20px)',
+        border: '1px solid var(--line)', borderRadius: 18, padding: 20,
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+        minHeight: 400,
+        fontSize: 14, color: 'var(--fg-3)', fontFamily: 'var(--font-body)',
+        border: '1px dashed var(--line)',
+      }}>
+        This match has ended.
+      </div>
+    );
+  }
+
   if (!game) {
     return (
       <div style={{
@@ -154,17 +173,8 @@ function FeaturedCard({ game, spectatorState, gameEnded }) {
         </div>
       </div>
 
-      {/* Boards — or match-ended notice */}
-      {gameEnded ? (
-        <div style={{
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          minHeight: 180,
-          fontSize: 14, color: 'var(--fg-3)', fontFamily: 'var(--font-body)',
-          border: '1px dashed var(--line)', borderRadius: 10,
-        }}>
-          This match has ended.
-        </div>
-      ) : (
+      {/* Boards */}
+      {(
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           {/* Truth board — capped so the card fits the viewport */}
           <BoardPanel
@@ -245,6 +255,7 @@ export default function Spectator() {
   // Keep ref in sync so socket handlers don't close over stale state.
   useEffect(() => {
     featuredGameIdRef.current = featuredGameId;
+    if (import.meta.env.VITE_TEST_MODE) window.__featuredGameId = featuredGameId;
   }, [featuredGameId]);
 
   // Deep-link: keep URL in sync with featured game.
@@ -273,6 +284,7 @@ export default function Spectator() {
     function onSpectatorState(state) {
       if (state.gameId === featuredGameIdRef.current) {
         setSpectatorState(state);
+        if (import.meta.env.VITE_TEST_MODE) window.__spectatorState = state;
       }
     }
 

@@ -38,6 +38,7 @@ const util = require('util');
 const { v4: uuidv4 } = require('uuid');
 const helmet = require('helmet');
 const { isValidUsername } = require('./lib/usernames.js');
+const { validateMoveIntegrity } = require('./lib/integrity.js');
 let app = express();
 app.use(
     helmet({
@@ -57,6 +58,19 @@ app.use(
     })
 );
 app.use(express.static('dist'));
+
+// Test-only reset endpoint — clears all in-memory server state so E2E runs
+// start clean even when attaching to an already-running server.
+if (process.env.NODE_ENV === 'test') {
+    app.get('/__test/reset', (req, res) => {
+        Object.keys(users).forEach((k) => delete users[k]);
+        Object.keys(activeGames).forEach((k) => delete activeGames[k]);
+        Object.keys(lobbyUsers).forEach((k) => delete lobbyUsers[k]);
+        quickMatchQueue.clear();
+        res.json({ ok: true, cleared: true });
+    });
+}
+
 let http = require('http').Server(app);
 const { Server } = require('socket.io');
 // CORS_ORIGIN must be set in production (e.g. "https://your-domain.com").
@@ -623,7 +637,9 @@ io.on('connection', function (socket) {
         //  emit the gameadd until the game actually starts, in which case we'd need our hands on the game
         //  state... could have a user emit a new event with the game id and state to trigger a gameadd
         //  for the Dashboard...
-        Object.values(lobbyUsers).forEach((s) => s.emit('gameadd', { gameId: game.id, gameState: { id: game.id, users: game.users, moveCount: game.moveCount, startedAt: game.startedAt } }));
+        // Notify all connected sockets (lobby users + spectator pages) about the new game.
+        // Spectator pages listen for 'gameadd' to update their match rail in real-time.
+        io.emit('gameadd', { gameId: game.id, gameState: { id: game.id, users: game.users, moveCount: game.moveCount, startedAt: game.startedAt } });
     });
 
     socket.on('sendinvite', function (invitee) {
@@ -801,6 +817,7 @@ io.on('connection', function (socket) {
             };
             const VALID_END_REASONS = new Set(['king_capture', 'max_turns', 'resign', 'opponent_dropped', 'unknown']);
             const gameEndReason = VALID_END_REASONS.has(msg.reason) ? msg.reason : 'unknown';
+            const gameMoves = game.moves || [];
             const fullRecord = {
                 gameId: msg.gameId,
                 players: game.users,
@@ -813,13 +830,14 @@ io.on('connection', function (socket) {
                 vcMetrics: vcM,
                 clientAsserted: true,
                 gameEndReason,
-                moves: game.moves || [],
-                pgn: buildPGN({ players: game.users, vcMetrics: vcM, gameEndReason, startedAt: game.startedAt || endedAt, moves: game.moves || [] }),
+                moves: gameMoves,
+                pgn: buildPGN({ players: game.users, vcMetrics: vcM, gameEndReason, startedAt: game.startedAt || endedAt, moves: gameMoves }),
                 finalFEN: game.board || null,
                 startedAt: game.startedAt || endedAt,
                 endedAt,
                 duration: endedAt - (game.startedAt || endedAt),
                 createdAt: new Date(),
+                ...validateMoveIntegrity(game.initialFEN || null, gameMoves),
             };
             persistToMongoDB('games', fullRecord);
             (async () => {

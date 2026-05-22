@@ -467,11 +467,16 @@ export default function GameSettingsModal({ onClose }) {
   // settingsState subscription — single listener at top level
   useEffect(() => {
     function onSettingsState(payload) {
-      const { matchSettings, pieceCapabilities: pc, marks: m, readyFlags: rf, markValues: mv } = payload;
-      if (matchSettings) {
-        const t  = matchSettings.maxTurns  ?? turns;
-        const b  = matchSettings.maxBudget ?? budget;
-        const ff = matchSettings.fullFog   ?? false;
+      const { matchSettings, pieceCapabilities: pc, proposed, marks: m, readyFlags: rf, markValues: mv } = payload;
+      // Use proposed values for display during negotiation, just like useSetupEvents.
+      // Without this, the server's settingsState response (which carries live=default
+      // settings) overwrites the optimistic store update made in emitMatchUpdate.
+      const displayMs = proposed?.matchSettings || matchSettings;
+      const displayPc = proposed?.pieceCapabilities ?? pc;
+      if (displayMs) {
+        const t  = displayMs.maxTurns  ?? turns;
+        const b  = displayMs.maxBudget ?? budget;
+        const ff = displayMs.fullFog   ?? false;
         setTurns(t);
         setBudget(b);
         setFullFog(ff);
@@ -479,7 +484,7 @@ export default function GameSettingsModal({ onClose }) {
         setMaxTurns(t);
         setMaxBudget(b);
       }
-      if (pc) { setCaps(buildCaps(pc)); setPieceCapabilities(pc); }
+      if (displayPc) { setCaps(buildCaps(displayPc)); setPieceCapabilities(displayPc); }
       if (m)  setMarks(m);
       if (rf) setReadyFlags(rf);
       if (mv) setMarkValues(mv);

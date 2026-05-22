@@ -16,18 +16,33 @@ export const SEED = {
 // ---------------------------------------------------------------------------
 
 /**
- * Fills the login form and waits until the browser has navigated to /lobby.
+ * Navigate to /login, click Connect with whatever vocabulary username the page
+ * is currently showing, and wait for /lobby. Re-rolls and retries if the name
+ * happens to be "already taken" on the server (handles stale state between runs).
  *
- * Selector rationale (confirmed against Login.jsx):
- *   - input: `input[placeholder="what do we call you?"]`  — the only <input> on the page
- *   - button: `button[type="submit"]`          — the Join button
+ * Returns the actual username that was accepted by the server.
  */
-export async function loginAs(page: Page, name: string): Promise<void> {
+export async function loginAs(page: Page): Promise<string> {
   await page.goto('/login');
-  await page.waitForSelector('input[placeholder="what do we call you?"]', { timeout: 8_000 });
-  await page.fill('input[placeholder="what do we call you?"]', name);
-  await page.click('button[type="submit"]');
-  await page.waitForURL('**/lobby', { timeout: 8_000 });
+  await page.waitForSelector('.cw-card', { timeout: 8_000 });
+
+  for (let attempt = 0; attempt < 15; attempt++) {
+    const closeBtn = page.locator('.lg-error button');
+    if (await closeBtn.isVisible().catch(() => false)) await closeBtn.click();
+
+    const name = ((await page.locator('.lg-card .cw-input').textContent()) ?? '').trim();
+    await page.click('button:has-text("Connect")');
+
+    try {
+      await page.waitForURL('**/lobby', { timeout: 5_000 });
+      return name;
+    } catch {
+      // "Already taken" or other transient rejection — re-roll and retry.
+      await page.click('button:has-text("Re-roll")').catch(() => {});
+      await page.waitForTimeout(300);
+    }
+  }
+  throw new Error('loginAs: could not log in after 15 re-rolls');
 }
 
 // ---------------------------------------------------------------------------

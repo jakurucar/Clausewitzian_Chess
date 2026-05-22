@@ -9,13 +9,13 @@
  */
 import { expect, Page } from '@playwright/test';
 import { test, loginAs } from './fixtures';
-import { nextUsernames, placePieces } from './helpers';
+import { placePieces } from './helpers';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-async function reachPlay(alice: Page, bob: Page, aliceName: string, bobName: string) {
-  await loginAs(alice, aliceName);
-  await loginAs(bob, bobName);
+async function reachPlay(alice: Page, bob: Page): Promise<{ aliceName: string; bobName: string }> {
+  const aliceName = await loginAs(alice);
+  const bobName = await loginAs(bob);
   await expect(alice.getByRole('listitem').filter({ hasText: bobName })).toBeVisible({ timeout: 5_000 });
   await alice.getByRole('listitem').filter({ hasText: bobName })
     .getByRole('button', { name: 'Invite' }).click();
@@ -25,103 +25,46 @@ async function reachPlay(alice: Page, bob: Page, aliceName: string, bobName: str
   await alice.getByRole('button', { name: 'Start Game' }).click();
   await bob.getByRole('button', { name: 'Start Game' }).click();
   await Promise.all([alice.waitForURL('/play'), bob.waitForURL('/play')]);
+  return { aliceName, bobName };
 }
 
 // ─── Input validation ─────────────────────────────────────────────────────────
-
-test('empty username — form stays on /login or shows validation error', async ({ alice }) => {
-  await alice.goto('/login');
-  await alice.waitForSelector('input[placeholder="what do we call you?"]', { timeout: 8_000 });
-  // Leave input empty — submit button is disabled, so the click is a no-op
-  await alice.click('button[type="submit"]');
-  // URL must remain /login; give enough time for any navigation to fail to appear
-  await expect(alice).toHaveURL(/\/login/, { timeout: 5_000 });
-});
-
-test('whitespace-only username — rejected (stays on /login)', async ({ alice }) => {
-  await alice.goto('/login');
-  await alice.waitForSelector('input[placeholder="what do we call you?"]');
-  await alice.fill('input[placeholder="what do we call you?"]', '   ');
-  // Submit button is disabled for whitespace-only input (username.trim() === ''),
-  // so the click is a no-op. If the button somehow becomes clickable, the server
-  // rejects it and shows .lg-error; wait for that before checking the URL.
-  await alice.click('button[type="submit"]');
-  await expect(alice).toHaveURL(/\/login/, { timeout: 5_000 });
-});
-
-test('very long username (500 chars) — browser truncates to 30 chars, login succeeds', async ({ alice }) => {
-  // The <input maxLength={30}> hard-caps input at 30 chars before the socket fires.
-  // Server also enforces length > 30 → loginfailure. A 500-char fill() is silently
-  // truncated to 30 chars by the browser, so the result is a successful login with
-  // the first 30 characters of the string — NOT a rejection.
-  await alice.goto('/login');
-  await alice.waitForSelector('input[placeholder="what do we call you?"]');
-  const longName = 'A'.repeat(500);
-  await alice.fill('input[placeholder="what do we call you?"]', longName);
-  await alice.click('button[type="submit"]');
-  await alice.waitForURL('/lobby', { timeout: 5_000 });
-  // Verify the truncated name (30 A's) appears in the lobby user list
-  const truncated = 'A'.repeat(30);
-  await expect(alice.getByText(truncated)).toBeVisible({ timeout: 3_000 });
-});
-
-test('XSS name — script tag is rejected by the server, not rendered or executed', async ({ alice }) => {
-  // The server allowlist is /^[a-zA-Z0-9_-]+$/ — angle brackets are illegal.
-  // A script-tag username is always rejected with loginfailure; the client shows
-  // "Username already taken" (the generic failure message). Login never succeeds,
-  // so __xss can never be set regardless of rendering. This test verifies the
-  // rejection path unconditionally — no conditional branch that could pass silently.
-  const xssName = '<script>window.__xss=true</script>';
-  await alice.goto('/login');
-  await alice.waitForSelector('input[placeholder="what do we call you?"]');
-  await alice.fill('input[placeholder="what do we call you?"]', xssName);
-  await alice.click('button[type="submit"]');
-
-  // Wait for the server to reject the name and the error element to appear
-  // before checking URL — the socket round-trip must complete first.
-  const errorEl = alice.locator('.lg-error');
-  await expect(errorEl).toBeVisible({ timeout: 5_000 });
-
-  // Must stay on /login — the server rejected the illegal characters
-  await expect(alice).toHaveURL(/\/login/, { timeout: 2_000 });
-
-  // The script tag must never have executed
-  const xssExecuted = await alice.evaluate(() => (window as Record<string, unknown>).__xss);
-  expect(xssExecuted).toBeFalsy();
-});
+// Note: empty/whitespace/long/XSS name tests were removed in Session 14.
+// The login UI no longer accepts free-text usernames — it assigns a random
+// vocabulary name (30 adj × 25 nouns = 750 combos) with a Re-roll option.
+// Those attack surfaces are eliminated at the UI layer; server-side rejection
+// is covered by usernames.test.ts unit tests and server-integration.test.ts.
 
 test('duplicate username — second login as same name is rejected with an error message', async ({ alice, bob }) => {
-  // Server: if (users[trimmedUserId]) → socket.emit('loginfailure', trimmedUserId)
-  // Client: onLoginFailure sets loginError = 'Username already taken', stays on /login.
-  // Alice holds the name; Bob's attempt must be rejected unconditionally.
-  const { alice: aliceName } = nextUsernames();
-  await loginAs(alice, aliceName);
+  const aliceName = await loginAs(alice);
   await expect(alice.getByText(/Quick match/i).first()).toBeVisible({ timeout: 5_000 });
 
+  // Bob injects Alice's already-taken name via __setTestUsername
   await bob.goto('/login');
-  await bob.waitForSelector('input[placeholder="what do we call you?"]');
-  await bob.fill('input[placeholder="what do we call you?"]', aliceName);
-  await bob.click('button[type="submit"]');
+  await bob.waitForFunction(
+    () => typeof (window as Record<string, unknown>).__setTestUsername === 'function',
+    { timeout: 8_000 },
+  );
+  await bob.evaluate((n: string) => (window as Record<string, unknown>).__setTestUsername(n), aliceName);
+  await bob.waitForFunction(
+    (n: string) => document.querySelector('.lg-card .cw-input')?.textContent === n,
+    aliceName,
+    { timeout: 4_000 },
+  );
+  await bob.click('button:has-text("Connect")');
   await bob.waitForTimeout(1_000);
 
-  // Bob is rejected — stays on /login
   expect(bob.url()).not.toContain('/lobby');
-
-  // Bob sees the error message
-  const errorEl = bob.locator('.lg-error');
-  await expect(errorEl).toBeVisible({ timeout: 3_000 });
-  await expect(errorEl).toContainText(/already taken/i);
-
-  // Alice's session is unaffected
+  await expect(bob.locator('.lg-error')).toBeVisible({ timeout: 3_000 });
+  await expect(bob.locator('.lg-error')).toContainText(/already taken/i);
   expect(alice.url()).toContain('/lobby');
 });
 
 // ─── Invite flows ─────────────────────────────────────────────────────────────
 
 test('invite decline — Bob declines Alice\'s invite, both return to lobby', async ({ alice, bob }) => {
-  const { alice: aliceName, bob: bobName } = nextUsernames();
-  await loginAs(alice, aliceName);
-  await loginAs(bob, bobName);
+  const _aliceName = await loginAs(alice);
+  const bobName = await loginAs(bob);
   await expect(alice.getByRole('listitem').filter({ hasText: bobName })).toBeVisible({ timeout: 5_000 });
   await alice.getByRole('listitem').filter({ hasText: bobName })
     .getByRole('button', { name: 'Invite' }).click();
@@ -136,9 +79,8 @@ test('invite decline — Bob declines Alice\'s invite, both return to lobby', as
 });
 
 test('invite rescind — Alice cancels invite before Bob responds', async ({ alice, bob }) => {
-  const { alice: aliceName, bob: bobName } = nextUsernames();
-  await loginAs(alice, aliceName);
-  await loginAs(bob, bobName);
+  const _aliceName = await loginAs(alice);
+  const bobName = await loginAs(bob);
   await expect(alice.getByRole('listitem').filter({ hasText: bobName })).toBeVisible({ timeout: 5_000 });
   await alice.getByRole('listitem').filter({ hasText: bobName })
     .getByRole('button', { name: 'Invite' }).click();
@@ -164,8 +106,7 @@ test('invite rescind — Alice cancels invite before Bob responds', async ({ ali
 // ─── Opponent disconnect ──────────────────────────────────────────────────────
 
 test('opponent disconnects mid-game — remaining player sees "opponent dropped" or equivalent', async ({ alice, bob }) => {
-  const { alice: aliceName, bob: bobName } = nextUsernames();
-  await reachPlay(alice, bob, aliceName, bobName);
+  await reachPlay(alice, bob);
   await expect(alice.locator('[data-piece]').first()).toBeVisible({ timeout: 8_000 });
   await expect(bob.locator('[data-piece]').first()).toBeVisible({ timeout: 8_000 });
   // Alice navigates away (disconnect)
@@ -180,8 +121,7 @@ test('opponent disconnects mid-game — remaining player sees "opponent dropped"
 // ─── Out-of-turn move ─────────────────────────────────────────────────────────
 
 test('out-of-turn player has Pass button disabled', async ({ alice, bob }) => {
-  const { alice: aliceName, bob: bobName } = nextUsernames();
-  await reachPlay(alice, bob, aliceName, bobName);
+  await reachPlay(alice, bob);
   await expect(alice.locator('[data-piece]').first()).toBeVisible({ timeout: 8_000 });
   // Determine active player
   const aliceActive = await alice.getByRole('button', { name: 'Pass turn' }).isEnabled();
