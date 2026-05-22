@@ -54,6 +54,14 @@ test('/spectator route loads and shows empty state when no games running', async
   await expect(charlie.getByText(/Select a match from the right rail/i)).toBeVisible({ timeout: 5_000 });
 });
 
+test('no active games — spectator shows empty rail and empty state', async ({ charlie }) => {
+  await charlie.goto('/spectator');
+  await expect(charlie.getByText(/Select a match from the right rail/i)).toBeVisible({ timeout: 5_000 });
+  // No game cards in rail
+  const gameCards = charlie.getByRole('button').filter({ hasText: /vs/ });
+  expect(await gameCards.count()).toBe(0);
+});
+
 test('spectator sees game appear in rail after game starts', async ({ alice, bob, charlie }) => {
   await charlie.goto('/spectator');
   const { aliceName, bobName } = await startGame(alice, bob);
@@ -134,14 +142,6 @@ test('gameover event → featured panel shows match-ended state', async ({ alice
   await expect(charlie.getByRole('button').filter({ hasText: namePattern }))
     .not.toBeVisible({ timeout: 3_000 });
   await expect(charlie.getByText('Live spectator')).toBeVisible({ timeout: 2_000 });
-});
-
-test('no active games — spectator shows empty rail and empty state', async ({ charlie }) => {
-  await charlie.goto('/spectator');
-  await expect(charlie.getByText(/Select a match from the right rail/i)).toBeVisible({ timeout: 5_000 });
-  // No game cards in rail
-  const gameCards = charlie.getByRole('button').filter({ hasText: /vs/ });
-  expect(await gameCards.count()).toBe(0);
 });
 
 test('spectator deep-linked to game sees "This match has ended." when a player resigns', async ({ alice, bob, charlie }) => {

@@ -642,11 +642,12 @@ test.describe('Marks-based consensus', () => {
     // Alice makes a change so there's something to ready up on
     await openSettings(alice, 'Match');
     await alice.getByText('Lightning').click();
-    await alice.waitForTimeout(500);
+
+    // Wait for the Ready up button to appear before clicking — settings propagation is async
+    await expect(alice.getByRole('button', { name: /^Ready up$/ })).toBeVisible({ timeout: 5_000 });
 
     // Alice's "Ready up" button — click it
-    await alice.getByRole('button', { name: /^Ready up$|^✓ Ready$/ }).click();
-    await alice.waitForTimeout(500);
+    await alice.getByRole('button', { name: /^Ready up$/ }).click();
     await expect(alice.getByRole('button', { name: /^✓ Ready$/ })).toBeVisible({ timeout: 3_000 });
   });
 
