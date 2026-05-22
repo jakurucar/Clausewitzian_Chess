@@ -1271,11 +1271,10 @@ io.on('connection', function (socket) {
             );
             return;
         }
-        const playerColor = getPlayerColor(msg.gameId, socket.userId);
-        if (!playerColor) {
-            socket.emit('autherror', { event: 'comparescores', message: 'not a participant in this game' });
-            return;
-        }
+        // No getPlayerColor check here — game is deleted from activeGames before the
+        // responding player's comparescores arrives, so the check always fails for the
+        // second sender. The userId auth above is sufficient; room-scoped emit ensures
+        // only other room members receive it.
         socket.to(msg.gameId).emit('comparescores', msg);
         console.log('comparescores: ', msg);
     });
@@ -1288,11 +1287,8 @@ io.on('connection', function (socket) {
             );
             return;
         }
-        const playerColor = getPlayerColor(msg.gameId, socket.userId);
-        if (!playerColor) {
-            socket.emit('autherror', { event: 'sendscores', message: 'not a participant in this game' });
-            return;
-        }
+        // No getPlayerColor check — same race condition as comparescores: game is deleted
+        // from activeGames before the responding player's sendscores arrives.
         // Validate client-supplied FEN strings before storing or broadcasting.
         // Both fields are optional — only validate when present.
         if (msg.actualFEN !== undefined || msg.myVisibleFEN !== undefined) {

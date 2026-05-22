@@ -668,7 +668,7 @@ test.describe('Marks-based consensus', () => {
 
     // Dialog has Review settings + Dismiss buttons
     await expect(bob.getByRole('button', { name: 'Review settings' })).toBeVisible();
-    await expect(bob.getByRole('button', { name: 'Dismiss' })).toBeVisible();
+    await expect(bob.getByRole('button', { name: 'Go Back' })).toBeVisible();
   });
 
   test('Start warning: Review settings button reopens GameSettingsModal', async ({ alice, bob }) => {

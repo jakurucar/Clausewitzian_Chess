@@ -346,7 +346,10 @@ test.describe('F17: maxTurns set via slider triggers game-over', () => {
     // Place pieces on both sides
     await Promise.all([placePieces(alice), placePieces(bob)]);
 
-    // Alice opens Game Settings and sets maxTurns to 4 via the slider
+    // Alice opens Game Settings, sets maxTurns to 4 via the slider, then marks ready.
+    // The consent system requires both players to click "Ready up" before settings
+    // are promoted to live; without this, Start Game shows an "Unreviewed settings"
+    // warning and the game never starts.
     await alice.getByRole('button', { name: /Game Settings/i }).click();
     await expect(alice.getByRole('heading', { name: /Configure the/i })).toBeVisible({ timeout: 5_000 });
     const turnsSlider = alice.locator('input[type="range"]').first();
@@ -357,6 +360,10 @@ test.describe('F17: maxTurns set via slider triggers game-over', () => {
       el.dispatchEvent(new Event('change', { bubbles: true }));
     }, 4);
     await alice.waitForTimeout(700);
+    // Alice marks herself ready with the proposed settings
+    await alice.getByRole('button', { name: 'Ready up' }).click();
+    await alice.waitForTimeout(300);
+    // Close Alice's modal (× button, aria-label="Close")
     await alice.getByRole('button', { name: 'Close' }).click();
 
     // Wait for Bob's store to reflect maxTurns=4 before starting
@@ -368,6 +375,14 @@ test.describe('F17: maxTurns set via slider triggers game-over', () => {
       }),
       { timeout: 5_000 }
     ).toBe(4);
+
+    // Bob opens settings and marks ready — when both are ready the modal auto-closes
+    // and settingsPending becomes false, unblocking Start Game.
+    await bob.getByRole('button', { name: /Game Settings/i }).click();
+    await expect(bob.getByRole('heading', { name: /Configure the/i })).toBeVisible({ timeout: 5_000 });
+    await bob.getByRole('button', { name: 'Ready up' }).click();
+    // Modal auto-closes when both are ready; wait for it to disappear
+    await expect(bob.getByRole('heading', { name: /Configure the/i })).not.toBeVisible({ timeout: 5_000 });
 
     // Start game
     await alice.getByRole('button', { name: 'Start Game' }).click();

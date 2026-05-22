@@ -1411,15 +1411,18 @@ describe('comparescores — happy path', () => {
         invitee.disconnect();
     });
 
-    it('comparescores not-a-participant emits autherror', async () => {
+    it('comparescores with userId mismatch emits autherror', async () => {
         const s = await connectAndLogin('CSMismatch1');
 
         const errPromise = waitForEvent<{ event: string; message: string }>(s, 'autherror');
-        s.emit('comparescores', { userId: 'CSMismatch1', gameId: 'nonexistent-game' });
+        // Only the userId mismatch check remains; game-participation check was removed
+        // because the game is deleted from activeGames before the responding player's
+        // comparescores arrives (race condition on resign flow).
+        s.emit('comparescores', { userId: 'SomeoneElse', gameId: 'nonexistent-game' });
 
         const err = await errPromise;
         expect(err.event).toBe('comparescores');
-        expect(err.message).toMatch(/not a participant/);
+        expect(err.message).toMatch(/userId mismatch/);
         s.disconnect();
     });
 });

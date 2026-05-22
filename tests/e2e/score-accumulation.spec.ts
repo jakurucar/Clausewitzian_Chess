@@ -6,8 +6,8 @@
  *
  * Strategy:
  *   - Standard setup: White King e1 + Pawns a2 b2 c2, Black King e8 + Pawns a7 b7 c7.
- *   - White's a-pawn walks a2 → a4 (two-square opening) → a5 → a6 → a7×pawn.
- *     Bob passes each turn so the black a7 pawn stays put.
+ *   - White's a-pawn walks a2 → a4 (two-square opening) → a5 → a6 → b7×pawn.
+ *     Bob passes each turn so the black b7 pawn stays put.
  *   - Capture on a6→a7 is a pawn-takes-pawn. No fog interference: White's pawn
  *     at a6 is adjacent to Black's pawn at a7, so it appears in White's visible
  *     grid. Friction may block the pawn on any given turn — we retry via pass
@@ -93,9 +93,12 @@ test.describe('Score accumulation after pawn capture', () => {
     expect(before.vcMaterial, 'vcMaterial should start at 0').toBe(0);
     expect(before.vcPieces, 'vcPieces should start at 0').toBe(0);
 
-    // White's a-pawn walks to a7 and captures the Black pawn sitting there.
-    // Move path: a2 → a4 (two-square opening) → a5 → a6 → a7 (capture).
-    // Bob passes between each of Alice's moves to keep the Black a7 pawn in place.
+    // White's a-pawn walks to a6 and captures the Black b7 pawn diagonally.
+    // Move path: a2 → a4 (two-square opening) → a5 → a6 → b7 (diagonal capture).
+    // Bob passes between each of Alice's moves to keep the Black b7 pawn in place.
+    //
+    // Note: a6→a7 would be a straight advance to an occupied square (illegal for
+    // pawns). The diagonal capture a6→b7 is the correct pawn capture move.
     //
     // Friction awareness: `__onPieceDrop` returns false when friction blocks the
     // pawn. On a false return we pass Alice's turn (advancing friction) and retry
@@ -104,7 +107,7 @@ test.describe('Score accumulation after pawn capture', () => {
       ['a2', 'a4'], // two-square pawn advance (always legal from starting square)
       ['a4', 'a5'],
       ['a5', 'a6'],
-      ['a6', 'a7'], // pawn captures Black's a7 pawn
+      ['a6', 'b7'], // pawn captures Black's b7 pawn (diagonal)
     ];
 
     const alicePass = alice.getByRole('button', { name: 'Pass turn' });

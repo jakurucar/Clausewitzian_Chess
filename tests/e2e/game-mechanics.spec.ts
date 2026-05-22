@@ -981,7 +981,7 @@ test.describe('Move execution via MouseSensor (dispatchEvent) — overlapping co
 // The entire E2E suite (before this section) never moves an actual piece
 // from its initial position via `__onPieceDrop` in a standalone move test.
 // Drag tests use rooks; king-march tests use kings. This section covers the
-// canonical pawn push e2→e4 — the simplest, most-standard chess move — end
+// canonical pawn push a2→a4 — the simplest, most-standard chess move — end
 // to end through the pipeline:
 //
 //   __onPieceDrop → handleDrop (Play.jsx) → isFrictionBlocked → chess move
@@ -993,12 +993,12 @@ test.describe('Move execution via MouseSensor (dispatchEvent) — overlapping co
 // Black: King e8, Pawns a7 b7 c7.
 // Alice = white (guaranteed by TEST_COLOR=inviter in global-setup).
 
-test.describe('Real pawn move: e2→e4 via __onPieceDrop hook', () => {
+test.describe('Real pawn move: a2→a4 via __onPieceDrop hook', () => {
   /**
-   * Core pipeline test: White pushes e2→e4.
+   * Core pipeline test: White pushes a2→a4.
    *
    * Verifies:
-   *   1. White's board: pawn leaves e2, appears on e4.
+   *   1. White's board: pawn leaves a2, appears on a4.
    *   2. Server propagates: both players share the same actualFEN.
    *   3. Turn flips: White's Pass button goes disabled; Black's goes enabled.
    *
@@ -1007,7 +1007,7 @@ test.describe('Real pawn move: e2→e4 via __onPieceDrop hook', () => {
    * __onPieceDrop returns false (friction-blocked), pass Alice's turn, let
    * Bob pass back, then retry. Cap at MAX_ITERS to avoid runaway loops.
    */
-  test('e2→e4: pawn lands on e4, FEN syncs, turn flips to Black', async ({ alice, bob }) => {
+  test('a2→a4: pawn lands on a4, FEN syncs, turn flips to Black', async ({ alice, bob }) => {
     test.setTimeout(90_000);
     await loginAndSetupWith(alice, bob, placePieces);
 
@@ -1025,7 +1025,7 @@ test.describe('Real pawn move: e2→e4 via __onPieceDrop hook', () => {
     });
     expect(await readCurrentFrictionPiece(alice)).toBeNull();
 
-    // Drive e2→e4. With friction disabled, the pawn move is never blocked —
+    // Drive a2→a4. With friction disabled, the pawn move is never blocked —
     // the loop should succeed on the first iteration. Retries kept for safety.
     let moved = false;
     const MAX_ITERS = 10;
@@ -1038,7 +1038,7 @@ test.describe('Real pawn move: e2→e4 via __onPieceDrop hook', () => {
           __onPieceDrop?: (f: string, t: string) => boolean;
         }).__onPieceDrop;
         if (!fn) throw new Error('__onPieceDrop hook missing — was VITE_TEST_MODE set at build time?');
-        return fn('e2', 'e4');
+        return fn('a2', 'a4');
       });
 
       if (moved) break;
@@ -1051,12 +1051,12 @@ test.describe('Real pawn move: e2→e4 via __onPieceDrop hook', () => {
       await alice.waitForTimeout(250);
     }
 
-    expect(moved, 'e2→e4 should succeed within friction-retry cap').toBe(true);
+    expect(moved, 'a2→a4 should succeed within friction-retry cap').toBe(true);
 
     // ── Assert 1: White's board reflects the pawn move ─────────────────────
-    // Pawn is on e4; e2 is now empty.
-    await expect(alice.locator('[data-square="e4"] [data-piece]')).toBeVisible({ timeout: 3_000 });
-    await expect(alice.locator('[data-square="e2"] [data-piece]')).toHaveCount(0);
+    // Pawn is on a4; a2 is now empty.
+    await expect(alice.locator('[data-square="a4"] [data-piece]')).toBeVisible({ timeout: 3_000 });
+    await expect(alice.locator('[data-square="a2"] [data-piece]')).toHaveCount(0);
 
     // ── Assert 2: Server propagated — both FENs match ──────────────────────
     // Wait briefly for the socket round-trip to reach Bob's client.
@@ -1086,7 +1086,7 @@ test.describe('Real pawn move: e2→e4 via __onPieceDrop hook', () => {
    * Instead it confirms Bob's visibleFEN changed, proving the fog pipeline
    * fired end-to-end.
    */
-  test('e2→e4: Bob\'s visibleFEN changes after White\'s pawn move', async ({ alice, bob }) => {
+  test('a2→a4: Bob\'s visibleFEN changes after White\'s pawn move', async ({ alice, bob }) => {
     test.setTimeout(90_000);
     await loginAndSetupWith(alice, bob, placePieces);
 
@@ -1110,7 +1110,7 @@ test.describe('Real pawn move: e2→e4 via __onPieceDrop hook', () => {
     });
     expect(bobVisibleBefore).toBeTruthy();
 
-    // Drive e2→e4 with friction retries. With Rook friction forced the pawn
+    // Drive a2→a4 with friction retries. With friction disabled the pawn
     // should succeed on the first iteration; retries kept for robustness.
     let moved = false;
     const MAX_ITERS = 10;
@@ -1123,7 +1123,7 @@ test.describe('Real pawn move: e2→e4 via __onPieceDrop hook', () => {
           __onPieceDrop?: (f: string, t: string) => boolean;
         }).__onPieceDrop;
         if (!fn) throw new Error('__onPieceDrop hook missing — was VITE_TEST_MODE set at build time?');
-        return fn('e2', 'e4');
+        return fn('a2', 'a4');
       });
 
       if (moved) break;
@@ -1136,7 +1136,7 @@ test.describe('Real pawn move: e2→e4 via __onPieceDrop hook', () => {
       await alice.waitForTimeout(250);
     }
 
-    expect(moved, 'e2→e4 must succeed before fog assertion').toBe(true);
+    expect(moved, 'a2→a4 must succeed before fog assertion').toBe(true);
 
     // Wait for server propagation + client state update
     await bob.waitForTimeout(500);
@@ -1291,9 +1291,14 @@ test.describe('Fog visibility: piece enters view range', () => {
 // and no pawn on a7. Both players' actualFEN must agree.
 
 /**
- * Place white King e1 + Pawn a7 (or black King e8 + Pawn a2).
- * White pawn is one step from promotion; black pawn is one step from promotion
- * on their side so the position is legally symmetric.
+ * Place King only for both sides (king at home square), plus white Pawn at a2.
+ *
+ * Setup.jsx restricts placement to the back two ranks: ranks 1–2 for white,
+ * ranks 7–8 for black. A white pawn on a7 is in "opponent territory" and is
+ * rejected by handleSquareClick. So the pawn starts at a2 and the test
+ * advances it to a8.
+ *
+ * Black plays king-only so the a-file is clear for white's full advance.
  */
 async function placeKingAndPromotionPawn(page: Page): Promise<void> {
   const spare = page.locator('[data-testid="spare-panel"]');
@@ -1301,107 +1306,95 @@ async function placeKingAndPromotionPawn(page: Page): Promise<void> {
 
   const isWhite = (await spare.locator('button:has-text("♔")').count()) > 0;
   const kingSym = isWhite ? '♔' : '♚';
-  const pawnSym = isWhite ? '♙' : '♟';
   const kingSquare = isWhite ? 'e1' : 'e8';
-  // White pawn on a7 (one step from a8 promotion rank).
-  // Black pawn on a2 (one step from a1 promotion rank).
-  const pawnSquare = isWhite ? 'a7' : 'a2';
 
   await spare.locator(`button:has-text("${kingSym}")`).first().click();
   await page.locator(`[data-square="${kingSquare}"]`).click();
 
-  await spare.locator(`button:has-text("${pawnSym}")`).first().click();
-  await page.locator(`[data-square="${pawnSquare}"]`).click();
+  if (isWhite) {
+    // White pawn at a2 — valid back-rank square; will be advanced to a8 in the test.
+    await spare.locator('button:has-text("♙")').first().click();
+    await page.locator('[data-square="a2"]').click();
+  }
+  // Black places king only — no pawns blocking the a-file.
 }
 
 test.describe('Pawn promotion via __onPieceDrop hook', () => {
   /**
-   * White pawn on a7 pushes to a8 — auto-promotes to queen.
+   * White pawn advances from a2 to a8, auto-promoting to queen.
    *
-   * Verifies:
-   *   1. __onPieceDrop('a7', 'a8') returns true (promotion move accepted).
-   *   2. White's board: a7 is empty, a8 has a piece (the promoted queen).
-   *   3. Both players share the same actualFEN after propagation.
-   *   4. The FEN contains 'Q' on a8 (confirming queen promotion, not pawn).
+   * Path: a2->a4 -> a5 -> a6 -> a7 -> a8 (promotion).
+   * Black plays king-only so the a-file is clear. Bob passes each turn.
    */
-  test('a7→a8: pawn auto-promotes to queen, FEN shows queen on a8, both boards agree', async ({ alice, bob }) => {
-    test.setTimeout(90_000);
+  test('a2->a8: pawn advances and auto-promotes to queen, FEN shows Q on a8', async ({ alice, bob }) => {
+    test.setTimeout(120_000);
     await loginAndSetupWith(alice, bob, placeKingAndPromotionPawn);
 
     const alicePass = alice.getByRole('button', { name: 'Pass turn' });
     const bobPass   = bob.getByRole('button', { name: 'Pass turn' });
 
-    // Alice must start (white) per SEED.color = 'inviter'
     await expect(alicePass).toBeEnabled({ timeout: 5_000 });
 
-    // Disable friction entirely so the pawn move is not friction-blocked.
-    // The null override is sticky — no re-application needed in the loop.
-    await alice.evaluate(() => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (window as any).__frictionOverride(null);
-    });
+    // Disable friction on both boards so no move is ever blocked
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await alice.evaluate(() => { (window as any).__frictionOverride(null); });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await bob.evaluate(() => { (window as any).__frictionOverride(null); });
     expect(await readCurrentFrictionPiece(alice)).toBeNull();
 
-    // Drive a7→a8 with friction retries. handleDrop detects promotion and sets
-    // promotion:'q'. Retries kept for safety.
-    let moved = false;
-    const MAX_ITERS = 10;
+    const alicePath: Array<[string, string]> = [
+      ['a2', 'a4'],
+      ['a4', 'a5'],
+      ['a5', 'a6'],
+      ['a6', 'a7'],
+      ['a7', 'a8'], // handleDrop: isPromotion=true, promotion:'q'
+    ];
 
-    for (let iter = 0; iter < MAX_ITERS; iter++) {
+    let pathIdx = 0;
+    const MAX_ITERS = 20;
+
+    for (let iter = 0; iter < MAX_ITERS && pathIdx < alicePath.length; iter++) {
       await expect(alicePass).toBeEnabled({ timeout: 5_000 });
 
-      moved = await alice.evaluate(() => {
+      const [from, to] = alicePath[pathIdx];
+      const accepted = await alice.evaluate(([f, t]) => {
         const fn = (window as unknown as {
           __onPieceDrop?: (f: string, t: string) => boolean;
         }).__onPieceDrop;
         if (!fn) throw new Error('__onPieceDrop hook missing — was VITE_TEST_MODE set at build time?');
-        return fn('a7', 'a8');
-      });
+        return fn(f, t);
+      }, [from, to] as const);
 
-      if (moved) break;
+      if (accepted) {
+        pathIdx++;
+        if (pathIdx === alicePath.length) break; // promotion done
+      } else {
+        await alicePass.click();
+        await expect(alicePass).toBeDisabled({ timeout: 3_000 });
+      }
 
-      // Friction blocked — burn the turn pair and retry.
-      await alicePass.click();
-      await expect(alicePass).toBeDisabled({ timeout: 3_000 });
       await expect(bobPass).toBeEnabled({ timeout: 5_000 });
       await bobPass.click();
       await alice.waitForTimeout(250);
     }
 
-    expect(moved, 'a7→a8 promotion should succeed within friction-retry cap').toBe(true);
+    expect(pathIdx).toBe(alicePath.length);
 
-    // ── Assert 1: White's board reflects the promotion ─────────────────────
-    // a7 is now empty; a8 has the promoted queen.
     await expect(alice.locator('[data-square="a8"] [data-piece]')).toBeVisible({ timeout: 3_000 });
     await expect(alice.locator('[data-square="a7"] [data-piece]')).toHaveCount(0);
 
-    // ── Assert 2: FEN confirms queen (not pawn) on a8 ──────────────────────
-    // Wait for socket round-trip before reading FEN.
     await bob.waitForTimeout(500);
     const aliceFEN = await readActualFEN(alice);
     const bobFEN   = await readActualFEN(bob);
     expect(aliceFEN).toBeTruthy();
     expect(bobFEN).toBeTruthy();
+    expect(bobFEN, 'both players share actualFEN after promotion').toBe(aliceFEN);
 
-    // ── Assert 3: Both players share the same actualFEN ────────────────────
-    expect(bobFEN, 'both players must share the same actualFEN after promotion').toBe(aliceFEN);
-
-    // ── Assert 4: FEN board section contains uppercase Q (white queen) ─────
-    // FEN format: "<board> <turn> <castling> <ep> <half> <full>"
-    // The board section (before the first space) must contain 'Q', not 'P',
-    // at the position corresponding to a8 — confirming the promotion resolved.
     const boardSection = aliceFEN!.split(' ')[0];
-    // a8 is the first character of the first rank in FEN (rank 8, file a).
-    // The FEN rank 8 is the first slash-delimited segment. Confirm Q appears.
-    expect(boardSection, 'promoted queen must appear as Q in the FEN board section').toContain('Q');
-    // No stray P should remain at the promotion rank position
-    // (white pawn was on a7, so rank 7 in FEN is the second segment; after
-    // promotion it should be empty on the a-file, represented by a digit ≥1).
-    // We check the full board section doesn't have 'P' on rank 8 (first segment).
+    expect(boardSection).toContain('Q');
     const rank8 = boardSection.split('/')[0];
-    expect(rank8, 'rank 8 FEN must not contain a white pawn (P) after promotion').not.toContain('P');
+    expect(rank8).not.toContain('P');
 
-    // ── Assert 5: Turn flipped to black ────────────────────────────────────
     await expect(alicePass).toBeDisabled({ timeout: 2_000 });
     await expect(bobPass).toBeEnabled({ timeout: 3_000 });
   });
