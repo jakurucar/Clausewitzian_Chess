@@ -951,7 +951,7 @@ io.on('connection', function (socket) {
                     return;
                 }
             }
-            if ('maxTurns' in value && (typeof value.maxTurns !== 'number' || !isFinite(value.maxTurns))) {
+            if ('maxTurns' in value && (typeof value.maxTurns !== 'number' || !isFinite(value.maxTurns) || value.maxTurns < 4 || value.maxTurns > 60)) {
                 socket.emit('autherror', { event: 'settingsUpdate', message: 'invalid matchSettings value type' });
                 return;
             }

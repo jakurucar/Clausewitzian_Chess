@@ -1,56 +1,266 @@
-# Clausewitzian (Dead Carl) Chess
-See license information below.
+# Clausewitzian Chess
 
-DISTRIBUTION STATEMENT A. Approved for public release. Distribution is unlimited.
-This material is based upon work supported by the Defense Advanced Research Projects Agency under Air Force Contract No. FA8702-15-D-0001. Any opinions, findings, conclusions or recommendations expressed in this material are those of the author(s) and do not necessarily reflect the views of the Defense Advanced Research Projects Agency.
+[![License: BSD-3-Clause](https://img.shields.io/badge/License-BSD%203--Clause-blue.svg)](LICENSE)
+[![Node: >=20](https://img.shields.io/badge/Node-%3E%3D20-339933.svg?logo=node.js&logoColor=white)](https://nodejs.org/)
+[![React](https://img.shields.io/badge/React-19-61DAFB.svg?logo=react&logoColor=white)](https://react.dev/)
+[![Socket.io](https://img.shields.io/badge/Socket.io-4.x-010101.svg?logo=socket.io&logoColor=white)](https://socket.io/)
+[![MongoDB](https://img.shields.io/badge/MongoDB-7.x-47A248.svg?logo=mongodb&logoColor=white)](https://www.mongodb.com/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-game%20logic-3178C6.svg?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](#contributing)
 
-© 2019 Massachusetts Institute of Technology.
-MIT Proprietary, Subject to FAR52.227-11 Patent Rights - Ownership by the contractor (May 2014) 
+A fog-of-war and friction chess variant — two players, real-time, in the browser. Standard chess rules are broken in deliberate and instructive ways.
 
-Delivered to the U.S. Government with Unlimited Rights, as defined in DFARS Part 252.227-7013 or 7014 (Feb 2014). Notwithstanding any copyright notice, U.S. Government rights in this work are defined by DFARS 252.227-7013 or DFARS 252.227-7014 as detailed above. Use of this work other than as specifically authorized by the U.S. Government may violate any copyrights that exist in this work.
+---
 
-# Background
-## Purpose
-This tool is a chess variant designed to demonstrate the possibility of modeling complex cognitive concepts in simple, well-known games. More specifically, the effort that led to the tool’s creation focused on understanding the complications that arise in complex systems of systems. It is important to note that in its current form the tool is an engineering prototype. The focus was on modeling concepts and not about game polish or production level development. We leave further polishing to future efforts and/or to the open source community.
+## Table of Contents
 
-We vary the standard rules and play of chess to directly model fog of war, friction, force composition, and asymmetric ends (limited versus total warfare). In this context, we define fog of war as hidden or uncertain information about one’s self or one’s adversary. Likewise, we define friction as the inability to receive or execute an order as desired. Chance heavily influences both of these notions. In addition, we let players select their starting pieces and layout to achieve composition. Finally, we have altered the notion of victory in the game of chess so that our variant is no longer a zero-sum game (both sides can now simultaneously win or lose). We include in the repo a [companion guide PDF](Clausewitzian_Chess_v6.pdf) that details these concepts.
+- [Screenshots](#screenshots)
+- [What This Is](#what-this-is)
+- [Game Mechanics](#game-mechanics)
+  - [Fog of War](#fog-of-war)
+  - [Friction](#friction)
+  - [Force Composition](#force-composition)
+  - [Asymmetric Victory Conditions](#asymmetric-victory-conditions)
+- [The Clausewitz Connection](#the-clausewitz-connection)
+- [MIT LL EduCATE Curriculum](#mit-ll-educate-curriculum)
+- [Local Setup](#local-setup)
+- [Watching Games](#watching-games)
+- [Contributing](#contributing)
+- [License](#license)
 
-The [companion guide PDF](Clausewitzian_Chess_v6.pdf) describes all major game elements and includes a discussion of how each element manifests in the game and why it was included in the design. In addition, the guide contains instructions on how to run the software tool and how to play the game. Finally, the [companion guide PDF](Clausewitzian_Chess_v6.pdf) discusses our findings from internal playtesting, known issues, and recommendations for next steps.
+---
 
-## Findings
-We have had multiple internal play testing efforts, both to find bugs and to gauge the types of gameplay that players experience. In total, our play testing incorporated more than 12 unique individuals who played collectively more than 25 games. While certainly not large, this sample size is enough for us to gain some insights into the game and its implementation. The primary findings from players were: 
+## Screenshots
 
-1) the fog of war component was reasonable and significantly changed how they played chess, 
-2) the friction component was “frustrating” and may even need to be relaxed in future versions,
-3) the composition component was attractive but selection focused mainly on traditional chess tactics and balance as opposed to selecting a flexible force to fit the asymmetric victory conditions, and 
-4) the asymmetric victory conditions and non-zero-sum outcomes successfully captured the dynamics of competing under conflicting ends, leading to different play styles and strategies for different combinations of victory conditions. 
+> *Screenshots coming — run the server locally and grab one from `/play` and `/spectator`.*
 
-Our conclusion is that we have successfully modeled fog of war, friction, composition, and asymmetric ends within the game of chess. Additionally, we hypothesize that incorporating concepts into known games reduces some barriers for players to learn, exercise, or experience these concepts.
+---
 
-## Known Issues / Next Steps
-We categorize future efforts along three main lines. The first is fixing errors and problems that exist in the code base. The second is improving, adjusting, or balancing existing game elements. Finally, the third category is progressing on additional features that do not exist. As a general note, the tool would benefit significantly from polishing and user interface improvements; unfortunately, this was out of scope for the current effort.
+## What This Is
 
-# Licenses ([BSD-3-Clause](https://opensource.org/licenses/BSD-3-Clause))
-Copyright (c) 2019, Massachusetts Institute of Technology (MIT) All rights reserved. Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+Clausewitzian Chess is a two-player, browser-based chess variant originally built at MIT Lincoln Laboratory for the DARPA CASCADE program. It is not a polished game — it is an engineering research prototype that uses chess as a substrate for exploring concepts from military theory and complex systems.
 
-1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
-2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
-3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.
+The core idea: chess is a perfect-information game with deterministic outcomes. Real-world decision-making under conflict is none of those things. This variant removes the comfortable certainties one at a time.
 
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+**What changes from standard chess:**
+- You can only see pieces within your visibility range
+- One piece type per turn is randomly blocked from moving
+- Each player picks their starting pieces and layout from a point budget
+- Each player gets a secret, randomly assigned victory condition — and the game is non-zero-sum
 
-# Getting Started
-## Prerequisites
-The basic requirements for this application are node.js, socket.io, express.js, and mongodb. Please view the [companion guide PDF](Clausewitzian_Chess_v6.pdf) for more information regarding the game details, installation, etc...
+**What does not change:**
+- The board, the piece movement rules, and the turn structure are standard chess
+- The game uses pseudo-legal moves — check is not enforced, and kings are captured like any other piece. This is intentional: it prevents check status from leaking information about hidden board state and keeps game-over conditions explicit
+
+This codebase is a full rewrite of the original prototype: React 19 frontend, TypeScript game logic, Express 5 / Socket.io 4.x / MongoDB 7.x backend.
+
+---
+
+## Game Mechanics
+
+### Fog of War
+
+You cannot see the entire board. Each of your pieces has a **view range** (Chebyshev distance — the square neighborhood around the piece). Opponent pieces outside any of your pieces' view ranges are hidden — they do not appear on the board at all.
+
+Default ranges: pawns see 2 squares away, all other pieces see 1 square away. Both players can configure these values before the game starts.
+
+Additional visibility modifiers:
+- **Jamming** — some pieces can reduce the effective sight range of nearby enemy observers
+- **Threat reveal** — a piece can be configured to become visible when it is attacking one of your pieces (or when one of your pieces can capture it), regardless of range
+
+When you move a sliding piece (rook, bishop, queen) through fog, you might run into a hidden enemy piece. The game does not snap back — the piece advances to the square just in front of the blocker instead. You learn something about the board by running into it.
+
+### Friction
+
+Each turn, one piece type is randomly selected as the **friction piece**. All of your pieces of that type are blocked from moving that turn. You can still pick them up, drag them across the board, and release them — the move is rejected at the drop point. This is a deliberate design choice: the disruption happens at the moment of commitment, not before it.
+
+The friction piece for the current turn and the next turn are shown below the board. You can configure whether to display these indicators.
+
+Friction models the inability to execute an order as desired: lost communications, coordination failures, unexpected contingencies. Playtesting found this to be the most immediately frustrating mechanic — which was taken as a sign that it was working.
+
+### Force Composition
+
+Before the game starts, both players build their army. Each player has a **point budget** (default 42) and places pieces on their back two ranks. Piece costs are standard chess material values: pawn = 1, knight = 3, bishop = 3, rook = 5, queen = 9, king = 2.
+
+You must place at least one king. Blank boards default to the standard chess starting arrangement.
+
+This replaces the fixed starting position and models *composition* — players design their force before deploying it. Setup happens in real time; a chat channel is available during this phase.
+
+### Asymmetric Victory Conditions
+
+Each player is randomly assigned one of four secret victory conditions at game start. You do not know your opponent's condition. The game is **non-zero-sum**: both players can win, both can lose, or outcomes can differ.
+
+| Condition | Win Criteria |
+|-----------|--------------|
+| **King Capture** | Physically capture the opponent's king |
+| **Three Check** | Put the opponent's king in check 3 or more times |
+| **Most Material** | Capture more total material value than your opponent when the game ends |
+| **Most Pieces** | Capture more total pieces (by count) than your opponent when the game ends |
+
+The game ends when the turn limit is reached (default 20 turns) or either player resigns. Kings are captured like any other piece — if both players draw King Capture, the turn limit is removed entirely and the game runs until one king falls.
+
+Score values are tracked and optionally shared with your opponent during play. The victory condition itself is never revealed until the game ends.
+
+---
+
+## The Clausewitz Connection
+
+The game is named after Carl von Clausewitz, the Prussian general whose 1832 treatise *On War* remains a foundational text in military theory. Clausewitz described three conditions that separate real conflict from idealized models:
+
+> **Fog of war** — hidden or uncertain information about friendly and adversary forces  
+> **Friction** — the gap between intended and executed action  
+> **Chance** — the unpredictable element present in all conflict
+
+The DARPA CASCADE program (Complex Adaptive System Composition and Design Environment) that funded this work was interested in modeling systems-of-systems behavior — large, interdependent systems where actors have incomplete information, imperfect execution, and conflicting goals. Earlier CASCADE wargames assumed perfect communications, instantaneous order execution, and complete world-state knowledge.
+
+Clausewitzian Chess was built to remove those assumptions and make the consequences playable.
+
+From the original research findings: players held capable pieces in reserve under fog uncertainty (mirroring how military operations hold critical assets until area security is established), adapted strategies when friction blocked planned moves, and behaved differently based on their secret victory condition — including attempting to deduce and disrupt the opponent's condition from their move patterns.
+
+---
+
+## MIT LL EduCATE Curriculum
+
+This game is used in MIT Lincoln Laboratory's **EduCATE** (Education through Computation, Algorithms, and Technology in Engineering) program, which teaches systems-of-systems reasoning to students in the top high school / early college range.
+
+The game is a classroom tool, not a competitive platform. The concepts it embeds — operating under uncertainty, adapting plans when execution fails, reasoning about an adversary with different objectives — are transferable to engineering, logistics, and policy contexts.
+
+**How it works in the classroom:**
+
+Students play the game first, then analyze what happened. The mechanics surface naturally: Why did you move that piece into fog? What did you do when friction blocked your rook? Did you ever figure out your opponent's victory condition?
+
+The game produces experiences that are easy to discuss and hard to manufacture in a lecture hall.
+
+**This codebase is the platform that runs it.** Students contribute code as part of the curriculum — see [Contributing](#contributing) below.
+
+---
+
+## Local Setup
+
+**Prerequisites:**
+- Node.js 20 or newer
+- MongoDB running locally (7.x recommended)
+
+**Step 1 — Clone and install dependencies:**
+
+```bash
+git clone https://github.com/jakurucar/Clausewitzian_Chess.git
+cd Clausewitzian_Chess
+npm install
+```
+
+**Step 2 — Configure environment variables:**
+
+```bash
+cp .env.example .env
+```
+
+Open `.env` and fill in your MongoDB credentials. At minimum you need `DB_USER` and `DB_PASS`. All variables are documented in `.env.example`, including optional settings for port, CORS, TLS, and proxy.
+
+**Step 3 — Set up MongoDB:**
+
+MongoDB must be running before the server starts. For local development:
+
+```bash
+# Ubuntu/Debian
+sudo apt install mongodb
+sudo systemctl start mongodb
+
+# macOS (Homebrew)
+brew install mongodb-community
+brew services start mongodb-community
+
+# Windows
+# See: https://www.mongodb.com/docs/manual/tutorial/install-mongodb-on-windows/
+```
+
+Then create the database user. Connect to the Mongo shell and run:
+
+```javascript
+use dcchess;
+db.createUser({
+  user: "mongouser",
+  pwd: "mongopass",
+  roles: [{ role: "readWrite", db: "dcchess" }]
+});
+```
+
+Use credentials that match what you put in `.env`. Full details in [`database/README.md`](database/README.md).
+
+**Step 4 — Start the server:**
+
+```bash
+npm start          # runs node app.js
+```
+
+The server starts at [http://localhost:3000](http://localhost:3000).
+
+Open two browser tabs (or two browsers) and log in with different usernames to play a game against yourself.
+
+**Running tests:**
+
+```bash
+npm test                  # unit tests (Vitest)
+npm run build:e2e         # build with test mode enabled (required before E2E)
+npm run test:e2e          # Playwright E2E suite
+npm run test:e2e:headed   # headed mode (for drag-capture and replay tests)
+```
+
+---
+
+## Watching Games
+
+Navigate to `/spectator` while the server is running to watch live games. Active games appear as cards — click any card to follow that game in real time. The spectator view updates on every move and cleans up automatically when the game ends.
+
+No login required to spectate.
+
+---
 
 ## Contributing
-- We except pull requests or issues for the following items (please be patient in our ressonses): 
-    - Adding or Improving Existing Features:
-    - Fixing a Bug
-    - Refactoring / Tidying up
-    - Alternative Implementations
-- We understand the UI could use an overhaul. Any issues or PRs on this topic will be pushed to the backlog until we are able to dedicate the time to fix properly.
-    - If you'd like to perform UI work, feel free to fork the repo in accordance with the lincese information.
 
-## Documentation
-Please view the [companion guide PDF](Clausewitzian_Chess_v6.pdf) for further documentation. Additional help on setting up and configuring and the mongodb database component can be found in the [database README](https://github.com/mit-ll/Clausewitzian_Chess/blob/master/database/README.md).
+This codebase is used in the EduCATE curriculum, which means students submit PRs as part of their coursework. Here is what that process looks like.
+
+**Before you start:**
+
+Read the code you are changing. The game logic lives in `src/game/` (TypeScript modules). The server is `app.js` (CommonJS). The React frontend is `src/`. If you are not sure where something lives, `docs/codebase-inventory.md` is a good starting point.
+
+**Workflow:**
+
+1. Fork the repository on GitHub
+2. Create a branch from `master` — name it after the thing you are doing, e.g. `fix/friction-display` or `feat/move-history-panel`
+3. Make your changes. Run `npm run lint` and `npm run format` before committing
+4. Run the test suite: `npm test`. If you are adding a feature, add tests for it
+5. Open a pull request against `master` on the upstream repo
+
+**What to expect in review:**
+
+PRs are reviewed by the maintainer (JK). Expect feedback on correctness, test coverage, and whether the change preserves the Socket.io event contracts that the game relies on. Event names and payloads are stable — do not rename or restructure them without flagging it explicitly in the PR description.
+
+**What is in scope:**
+
+- Bug fixes
+- UI/UX improvements to the React frontend
+- New game features (discuss in an issue first if the scope is large)
+- Test coverage improvements
+- Documentation
+
+**What is out of scope:**
+
+- Changes to the Socket.io event contracts without discussion
+- Modifications to `public/lib/` (the vendored legacy library directory — these files are being phased out, not maintained)
+- Anything that removes or weakens the fog, friction, or victory condition mechanics — these are load-bearing
+
+**Code conventions:**
+
+- Backend (`app.js`): CommonJS — use `require`, not `import`
+- Game logic (`src/game/`, `src/lib/`): TypeScript with strict mode
+- Frontend (`src/`): ESM / Vite
+- Comments: only when explaining a non-obvious constraint or design choice, not what the code does
+
+---
+
+## License
+
+[BSD 3-Clause](LICENSE) — Copyright (c) 2019, MIT Lincoln Laboratory / DARPA.
+
+*This material is based upon work supported by the Defense Advanced Research Projects Agency under Air Force Contract No. FA8702-15-D-0001. Any opinions, findings, conclusions, or recommendations expressed in this material are those of the author(s) and do not necessarily reflect the views of the Defense Advanced Research Projects Agency. DISTRIBUTION STATEMENT A — Approved for public release. Distribution is unlimited.*

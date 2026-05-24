@@ -330,6 +330,7 @@ export default function Setup({ elementFromPoint = document.elementFromPoint.bin
                 onPieceClick: handlePieceClick,
                 boardOrientation,
                 allowDragging: false,
+                showNotation: true,
                 squareStyles: customSquareStylesAll,
                 boardStyle: { width: 'min(480px, calc(100vh - 220px))', height: 'auto' },
               }} />

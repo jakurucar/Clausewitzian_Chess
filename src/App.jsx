@@ -4,6 +4,9 @@ import Lobby from './pages/Lobby';
 import Setup from './pages/Setup';
 import Play from './pages/Play';
 import Spectator from './pages/Spectator';
+import NotFound from './pages/NotFound';
+import RequireAuth from './components/RequireAuth';
+import ErrorBoundary from './components/ErrorBoundary';
 import { useConnectionStore } from './store/connectionStore';
 import socket from './socket';
 
@@ -30,15 +33,18 @@ import socket from './socket';
 
 export default function App() {
   return (
-    <BrowserRouter>
-      <Routes>
-        <Route path="/login" element={<Login />} />
-        <Route path="/lobby" element={<Lobby />} />
-        <Route path="/setup" element={<Setup />} />
-        <Route path="/play" element={<Play />} />
-        <Route path="/spectator" element={<Spectator />} />
-        <Route path="/" element={<Navigate to="/login" replace />} />
-      </Routes>
-    </BrowserRouter>
+    <ErrorBoundary>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/login" element={<Login />} />
+          <Route path="/lobby" element={<RequireAuth><Lobby /></RequireAuth>} />
+          <Route path="/setup" element={<RequireAuth><Setup /></RequireAuth>} />
+          <Route path="/play" element={<RequireAuth><Play /></RequireAuth>} />
+          <Route path="/spectator" element={<Spectator />} />
+          <Route path="/" element={<Navigate to="/login" replace />} />
+          <Route path="*" element={<NotFound />} />
+        </Routes>
+      </BrowserRouter>
+    </ErrorBoundary>
   );
 }

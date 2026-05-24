@@ -133,10 +133,9 @@ test('P-13: Alice resigns — Alice sees "You resigned.", Bob sees "Opponent res
 
   await alice.getByRole('button', { name: 'Resign' }).click();
 
-  // Alice sees her own resign reason, Bob sees opponent's resign reason
-  // Use substring match on "resigned" to avoid locale/period edge cases
-  await expect(alice.locator('text=resigned')).toBeVisible({ timeout: 8_000 });
-  await expect(bob.locator('text=resigned')).toBeVisible({ timeout: 8_000 });
+  // Verify exact resign labels: resigning player sees "You resigned.", opponent sees "Opponent resigned."
+  await expect(alice.locator('.mo-card h2')).toHaveText('You resigned.', { timeout: 8_000 });
+  await expect(bob.locator('.mo-card h2')).toHaveText('Opponent resigned.', { timeout: 8_000 });
 
   // P-02: Bob's Victory Condition label is shown in the modal
   await expect(bob.locator('text=Victory condition:').first()).toBeVisible();

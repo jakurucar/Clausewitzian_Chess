@@ -466,6 +466,7 @@ export default function Play() {
               : (playerColor || 'white'),
             onPieceDrop: handleDrop,
             allowDragging: isMyTurn && !gameOver,
+            showNotation: true,
             boardStyle: { width: 'min(520px, calc(100vh - 300px))', height: 'auto' },
           }} />
         ) : (

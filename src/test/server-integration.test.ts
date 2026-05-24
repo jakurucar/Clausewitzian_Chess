@@ -598,7 +598,7 @@ describe('settings negotiation — settingsReset', () => {
             userId: 'SR_Inviter1',
             gameId,
             path: 'matchSettings',
-            value: { maxTurns: 99, maxBudget: 10, fullFog: true },
+            value: { maxTurns: 50, maxBudget: 10, fullFog: true },
         });
         // Drain the settingsUpdate broadcast.
         await waitForEvent(invitee, 'settingsState');
@@ -1959,7 +1959,7 @@ describe('settingsReset — path-specific reset', () => {
             userId: 'SRP_A1',
             gameId,
             path: 'matchSettings',
-            value: { maxTurns: 99, maxBudget: 5, fullFog: true },
+            value: { maxTurns: 50, maxBudget: 5, fullFog: true },
         });
         await waitForEvent(invitee, 'settingsState');
 
@@ -2189,6 +2189,133 @@ describe('settingsUpdate — security', () => {
         // Proposed until both agree — live pieceCapabilities stays null
         expect((state as any).proposed?.pieceCapabilities).toEqual({ pawnRange: 3 });
         expect(state.pieceCapabilities).toBeNull();
+
+        inviter.disconnect();
+        invitee.disconnect();
+    });
+});
+
+// ─── settingsUpdate — maxTurns bounds check ──────────────────────────────────
+// maxTurns must be in [4, 60] inclusive. Values outside that range are rejected
+// with autherror; the game settings are left unchanged.
+
+describe('settingsUpdate — maxTurns bounds check', () => {
+    it('maxTurns within bounds (20) is accepted and relayed', async () => {
+        const { inviter, invitee, gameId } = await startGame('MTB_A1', 'MTB_B1');
+
+        const statePromise = waitForEvent<{ proposed?: { matchSettings?: { maxTurns?: number } } }>(
+            invitee,
+            'settingsState',
+        );
+        inviter.emit('settingsUpdate', {
+            userId: 'MTB_A1',
+            gameId,
+            path: 'matchSettings',
+            value: { maxTurns: 20, maxBudget: 42, fullFog: false },
+        });
+
+        const state = await statePromise;
+        expect(state.proposed?.matchSettings?.maxTurns).toBe(20);
+
+        inviter.disconnect();
+        invitee.disconnect();
+    });
+
+    it('maxTurns at lower bound (4) is accepted', async () => {
+        const { inviter, invitee, gameId } = await startGame('MTB_A2', 'MTB_B2');
+
+        const statePromise = waitForEvent<{ proposed?: { matchSettings?: { maxTurns?: number } } }>(
+            invitee,
+            'settingsState',
+        );
+        inviter.emit('settingsUpdate', {
+            userId: 'MTB_A2',
+            gameId,
+            path: 'matchSettings',
+            value: { maxTurns: 4, maxBudget: 42, fullFog: false },
+        });
+
+        const state = await statePromise;
+        expect(state.proposed?.matchSettings?.maxTurns).toBe(4);
+
+        inviter.disconnect();
+        invitee.disconnect();
+    });
+
+    it('maxTurns at upper bound (60) is accepted', async () => {
+        const { inviter, invitee, gameId } = await startGame('MTB_A3', 'MTB_B3');
+
+        const statePromise = waitForEvent<{ proposed?: { matchSettings?: { maxTurns?: number } } }>(
+            invitee,
+            'settingsState',
+        );
+        inviter.emit('settingsUpdate', {
+            userId: 'MTB_A3',
+            gameId,
+            path: 'matchSettings',
+            value: { maxTurns: 60, maxBudget: 42, fullFog: false },
+        });
+
+        const state = await statePromise;
+        expect(state.proposed?.matchSettings?.maxTurns).toBe(60);
+
+        inviter.disconnect();
+        invitee.disconnect();
+    });
+
+    it('maxTurns below lower bound (3) emits autherror', async () => {
+        const { inviter, invitee, gameId } = await startGame('MTB_A4', 'MTB_B4');
+
+        const errPromise = waitForEvent<{ event: string; message: string }>(inviter, 'autherror');
+        inviter.emit('settingsUpdate', {
+            userId: 'MTB_A4',
+            gameId,
+            path: 'matchSettings',
+            value: { maxTurns: 3, maxBudget: 42, fullFog: false },
+        });
+
+        const err = await errPromise;
+        expect(err.event).toBe('settingsUpdate');
+
+        inviter.disconnect();
+        invitee.disconnect();
+    });
+
+    it('maxTurns above upper bound (100) emits autherror', async () => {
+        const { inviter, invitee, gameId } = await startGame('MTB_A5', 'MTB_B5');
+
+        const errPromise = waitForEvent<{ event: string; message: string }>(inviter, 'autherror');
+        inviter.emit('settingsUpdate', {
+            userId: 'MTB_A5',
+            gameId,
+            path: 'matchSettings',
+            value: { maxTurns: 100, maxBudget: 42, fullFog: false },
+        });
+
+        const err = await errPromise;
+        expect(err.event).toBe('settingsUpdate');
+
+        inviter.disconnect();
+        invitee.disconnect();
+    });
+
+    it('maxTurns out-of-bounds leaves live settings unchanged', async () => {
+        const { inviter, invitee, gameId } = await startGame('MTB_A6', 'MTB_B6');
+
+        // Send an out-of-bounds value; server rejects it silently (autherror to sender).
+        let unexpectedState = false;
+        invitee.once('settingsState', () => {
+            unexpectedState = true;
+        });
+        inviter.emit('settingsUpdate', {
+            userId: 'MTB_A6',
+            gameId,
+            path: 'matchSettings',
+            value: { maxTurns: 200, maxBudget: 42, fullFog: false },
+        });
+
+        await new Promise<void>((res) => setTimeout(res, 200));
+        expect(unexpectedState).toBe(false);
 
         inviter.disconnect();
         invitee.disconnect();

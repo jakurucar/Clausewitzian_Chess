@@ -354,10 +354,22 @@
 }
 .lg-card__sub { font-size: 13px; color: var(--fg-2); margin: 4px 0 0; }
 .lg-foot {
-  display: flex; justify-content: space-between;
+  display: flex; justify-content: space-between; align-items: center;
   font-size: 11px; color: var(--fg-3);
   letter-spacing: 0.08em; text-transform: uppercase; font-weight: 600;
   padding-top: 16px; border-top: 1px solid var(--line);
+}
+.lg-github-link {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 5px 10px; border-radius: var(--r-md);
+  border: 1px solid var(--line);
+  color: var(--fg-2); text-decoration: none;
+  font-size: 11px; letter-spacing: 0.04em;
+  transition: color 0.15s, border-color 0.15s, background 0.15s;
+}
+.lg-github-link:hover {
+  color: var(--fg); border-color: var(--line-2);
+  background: var(--violet-soft);
 }
 .lg-error {
   padding: 10px 14px;
@@ -650,4 +662,24 @@
   color: var(--violet) !important;
   border-color: rgba(167,139,250,0.5) !important;
   animation: settingsPendingPulse 1.6s ease-in-out infinite;
+}
+
+/* ── Responsive — tablet quick wins (≤ 768px) ──────────────────────────────── */
+@media (max-width: 768px) {
+  /* Login: reduce large horizontal padding and column gap */
+  .lg-main {
+    grid-template-columns: 1fr;
+    padding: 20px 24px 40px;
+    gap: 32px;
+  }
+
+  /* Lobby: reduce hero padding so content isn't cramped */
+  .lb-hero { padding: 28px 24px; }
+  .lb-panel { padding: 24px 20px; }
+
+  /* Setup: narrow the sidebar so the board has room */
+  .su-body { grid-template-columns: 1fr 240px; }
+
+  /* Lobby header + Setup header: tighten horizontal padding */
+  .lb-header, .su-header { padding: 16px 20px; }
 }
