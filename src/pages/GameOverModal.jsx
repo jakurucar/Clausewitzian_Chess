@@ -110,7 +110,7 @@ export default function GameOverModal() {
             </div>
             {vcProgress.length > 0 && (
               <div style={{ marginTop: 8 }}>
-                <div className="cw-label" style={{ marginBottom: 4 }}>Your conditions</div>
+                <div className="cw-label" style={{ marginBottom: 4 }}>Victory condition:</div>
                 {vcProgress.map(({ vc, met }) => (
                   <div key={vc} style={{
                     display: 'flex', alignItems: 'center', gap: 6,
@@ -134,8 +134,11 @@ export default function GameOverModal() {
                 {opponentScores.PIECES} Pieces
               </div>
               {(opponentScores.Conditions?.length || opponentScores.Condition) && (
-                <div style={{ fontSize: 11, color: 'var(--fg-3)', marginTop: 6, fontStyle: 'italic' }}>
-                  {(opponentScores.Conditions ?? [opponentScores.Condition]).join(' + ')}
+                <div style={{ marginTop: 6 }}>
+                  <div className="cw-label" style={{ marginBottom: 2 }}>Victory condition:</div>
+                  <div style={{ fontSize: 11, color: 'var(--fg-3)', fontStyle: 'italic' }}>
+                    {(opponentScores.Conditions ?? [opponentScores.Condition]).join(' + ')}
+                  </div>
                 </div>
               )}
             </div>

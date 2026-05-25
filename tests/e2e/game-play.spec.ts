@@ -803,3 +803,92 @@ test.describe('Socket timing: turn-gated controls', () => {
     await expect(active.getByRole('button', { name: 'Pass turn' })).toBeEnabled();
   });
 });
+
+// ─── C16: In-game settings summary ───────────────────────────────────────────
+
+test('C16: game settings panel toggles open and shows correct values', async ({ alice, bob }) => {
+  await loginAndSetup(alice, bob);
+
+  // Panel is hidden by default
+  await expect(alice.locator('.gp-settings-panel')).not.toBeVisible();
+
+  // Click the "Game settings" button to open it
+  await alice.getByRole('button', { name: 'Game settings' }).click();
+  await expect(alice.locator('.gp-settings-panel')).toBeVisible();
+
+  // Panel shows all four expected labels
+  await expect(alice.locator('.gp-settings-panel').getByText(/Victory condition/)).toBeVisible();
+  await expect(alice.locator('.gp-settings-panel').getByText(/Time control/)).toBeVisible();
+  await expect(alice.locator('.gp-settings-panel').getByText(/Max turns/)).toBeVisible();
+  await expect(alice.locator('.gp-settings-panel').getByText(/Friction/)).toBeVisible();
+
+  // Max turns shows the default value (20)
+  await expect(alice.locator('.gp-settings-panel').getByText('20')).toBeVisible();
+
+  // Click again to collapse
+  await alice.getByRole('button', { name: 'Game settings' }).click();
+  await expect(alice.locator('.gp-settings-panel')).not.toBeVisible();
+});
+
+// ─── C18: Move history log ────────────────────────────────────────────────────
+
+test('C18: move history panel toggles open and updates after a move', async ({ alice, bob }) => {
+  await loginAndSetup(alice, bob);
+
+  // Wait for Alice's turn — same guard used by score-accumulation.spec.ts.
+  // Pass enabled + piece visible = store hydrated and game is live.
+  await expect(alice.getByRole('button', { name: 'Pass turn' })).toBeEnabled({ timeout: 8_000 });
+  await expect(alice.locator('[data-piece]').first()).toBeVisible({ timeout: 8_000 });
+  await alice.waitForTimeout(300);
+
+  // Panel is hidden by default
+  await expect(alice.locator('.gp-history-panel')).not.toBeVisible();
+
+  // Open the panel
+  await alice.getByRole('button', { name: 'Move history' }).click();
+  await expect(alice.locator('.gp-history-panel')).toBeVisible();
+
+  // No moves yet — shows empty state
+  await expect(alice.locator('.gp-history-panel__empty')).toBeVisible();
+
+  // Disable friction so the move is never blocked.
+  await alice.evaluate(() => { (window as any).__frictionOverride(null); }); // eslint-disable-line @typescript-eslint/no-explicit-any
+
+  // Make a move via the __onPieceDrop hook.
+  const moved = await alice.evaluate(() => {
+    const fn = (window as unknown as { __onPieceDrop?: (f: string, t: string) => boolean }).__onPieceDrop;
+    if (!fn) throw new Error('__onPieceDrop not found');
+    return fn('a2', 'a4');
+  });
+  expect(moved).toBe(true);
+
+  // Allow the React state flush and store update to settle.
+  await alice.waitForTimeout(300);
+
+  // Move history panel now shows the move (no longer empty).
+  await expect(alice.locator('.gp-history-panel__empty')).not.toBeVisible();
+  await expect(alice.locator('.gp-history-panel__move').first()).toBeVisible();
+
+  // The move notation appears in the panel.
+  await expect(alice.locator('.gp-history-panel__scroll')).toContainText('a4');
+
+  // Close the panel.
+  await alice.getByRole('button', { name: 'Move history' }).click();
+  await expect(alice.locator('.gp-history-panel')).not.toBeVisible();
+});
+
+// ─── C22: Connection indicator ────────────────────────────────────────────────
+
+test('C22: connection dot appears near opponent name and is green by default', async ({ alice, bob }) => {
+  await loginAndSetup(alice, bob);
+
+  // Wait for the game to be live.
+  await expect(alice.getByRole('button', { name: 'Pass turn' })).toBeEnabled({ timeout: 8_000 });
+
+  // Connection dot is visible in the opponent section.
+  await expect(alice.locator('.cw-conn-dot')).toBeVisible();
+
+  // Dot starts in the connected (green) state.
+  await expect(alice.locator('.cw-conn-dot--on')).toBeVisible();
+  await expect(alice.locator('.cw-conn-dot--off')).not.toBeVisible();
+});

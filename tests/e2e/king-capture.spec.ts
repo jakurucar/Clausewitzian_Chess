@@ -154,10 +154,12 @@ test.describe('King capture → game-over modal (B-11)', () => {
 
     // Winner (Alice) must have a non-zero King Capture score — vcKing is true
     // after capturing the king, so the modal renders "✓ King Capture" (not "— King Capture").
-    // A race condition that delivers scores too late would leave vcKing=false and render "—".
-    await expect(alice.locator('.mo-card').getByText(/✓.*King Capture/)).toBeVisible();
+    // .first() — the modal renders vcKing in two places (raw scores block + vcProgress);
+    // both show ✓, causing a strict mode violation without the disambiguator.
+    await expect(alice.locator('.mo-card').getByText(/✓.*King Capture/).first()).toBeVisible();
 
     // Bob (the loser) did not capture a king, so his vcKing is false → "— King Capture".
+    // "—" only appears in the raw scores block (vcProgress uses "✗"), so no ambiguity.
     await expect(bob.locator('.mo-card').getByText(/—.*King Capture/)).toBeVisible();
   });
 
@@ -271,7 +273,8 @@ test.describe('King capture → game-over modal (B-11)', () => {
 
     // The black player (whoever captured) gets vcKing=true → "✓ King Capture".
     // The white player (whose king was captured) gets vcKing=false → "— King Capture".
-    await expect(blackPage.locator('.mo-card').getByText(/✓.*King Capture/)).toBeVisible();
+    // .first() — modal renders vcKing in two places; need to disambiguate for strict mode.
+    await expect(blackPage.locator('.mo-card').getByText(/✓.*King Capture/).first()).toBeVisible();
     await expect(whitePage.locator('.mo-card').getByText(/—.*King Capture/)).toBeVisible();
   });
 

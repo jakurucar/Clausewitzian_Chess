@@ -148,6 +148,10 @@ export default function Play() {
   const initialScoresSent = useRef(false);
 
   const [showVC, setShowVC] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
+  const [moveHistory, setMoveHistory] = useState([]);
+  const [opponentConnected, setOpponentConnected] = useState(true);
   const [boardFlipped, setBoardFlipped] = useState(false);
   const [turnKey, setTurnKey] = useState(0);
   const [toastMessage, setToastMessage] = useState('');
@@ -155,6 +159,7 @@ export default function Play() {
   const [deviationSquare, setDeviationSquare] = useState(null);
   const [displayClock, setDisplayClock] = useState({ white: null, black: null });
   const flaggedRef = useRef(false);
+  const historyScrollRef = useRef(null);
 
   const dismissToast = useCallback(() => setToastVisible(false), []);
   const prevIsMyTurnRef = useRef(false);
@@ -165,9 +170,20 @@ export default function Play() {
       setDeviationSquare(null);
     }
     prevIsMyTurnRef.current = isMyTurn;
-  }, [isMyTurn]);
+    document.title = isMyTurn && !gameOver
+      ? 'Your turn — Clausewitzian Chess'
+      : 'Clausewitzian Chess';
+    return () => { document.title = 'Clausewitzian Chess'; };
+  }, [isMyTurn, gameOver]);
 
   useGameEvents(rulesRef, pendingMoveRef);
+
+  // C22: opponent connection indicator — mark disconnected on opponentdropped.
+  useEffect(() => {
+    const onDrop = (msg) => { if (msg.gameId === gameId) setOpponentConnected(false); };
+    socket.on('opponentdropped', onDrop);
+    return () => socket.off('opponentdropped', onDrop);
+  }, [gameId]);
 
   // Sync display clock from store when server emits clockSync
   useEffect(() => {
@@ -301,6 +317,7 @@ export default function Play() {
       () => rulesRef.current?.forceEnd());
     setScores(newScores);
     useGameStore.getState().setMoveNumber(rulesRef.current.get_move_number());
+    setMoveHistory(prev => [...prev, move.san]);
 
     socket.emit('move', { userId: playerName, move, gameId, board: fen, friction: frictionAnnotation });
     // sendscores payload: userId (lowercase d) — server auth checks msg.userId
@@ -462,6 +479,7 @@ export default function Play() {
     checkScoresPass(newScores, rulesRef.current);
     setScores(newScores);
     useGameStore.getState().setMoveNumber(rulesRef.current.get_move_number());
+    setMoveHistory(prev => [...prev, '--']);
 
     socket.emit('move', { userId: playerName, move: 'pass', gameId, board: fen, friction: passAnnotation });
     // sendscores payload: userId (lowercase d) — server auth checks msg.userId
@@ -530,14 +548,12 @@ export default function Play() {
   const myClockMs = isTimed ? (displayClock[playerColor] ?? null) : null;
   const oppColor = playerColor === 'white' ? 'black' : 'white';
   const oppClockMs = isTimed ? (displayClock[oppColor] ?? null) : null;
-  // Memoized so rulesRef.current.history() is not called on every render.
-  // Keyed on moveNumber from the store — incremented by both executeMove and
-  // the opponent's move handler — so the slice stays current without polling.
-  const recentHistory = useMemo(
-    () => rulesRef.current?.history().slice(-3).join(' · ') || '—',
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [moveNumber],
-  );
+  // Auto-scroll history panel to the latest move when it opens or updates.
+  useEffect(() => {
+    if (showHistory && historyScrollRef.current) {
+      historyScrollRef.current.scrollTop = historyScrollRef.current.scrollHeight;
+    }
+  }, [moveHistory, showHistory]);
 
   return (
     <div className="gp-page">
@@ -576,9 +592,16 @@ export default function Play() {
           </div>
         </div>
 
-        <div className="gp-player gp-player--right">
+        <div className={`gp-player gp-player--right${!isMyTurn && !gameOver ? ' gp-player--thinking' : ''}`}>
           <div>
-            <div className="gp-player__name">{opponentName ?? 'Opponent'}</div>
+            <div className="gp-player__name">
+              {opponentName ?? 'Opponent'}
+              <span
+                className={`cw-conn-dot${opponentConnected ? ' cw-conn-dot--on' : ' cw-conn-dot--off'}`}
+                title={opponentConnected ? 'Connected' : 'Disconnected'}
+                aria-label={opponentConnected ? 'Opponent connected' : 'Opponent disconnected'}
+              />
+            </div>
             <div className="gp-player__meta">their side</div>
             {isTimed && (
               <div className={`gp-clock${!isMyTurn && oppClockMs != null && oppClockMs < 30000 ? ' gp-clock--urgent' : ''}`}>
@@ -586,7 +609,7 @@ export default function Play() {
               </div>
             )}
           </div>
-          <div className="cw-avatar cw-avatar--opp">{initials(opponentName)}</div>
+          <div className={`cw-avatar cw-avatar--opp${!isMyTurn && !gameOver ? ' cw-avatar--thinking' : ''}`}>{initials(opponentName)}</div>
         </div>
 
         {/* Settings buttons — inside header grid to avoid absolute overlap */}
@@ -663,6 +686,7 @@ export default function Play() {
           {victoryConditions?.[0] && (
             <VCProgressBar vc={victoryConditions[0]} scores={scores} opponentScores={opponentScores} />
           )}
+          <div className="gp-cap__list">{scores.vcChecks} / 3</div>
         </div>
         <div className="gp-lastmove">
           <span className="cw-mono cw-fg-3">Victory condition{victoryConditions?.length > 1 ? 's' : ''}:</span>
@@ -672,8 +696,27 @@ export default function Play() {
           {victoryConditions?.[1] && (
             <VCProgressBar vc={victoryConditions[1]} scores={scores} opponentScores={opponentScores} />
           )}
+          <div className="gp-cap__list">{scores.vcMaterial}</div>
         </div>
       </div>
+
+      {/* Move history panel — collapsible */}
+      {showHistory && (
+        <div className="gp-history-panel" aria-label="Move history">
+          <div className="gp-history-panel__scroll" ref={historyScrollRef}>
+            {moveHistory.length === 0 ? (
+              <span className="gp-history-panel__empty">No moves yet.</span>
+            ) : (
+              moveHistory.map((move, i) => (
+                <span key={i} className={`gp-history-panel__move${i === moveHistory.length - 1 ? ' gp-history-panel__move--latest' : ''}`}>
+                  <span className="gp-history-panel__num">{i + 1}.</span>
+                  {move}
+                </span>
+              ))
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Bottom drawers */}
       <div className="gp-bottom">
@@ -681,12 +724,51 @@ export default function Play() {
           <span className="cw-drawer-btn__icon">◆</span>
           Your victory condition
         </button>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <span style={{ fontSize: 12, color: 'var(--fg-3)', fontFamily: 'var(--font-mono)', alignSelf: 'center' }}>
-            {recentHistory}
-          </span>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <button
+            className="cw-drawer-btn"
+            onClick={() => setShowHistory(s => !s)}
+            aria-expanded={showHistory}
+          >
+            <span className="cw-drawer-btn__icon">≡</span>
+            Move history
+          </button>
+          <button
+            className="cw-drawer-btn"
+            onClick={() => setShowSettings(s => !s)}
+            aria-expanded={showSettings}
+          >
+            <span className="cw-drawer-btn__icon">⚙</span>
+            Game settings
+          </button>
         </div>
       </div>
+
+      {/* In-game settings summary — collapsible read-only panel */}
+      {showSettings && (
+        <div className="gp-settings-panel" aria-label="Game settings summary">
+          <div className="gp-settings-panel__row">
+            <span className="cw-label">Victory condition{(victoryConditions?.length ?? 0) > 1 ? 's' : ''}</span>
+            <span className="cw-mono" style={{ fontSize: 13 }}>{victoryConditions?.join(' + ') || '—'}</span>
+          </div>
+          <div className="gp-settings-panel__row">
+            <span className="cw-label">Time control</span>
+            <span className="cw-mono" style={{ fontSize: 13 }}>
+              {clockPreset === 'untimed' || !clockPreset ? 'Untimed' : clockPreset.charAt(0).toUpperCase() + clockPreset.slice(1)}
+            </span>
+          </div>
+          <div className="gp-settings-panel__row">
+            <span className="cw-label">Max turns</span>
+            <span className="cw-mono" style={{ fontSize: 13 }}>{maxTurns}</span>
+          </div>
+          <div className="gp-settings-panel__row">
+            <span className="cw-label">Friction</span>
+            <span className="cw-mono" style={{ fontSize: 13 }}>
+              {caps && Object.values(caps).some(c => c.friction) ? 'On' : 'Off'}
+            </span>
+          </div>
+        </div>
+      )}
 
       {showVC && (
         <VCDrawerModal
