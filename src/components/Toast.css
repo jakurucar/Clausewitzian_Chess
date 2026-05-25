@@ -1,0 +1,21 @@
+.cw-toast {
+  position: fixed;
+  top: 1.25rem;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #1a1a2e;
+  color: #e0e0e0;
+  border: 1px solid #4a4a6a;
+  border-radius: 6px;
+  padding: 0.6rem 1.2rem;
+  font-size: 0.9rem;
+  z-index: 1000;
+  white-space: nowrap;
+  animation: cw-toast-in 0.15s ease-out;
+  pointer-events: none;
+}
+
+@keyframes cw-toast-in {
+  from { opacity: 0; transform: translateX(-50%) translateY(-6px); }
+  to   { opacity: 1; transform: translateX(-50%) translateY(0); }
+}

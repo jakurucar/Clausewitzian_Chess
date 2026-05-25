@@ -17,14 +17,21 @@ import {
   getCurrentFrictionPiece as fpGetCurrent,
   getNextFrictionPiece as fpGetNext,
   getFrictionPieceByVal,
-  isFrictionBlocked,
+  resolveFriction,
+  setFrictionRandom,
+  resetFrictionRandom,
 } from '../game/friction';
+import Toast from '../components/Toast';
 import GameOverModal from './GameOverModal';
 import VCDrawerModal from './VCDrawerModal';
 
 const FRICTION_PIECE_CHARS = {
   Pawn: '♟', Rook: '♜', Bishop: '♝', Knight: '♞', Queen: '♛', King: '♚',
 };
+const FP_LETTER_MAP = {
+  Pawn: 'P', Knight: 'N', Bishop: 'B', Rook: 'R', Queen: 'Q', King: 'K',
+};
+const OUTCOME_LETTER_MAP = { normal: 'n', deviated: 'd', blocked: 'b' };
 const VCS = ['King Capture', 'Three Check', 'Most Material', 'Most Pieces'];
 const _testVC = import.meta.env?.VITE_TEST_VC;
 const _pickVC = () => _testVC !== undefined && _testVC !== ''
@@ -62,11 +69,17 @@ export default function Play() {
   const [showVC, setShowVC] = useState(false);
   const [boardFlipped, setBoardFlipped] = useState(false);
   const [turnKey, setTurnKey] = useState(0);
+  const [toastMessage, setToastMessage] = useState('');
+  const [toastVisible, setToastVisible] = useState(false);
+  const [deviationSquare, setDeviationSquare] = useState(null);
+
+  const dismissToast = useCallback(() => setToastVisible(false), []);
   const prevIsMyTurnRef = useRef(false);
 
   useEffect(() => {
     if (isMyTurn && !prevIsMyTurnRef.current) {
       setTurnKey(k => k + 1);
+      setDeviationSquare(null);
     }
     prevIsMyTurnRef.current = isMyTurn;
   }, [isMyTurn]);
@@ -160,7 +173,7 @@ export default function Play() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [actualFEN, playerColor]);
 
-  const executeMove = useCallback((move) => {
+  const executeMove = useCallback((move, frictionAnnotation) => {
     if (!rulesRef.current) return;
     const fen = rulesRef.current.fen();
     const currentCaps = useGameStore.getState().pieceCapabilities || pieceCapabilitiesDefault;
@@ -178,7 +191,7 @@ export default function Play() {
     setScores(newScores);
     useGameStore.getState().setMoveNumber(rulesRef.current.get_move_number());
 
-    socket.emit('move', { userId: playerName, move, gameId, board: fen });
+    socket.emit('move', { userId: playerName, move, gameId, board: fen, friction: frictionAnnotation });
     // sendscores payload: userId (lowercase d) — server auth checks msg.userId
     socket.emit('sendscores', {
       userId: playerName, gameId, pColor: playerColor,
@@ -244,16 +257,35 @@ export default function Play() {
     if (!piece) return false;
 
     const currentCaps = useGameStore.getState().pieceCapabilities || pieceCapabilitiesDefault;
-    if (isFrictionBlocked(from, playerColor, currentCaps, rulesRef.current)) return false;
+
+    setDeviationSquare(null);
+    const frictionResult = resolveFriction(from, playerColor, currentCaps, rulesRef.current, to);
+    const frictionAnnotation = frictionResult.frictionPiece
+      ? `f${FP_LETTER_MAP[frictionResult.frictionPiece]}${OUTCOME_LETTER_MAP[frictionResult.outcome]}`
+      : undefined;
+
+    if (frictionResult.outcome === 'blocked') {
+      setToastMessage(`Your ${frictionResult.frictionPiece} was blocked by friction.`);
+      setToastVisible(true);
+      return false;
+    }
+
+    const actualTo = frictionResult.outcome === 'deviated' ? frictionResult.actualMove.to : to;
+
+    if (frictionResult.outcome === 'deviated') {
+      setDeviationSquare(actualTo);
+      setToastMessage(`Your ${frictionResult.frictionPiece} deviated to ${actualTo}!`);
+      setToastVisible(true);
+    }
 
     const isPromotion = piece.type === 'p' &&
-      ((playerColor === 'white' && to[1] === '8') ||
-       (playerColor === 'black' && to[1] === '1'));
-    const moveObj = isPromotion ? { from, to, promotion: 'q' } : { from, to };
+      ((playerColor === 'white' && actualTo[1] === '8') ||
+       (playerColor === 'black' && actualTo[1] === '1'));
+    const moveObj = isPromotion ? { from, to: actualTo, promotion: 'q' } : { from, to: actualTo };
 
     const result = rulesRef.current.move(moveObj);
     if (result) {
-      executeMove(result);
+      executeMove(result, frictionAnnotation);
       return true;
     }
 
@@ -262,7 +294,8 @@ export default function Play() {
     const pt = piece.type.toLowerCase();
     if (pt !== 'k' && pt !== 'n') {
       // rectifyIllegalMoves returns true when still blocked; invert for onPieceDrop (false = snap back)
-      return !rectifyIllegalMoves(from, to, piece.type, rulesRef.current, executeMove);
+      return !rectifyIllegalMoves(from, to, piece.type, rulesRef.current,
+        (move) => executeMove(move, frictionAnnotation));
     }
     return false;
   }, [isMyTurn, gameOver, playerColor, executeMove]);
@@ -277,17 +310,23 @@ export default function Play() {
     return () => { delete window.__onPieceDrop; };
   }, [handleDrop]);
 
-  // Test-only friction override — sets both the module singleton (which handleDrop reads
-  // via isFrictionBlocked) and the Zustand store (which drives the UI chip). Keeps them
-  // in sync. Exposed as window.__frictionOverride(piece) where piece is a FrictionPieceValue
-  // string ('Pawn' | 'Rook' | 'Bishop' | 'Knight' | 'Queen' | 'King') or null to clear.
+  // Test-only friction overrides — kept in sync between the module singleton and Zustand store.
+  // window.__frictionOverride(piece) — sets the friction piece (FrictionPieceValue | null)
+  // window.__setFrictionRandom(fn) — overrides the RNG used by resolveFriction (pass ()=>0.5 for deviated)
+  // window.__resetFrictionRandom() — restores Math.random
   useEffect(() => {
     if (!import.meta.env.VITE_TEST_MODE) return;
     window.__frictionOverride = (fp) => {
       fpSetCurrent(fp ?? null);
       setCurrentFrictionPiece(fpGetCurrent());
     };
-    return () => { delete window.__frictionOverride; };
+    window.__setFrictionRandom = (fn) => setFrictionRandom(fn);
+    window.__resetFrictionRandom = () => resetFrictionRandom();
+    return () => {
+      delete window.__frictionOverride;
+      delete window.__setFrictionRandom;
+      delete window.__resetFrictionRandom;
+    };
   }, [setCurrentFrictionPiece]);
 
   const handlePass = useCallback(() => {
@@ -297,6 +336,10 @@ export default function Play() {
 
     const fen = rulesRef.current.fen();
     const currentCaps = useGameStore.getState().pieceCapabilities || pieceCapabilitiesDefault;
+
+    // Capture friction piece before advancing — annotation records the piece active this turn.
+    const priorFP = fpGetCurrent();
+    const passAnnotation = priorFP ? `f${FP_LETTER_MAP[priorFP]}n` : undefined;
 
     setActualFEN(fen);
     setVisibleFEN(getVisibleFEN(fen, playerColor, currentCaps));
@@ -309,7 +352,7 @@ export default function Play() {
     setScores(newScores);
     useGameStore.getState().setMoveNumber(rulesRef.current.get_move_number());
 
-    socket.emit('move', { userId: playerName, move: 'pass', gameId, board: fen });
+    socket.emit('move', { userId: playerName, move: 'pass', gameId, board: fen, friction: passAnnotation });
     // sendscores payload: userId (lowercase d) — server auth checks msg.userId
     socket.emit('sendscores', {
       userId: playerName, gameId, pColor: playerColor,
@@ -458,6 +501,7 @@ export default function Play() {
 
       {/* Board */}
       <main className="gp-main">
+        <Toast message={toastMessage} visible={toastVisible} onDismiss={dismissToast} />
         {visibleFEN ? (
           <Chessboard options={{
             position: visibleFEN,
@@ -467,6 +511,9 @@ export default function Play() {
             onPieceDrop: handleDrop,
             allowDragging: isMyTurn && !gameOver,
             showNotation: true,
+            squareStyles: deviationSquare
+              ? { [deviationSquare]: { backgroundColor: 'rgba(255, 140, 0, 0.45)' } }
+              : undefined,
             boardStyle: { width: 'min(520px, calc(100vh - 300px))', height: 'auto' },
           }} />
         ) : (

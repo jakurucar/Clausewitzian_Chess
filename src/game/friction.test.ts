@@ -12,6 +12,7 @@ import {
   setFrictionRandom,
   resetFrictionRandom,
   createFrictionState,
+  resolveFriction,
   FrictionPieceValue,
 } from './friction';
 import { PieceCapabilities } from './piece-config';
@@ -923,5 +924,181 @@ describe('getNextFP — raw >= 6 clamp mutation guard (session 12)', () => {
   it('rand = 0 (raw=0) does not trigger clamp → "Pawn"', () => {
     setFrictionRandom(() => 0);
     expect(getNextFP()).toBe('Pawn');
+  });
+});
+
+// ─── resolveFriction ──────────────────────────────────────────────────────────
+
+function mockGameWithMoves(
+  piece: { type: string; color: string } | null,
+  movesFromSquare: Array<{ from: string; to: string }>,
+) {
+  return {
+    get: (_sq: string) => piece,
+    moves: (_opts: { verbose: true; square: string }) => movesFromSquare,
+  };
+}
+
+describe('resolveFriction — no friction applies', () => {
+  beforeEach(() => { resetFriction(); resetFrictionRandom(); });
+  afterEach(() => { resetFriction(); resetFrictionRandom(); });
+
+  it('returns normal when no piece at source', () => {
+    setCurrentFrictionPiece('Knight');
+    const game = mockGameWithMoves(null, []);
+    const r = resolveFriction('e4', 'white', capsWithFriction, game);
+    expect(r.outcome).toBe('normal');
+  });
+
+  it('returns normal when moved piece type does not match friction piece', () => {
+    setCurrentFrictionPiece('Knight');
+    // White rook at e4 — friction piece is Knight, rook is not Knight
+    const game = mockGameWithMoves({ type: 'r', color: 'w' }, [{ from: 'e4', to: 'e5' }]);
+    const r = resolveFriction('e4', 'white', capsWithFriction, game);
+    expect(r.outcome).toBe('normal');
+  });
+
+  it('returns normal when friction capability is false for the piece type', () => {
+    setCurrentFrictionPiece('Rook');
+    const game = mockGameWithMoves({ type: 'r', color: 'w' }, [{ from: 'a1', to: 'a5' }]);
+    const r = resolveFriction('a1', 'white', capsRookImmune, game);
+    expect(r.outcome).toBe('normal');
+  });
+
+  it('returns normal when friction piece is null (sticky-disabled mode)', () => {
+    setCurrentFrictionPiece(null);
+    const game = mockGameWithMoves({ type: 'n', color: 'w' }, [{ from: 'g1', to: 'f3' }]);
+    const r = resolveFriction('g1', 'white', capsWithFriction, game);
+    expect(r.outcome).toBe('normal');
+  });
+
+  it('frictionPiece in result reflects current friction piece even when no friction applies', () => {
+    setCurrentFrictionPiece('Queen');
+    const game = mockGameWithMoves({ type: 'p', color: 'w' }, []);
+    const r = resolveFriction('e2', 'white', capsWithFriction, game);
+    expect(r.frictionPiece).toBe('Queen');
+  });
+});
+
+describe('resolveFriction — normal outcome (roll < 1/3)', () => {
+  beforeEach(() => { resetFriction(); resetFrictionRandom(); });
+  afterEach(() => { resetFriction(); resetFrictionRandom(); });
+
+  it('roll=0 → normal', () => {
+    setCurrentFrictionPiece('Knight');
+    setFrictionRandom(() => 0);
+    const game = mockGameWithMoves({ type: 'n', color: 'w' }, [{ from: 'g1', to: 'f3' }, { from: 'g1', to: 'h3' }]);
+    const r = resolveFriction('g1', 'white', capsWithFriction, game);
+    expect(r.outcome).toBe('normal');
+    expect(r.actualMove).toBeUndefined();
+  });
+
+  it('roll=1/3 - epsilon → normal', () => {
+    setCurrentFrictionPiece('Knight');
+    setFrictionRandom(() => 1 / 3 - 0.0001);
+    const game = mockGameWithMoves({ type: 'n', color: 'w' }, [{ from: 'g1', to: 'f3' }, { from: 'g1', to: 'h3' }]);
+    const r = resolveFriction('g1', 'white', capsWithFriction, game);
+    expect(r.outcome).toBe('normal');
+  });
+});
+
+describe('resolveFriction — deviated outcome (1/3 ≤ roll < 2/3)', () => {
+  beforeEach(() => { resetFriction(); resetFrictionRandom(); });
+  afterEach(() => { resetFriction(); resetFrictionRandom(); });
+
+  it('roll=1/3 → deviated, actualMove is set', () => {
+    setCurrentFrictionPiece('Knight');
+    // First call is the outcome roll (1/3), second call picks the index (0)
+    let callCount = 0;
+    setFrictionRandom(() => callCount++ === 0 ? 1 / 3 : 0);
+    const game = mockGameWithMoves(
+      { type: 'n', color: 'w' },
+      [{ from: 'g1', to: 'f3' }, { from: 'g1', to: 'h3' }],
+    );
+    const r = resolveFriction('g1', 'white', capsWithFriction, game, 'f3');
+    expect(r.outcome).toBe('deviated');
+    expect(r.actualMove).toBeDefined();
+    // intendedTo='f3' filtered out; candidates=['h3']; pick index 0 → h3
+    expect(r.actualMove?.to).toBe('h3');
+  });
+
+  it('roll=2/3 - epsilon → deviated', () => {
+    setCurrentFrictionPiece('Knight');
+    let callCount = 0;
+    setFrictionRandom(() => callCount++ === 0 ? 2 / 3 - 0.0001 : 0);
+    const game = mockGameWithMoves(
+      { type: 'n', color: 'w' },
+      [{ from: 'g1', to: 'f3' }, { from: 'g1', to: 'h3' }],
+    );
+    const r = resolveFriction('g1', 'white', capsWithFriction, game, 'f3');
+    expect(r.outcome).toBe('deviated');
+  });
+
+  it('deviated: actualMove.from equals the source square', () => {
+    setCurrentFrictionPiece('Bishop');
+    let callCount = 0;
+    setFrictionRandom(() => callCount++ === 0 ? 0.5 : 0);
+    const game = mockGameWithMoves(
+      { type: 'b', color: 'w' },
+      [{ from: 'c1', to: 'd2' }, { from: 'c1', to: 'e3' }],
+    );
+    const r = resolveFriction('c1', 'white', capsWithFriction, game, 'd2');
+    expect(r.outcome).toBe('deviated');
+    expect(r.actualMove?.from).toBe('c1');
+  });
+
+  it('deviated: when intendedTo not provided, all candidates are eligible', () => {
+    setCurrentFrictionPiece('Rook');
+    let callCount = 0;
+    setFrictionRandom(() => callCount++ === 0 ? 0.5 : 0);
+    const candidates = [{ from: 'a1', to: 'a3' }, { from: 'a1', to: 'a5' }];
+    const game = mockGameWithMoves({ type: 'r', color: 'w' }, candidates);
+    const r = resolveFriction('a1', 'white', capsWithFriction, game);
+    expect(r.outcome).toBe('deviated');
+    expect(['a3', 'a5']).toContain(r.actualMove?.to);
+  });
+});
+
+describe('resolveFriction — blocked outcome (roll ≥ 2/3)', () => {
+  beforeEach(() => { resetFriction(); resetFrictionRandom(); });
+  afterEach(() => { resetFriction(); resetFrictionRandom(); });
+
+  it('roll=2/3 → blocked', () => {
+    setCurrentFrictionPiece('Pawn');
+    setFrictionRandom(() => 2 / 3);
+    const game = mockGameWithMoves({ type: 'p', color: 'w' }, [{ from: 'e2', to: 'e4' }]);
+    const r = resolveFriction('e2', 'white', capsWithFriction, game);
+    expect(r.outcome).toBe('blocked');
+    expect(r.actualMove).toBeUndefined();
+  });
+
+  it('roll approaching 1 → blocked', () => {
+    setCurrentFrictionPiece('Pawn');
+    setFrictionRandom(() => 0.9999);
+    const game = mockGameWithMoves({ type: 'p', color: 'w' }, [{ from: 'e2', to: 'e4' }]);
+    const r = resolveFriction('e2', 'white', capsWithFriction, game);
+    expect(r.outcome).toBe('blocked');
+  });
+});
+
+describe('resolveFriction — fallback to blocked when candidates empty after filter', () => {
+  beforeEach(() => { resetFriction(); resetFrictionRandom(); });
+  afterEach(() => { resetFriction(); resetFrictionRandom(); });
+
+  it('deviated roll but no legal moves → blocked', () => {
+    setCurrentFrictionPiece('Pawn');
+    setFrictionRandom(() => 0.5);
+    const game = mockGameWithMoves({ type: 'p', color: 'w' }, []);
+    const r = resolveFriction('e7', 'white', capsWithFriction, game, 'e8');
+    expect(r.outcome).toBe('blocked');
+  });
+
+  it('deviated roll but only legal move is the intended destination → blocked', () => {
+    setCurrentFrictionPiece('Pawn');
+    setFrictionRandom(() => 0.5);
+    // Only move is e2→e4 (the intended one); filter removes it → empty → blocked
+    const game = mockGameWithMoves({ type: 'p', color: 'w' }, [{ from: 'e2', to: 'e4' }]);
+    const r = resolveFriction('e2', 'white', capsWithFriction, game, 'e4');
+    expect(r.outcome).toBe('blocked');
   });
 });

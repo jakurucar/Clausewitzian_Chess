@@ -10,6 +10,13 @@ const socket = io({
   reconnectionDelay: 1000,
 });
 
+// Store the session token so Login.jsx can include it in the login emit.
+// The server emits this immediately on connect; storing it here ensures it's
+// available before the user (or test) clicks Connect.
+socket.on('sessionToken', (token) => {
+  sessionStorage.setItem('sessionToken', token);
+});
+
 // L-08: on reconnect, re-authenticate if we have a stored playerName and the
 // user is not on the login page (i.e. they refreshed mid-session).
 // sessionStorage is tab-scoped, so this reads the correct player's name (B-10).

@@ -1,5 +1,14 @@
 import { PieceCapabilities, ChessPiece } from './piece-config';
 
+export type FrictionOutcome = 'normal' | 'deviated' | 'blocked';
+
+export interface FrictionResult {
+  outcome: FrictionOutcome;
+  /** Only set when outcome === 'deviated'. */
+  actualMove?: { from: string; to: string };
+  frictionPiece: FrictionPieceValue | null;
+}
+
 export type FrictionPieceValue = 'Pawn' | 'Rook' | 'Bishop' | 'Knight' | 'Queen' | 'King';
 
 const chessPieces: Record<string, FrictionPieceValue> = {
@@ -132,4 +141,53 @@ export function isFrictionBlocked(
   game: { get(sq: string): { type: string; color: string } | null | undefined },
 ): boolean {
   return _default.isFrictionBlocked(source, playerColor, pieceCapabilities, game);
+}
+
+type GameWithMoves = {
+  get(sq: string): { type: string; color: string } | null | undefined;
+  moves(options: { verbose: true; square: string }): Array<{ from: string; to: string }>;
+};
+
+/**
+ * Three-state friction resolution. Called client-side before a move is submitted.
+ *
+ * If friction does not apply to the moving piece, returns outcome 'normal'.
+ * If friction applies, rolls _frictionRandom():
+ *   < 1/3  → normal
+ *   1/3–2/3 → deviated (random legal destination ≠ intendedTo; falls back to blocked if none)
+ *   ≥ 2/3  → blocked
+ */
+export function resolveFriction(
+  from: string,
+  playerColor: 'white' | 'black',
+  pieceCapabilities: PieceCapabilities,
+  game: GameWithMoves,
+  intendedTo?: string,
+): FrictionResult {
+  const frictionPiece = _default.getCurrentFrictionPiece();
+
+  if (!_default.isFrictionBlocked(from, playerColor, pieceCapabilities, game)) {
+    return { outcome: 'normal', frictionPiece };
+  }
+
+  const roll = _frictionRandom();
+
+  if (roll < 1 / 3) {
+    return { outcome: 'normal', frictionPiece };
+  }
+
+  if (roll < 2 / 3) {
+    const candidates = game
+      .moves({ verbose: true, square: from })
+      .filter((m) => m.to !== intendedTo);
+
+    if (candidates.length === 0) {
+      return { outcome: 'blocked', frictionPiece };
+    }
+
+    const pick = candidates[Math.min(Math.floor(_frictionRandom() * candidates.length), candidates.length - 1)];
+    return { outcome: 'deviated', actualMove: { from, to: pick.to }, frictionPiece };
+  }
+
+  return { outcome: 'blocked', frictionPiece };
 }

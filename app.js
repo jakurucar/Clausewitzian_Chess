@@ -39,6 +39,18 @@ const { v4: uuidv4 } = require('uuid');
 const helmet = require('helmet');
 const { isValidUsername } = require('./lib/usernames.js');
 const { validateMoveIntegrity } = require('./lib/integrity.js');
+const { replayAndValidate, detectMismatches } = require('./lib/scoreReplay.js');
+let _clausewitzianRulesClass = null;
+function getClausewitzianRules() {
+  if (!_clausewitzianRulesClass) {
+    try {
+      _clausewitzianRulesClass = require('./dist/lib/clausewitzian-rules').ClausewitzianRules;
+    } catch (e) {
+      console.warn('[scoreReplay] dist/lib/clausewitzian-rules not available — score validation skipped:', e.message);
+    }
+  }
+  return _clausewitzianRulesClass;
+}
 let app = express();
 app.use(
     helmet({
@@ -1240,10 +1252,15 @@ io.on('connection', function (socket) {
             activeGames[msg.gameId].moveCount = (activeGames[msg.gameId].moveCount || 0) + 1;
             if (msg.move && msg.move !== 'pass' && typeof msg.move === 'object') {
                 activeGames[msg.gameId].moves = activeGames[msg.gameId].moves || [];
-                activeGames[msg.gameId].moves.push({ from: msg.move.from, to: msg.move.to, san: msg.move.san });
+                const moveEntry = { from: msg.move.from, to: msg.move.to, san: msg.move.san };
+                if (msg.move.captured !== undefined) moveEntry.captured = msg.move.captured;
+                if (msg.friction !== undefined) moveEntry.friction = msg.friction;
+                activeGames[msg.gameId].moves.push(moveEntry);
             } else if (msg.move === 'pass') {
                 activeGames[msg.gameId].moves = activeGames[msg.gameId].moves || [];
-                activeGames[msg.gameId].moves.push('pass');
+                const passEntry = { pass: true };
+                if (msg.friction !== undefined) passEntry.friction = msg.friction;
+                activeGames[msg.gameId].moves.push(passEntry);
             }
             // Broadcast updated game summary to all lobby users so the sidebar stays live
             const g = activeGames[msg.gameId];
@@ -1296,6 +1313,26 @@ io.on('connection', function (socket) {
             if (!fenOk(msg.actualFEN) || !fenOk(msg.myVisibleFEN)) {
                 socket.emit('autherror', { event: 'sendscores', message: 'invalid FEN payload' });
                 return;
+            }
+        }
+
+        // Soft score validation: replay stored moves through ClausewitzianRules and compare.
+        // Mismatches are logged but scores are relayed unchanged — hard rejection deferred.
+        if (msg.gameId && activeGames[msg.gameId] && msg.scores) {
+            const CR = getClausewitzianRules();
+            if (CR) {
+                try {
+                    const storedMoves = activeGames[msg.gameId].moves || [];
+                    const senderColor = getPlayerColor(msg.gameId, socket.userId);
+                    const replayed = replayAndValidate(storedMoves, CR);
+                    const reported = { ...msg.scores, pColor: senderColor };
+                    const mismatches = detectMismatches(replayed, reported);
+                    if (mismatches.length > 0) {
+                        console.warn('[scoreReplay] mismatch', msg.gameId, mismatches);
+                    }
+                } catch (e) {
+                    console.warn('[scoreReplay] replay error:', e.message);
+                }
             }
         }
 
