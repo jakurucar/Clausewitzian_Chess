@@ -1,5 +1,4 @@
-import { useEffect, useRef, useCallback, useState, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useRef, useCallback, useState } from 'react';
 import { Chessboard } from 'react-chessboard';
 import socket from '../socket';
 import { useConnectionStore } from '../store/connectionStore';
@@ -9,14 +8,13 @@ import { ClausewitzianRules } from '../lib/clausewitzian-rules';
 import { getVisibleFEN } from '../game/fog';
 import { pieceCapabilitiesDefault } from '../game/piece-config';
 import { rectifyIllegalMoves } from '../game/rectify';
-import { checkScores, checkScoresPass, showVictories } from '../game/victory';
+import { checkScores, checkScoresPass } from '../game/victory';
 import {
   advanceFriction,
   setCurrentFrictionPiece as fpSetCurrent,
   setNextFrictionPiece as fpSetNext,
   getCurrentFrictionPiece as fpGetCurrent,
   getNextFrictionPiece as fpGetNext,
-  getFrictionPieceByVal,
   resolveFriction,
   setFrictionRandom,
   resetFrictionRandom,
@@ -129,17 +127,17 @@ function VCProgressBar({ vc, scores, opponentScores }) {
 }
 
 export default function Play() {
-  const navigate = useNavigate();
   const { playerName, gameId, playerColor, opponentName } = useConnectionStore();
   const store = useGameStore();
   const {
-    actualFEN, visibleFEN, currentFrictionPiece, nextFrictionPiece,
+    actualFEN, visibleFEN, currentFrictionPiece,
     pieceCapabilities, scores, opponentScores, victoryConditions, gameOver, isMyTurn,
-    maxTurns, maxVCs, dualKingCapture, moveNumber,
+    maxTurns, maxVCs, moveNumber, moveHistory,
     clock, clockPreset,
     setActualFEN, setVisibleFEN, setVictoryConditions,
     setCurrentFrictionPiece, setNextFrictionPiece,
     setScores, setGameOver, setGameEndReason, setSentScores, setIsMyTurn, setResignedByMe,
+    appendMove,
   } = store;
 
   const rulesRef = useRef(null);
@@ -150,8 +148,9 @@ export default function Play() {
   const [showVC, setShowVC] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
-  const [moveHistory, setMoveHistory] = useState([]);
   const [opponentConnected, setOpponentConnected] = useState(true);
+  const [lastOpponentChat, setLastOpponentChat] = useState(null);
+  const [showChat, setShowChat] = useState(false);
   const [boardFlipped, setBoardFlipped] = useState(false);
   const [turnKey, setTurnKey] = useState(0);
   const [toastMessage, setToastMessage] = useState('');
@@ -183,6 +182,18 @@ export default function Play() {
     const onDrop = (msg) => { if (msg.gameId === gameId) setOpponentConnected(false); };
     socket.on('opponentdropped', onDrop);
     return () => socket.off('opponentdropped', onDrop);
+  }, [gameId]);
+
+  // C6: quick-chat — show incoming emoji, auto-clear after 4s.
+  useEffect(() => {
+    const onChat = (msg) => {
+      if (msg.gameId !== gameId) return;
+      setLastOpponentChat(msg.emoji);
+      const t = setTimeout(() => setLastOpponentChat(null), 4000);
+      return () => clearTimeout(t);
+    };
+    socket.on('quickchat', onChat);
+    return () => socket.off('quickchat', onChat);
   }, [gameId]);
 
   // Sync display clock from store when server emits clockSync
@@ -317,7 +328,7 @@ export default function Play() {
       () => rulesRef.current?.forceEnd());
     setScores(newScores);
     useGameStore.getState().setMoveNumber(rulesRef.current.get_move_number());
-    setMoveHistory(prev => [...prev, move.san]);
+    appendMove(move.san);
 
     socket.emit('move', { userId: playerName, move, gameId, board: fen, friction: frictionAnnotation });
     // sendscores payload: userId (lowercase d) — server auth checks msg.userId
@@ -376,7 +387,7 @@ export default function Play() {
       setSentScores(true);
     }
   }, [gameId, playerName, playerColor, setActualFEN, setVisibleFEN, setScores,
-    setIsMyTurn, setGameOver, setGameEndReason, setSentScores]);
+    setIsMyTurn, setGameOver, setGameEndReason, setSentScores, appendMove]);
 
   const handleDrop = useCallback(({ sourceSquare: from, targetSquare: to }) => {
     if (!isMyTurn || gameOver || !rulesRef.current) return false;
@@ -479,7 +490,7 @@ export default function Play() {
     checkScoresPass(newScores, rulesRef.current);
     setScores(newScores);
     useGameStore.getState().setMoveNumber(rulesRef.current.get_move_number());
-    setMoveHistory(prev => [...prev, '--']);
+    appendMove('--');
 
     socket.emit('move', { userId: playerName, move: 'pass', gameId, board: fen, friction: passAnnotation });
     // sendscores payload: userId (lowercase d) — server auth checks msg.userId
@@ -511,7 +522,7 @@ export default function Play() {
       setSentScores(true);
     }
   }, [isMyTurn, gameOver, gameId, playerName, playerColor,
-    setActualFEN, setVisibleFEN, setScores, setIsMyTurn, setGameOver, setGameEndReason, setSentScores]);
+    setActualFEN, setVisibleFEN, setScores, setIsMyTurn, setGameOver, setGameEndReason, setSentScores, appendMove]);
 
   const handleResign = useCallback(() => {
     // Resign flow: emit resign → comparescores in sequence. The opponent receives
@@ -540,6 +551,10 @@ export default function Play() {
     setGameOver(true);
   }, [gameId, playerName, playerColor,
     setSentScores, setResignedByMe, setGameEndReason, setGameOver]);
+
+  const handleQuickChat = useCallback((emoji) => {
+    socket.emit('quickchat', { userId: playerName, gameId, emoji });
+  }, [gameId, playerName]);
 
   const fpChar = currentFrictionPiece ? FRICTION_PIECE_CHARS[currentFrictionPiece] ?? '?' : '?';
   const currentMoveNum = rulesRef.current?.get_move_number() ?? moveNumber ?? 1;
@@ -609,7 +624,12 @@ export default function Play() {
               </div>
             )}
           </div>
-          <div className={`cw-avatar cw-avatar--opp${!isMyTurn && !gameOver ? ' cw-avatar--thinking' : ''}`}>{initials(opponentName)}</div>
+          <div style={{ position: 'relative', display: 'inline-block' }}>
+            <div className={`cw-avatar cw-avatar--opp${!isMyTurn && !gameOver ? ' cw-avatar--thinking' : ''}`}>{initials(opponentName)}</div>
+            {lastOpponentChat && (
+              <span className="cw-chat-bubble" aria-live="polite">{lastOpponentChat}</span>
+            )}
+          </div>
         </div>
 
         {/* Settings buttons — inside header grid to avoid absolute overlap */}
@@ -741,8 +761,33 @@ export default function Play() {
             <span className="cw-drawer-btn__icon">⚙</span>
             Game settings
           </button>
+          <button
+            className="cw-drawer-btn"
+            onClick={() => setShowChat(s => !s)}
+            aria-expanded={showChat}
+            disabled={gameOver}
+          >
+            <span className="cw-drawer-btn__icon">💬</span>
+            Quick chat
+          </button>
         </div>
       </div>
+
+      {/* Quick-chat emoji palette */}
+      {showChat && !gameOver && (
+        <div className="gp-chat-palette" aria-label="Quick chat">
+          {['👍', '👎', '🤝', '😮', '♟', '⏳'].map(emoji => (
+            <button
+              key={emoji}
+              className="cw-btn cw-btn--ghost cw-chat-emoji"
+              onClick={() => { handleQuickChat(emoji); setShowChat(false); }}
+              aria-label={`Send ${emoji}`}
+            >
+              {emoji}
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* In-game settings summary — collapsible read-only panel */}
       {showSettings && (

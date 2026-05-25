@@ -2,6 +2,7 @@ import { create } from 'zustand';
 
 export const useGameStore = create((set) => ({
   // Play phase
+  moveHistory: [],              // SAN strings for every move in the game (own + opponent)
   actualFEN: null,
   visibleFEN: null,
   currentFrictionPiece: null,   // FrictionPieceValue string e.g. 'Pawn'
@@ -30,6 +31,8 @@ export const useGameStore = create((set) => ({
   clockPreset: 'untimed',
 
   // Setters
+  appendMove: (san) => set((state) => ({ moveHistory: [...state.moveHistory, san] })),
+  resetMoveHistory: () => set({ moveHistory: [] }),
   setActualFEN: (fen) => set({ actualFEN: fen }),
   setVisibleFEN: (fen) => set({ visibleFEN: fen }),
   setPieceCapabilities: (caps) => set({ pieceCapabilities: caps }),

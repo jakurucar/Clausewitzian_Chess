@@ -15,13 +15,13 @@ const REASON_LABELS = {
 
 export default function GameOverModal() {
   const navigate = useNavigate();
-  const { playerName, gameId, playerColor, setPhase } = useConnectionStore();
+  const { playerName, gameId, setPhase } = useConnectionStore();
   const {
     scores, opponentScores, victoryConditions, gameEndReason, resignedByMe,
     setGameOver, setGameEndReason, setSentScores, setMeReady,
     setOpponentReady, setActualFEN, setVisibleFEN,
     setScores, setOpponentScores, setVictoryConditions, setDualKingCapture, setIsMyTurn,
-    setSetupFEN, setTheirStartFEN, setResignedByMe,
+    setSetupFEN, setTheirStartFEN, setResignedByMe, resetMoveHistory,
   } = useGameStore();
   const { setInviteState, setPendingInvite, setSentInviteTo } = useLobbyStore();
 
@@ -48,6 +48,7 @@ export default function GameOverModal() {
     setActualFEN(null);
     setVisibleFEN(null);
     setScores({ vcKing: false, vcChecks: 0, vcMaterial: 0, vcPieces: 0 });
+    resetMoveHistory();
     setOpponentScores(null);
     setVictoryConditions([]);
     setDualKingCapture(false);

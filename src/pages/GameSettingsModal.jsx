@@ -173,7 +173,7 @@ function ContestedCallout({ path, opName, opValue, onUseTheirs, onSplit, onUseSt
 function MatchTab({
   turns, budget, fullFog, activePreset, maxVCs, clockPreset,
   myMark, opMark, opName, markValues, myColor, opColor,
-  onTurnsChange, onBudgetChange, onPresetPick, onFullFogChange,
+  onTurnsChange, onBudgetChange, onPresetPick, _onFullFogChange,
   onMaxVCsChange, onClockPresetChange,
   onResolve,
 }) {
@@ -335,7 +335,7 @@ function MatchTab({
 
 function PiecesTab({
   caps, selectedPiece, side, piecePreset, fullFog,
-  myMark, opMark, opName, markValues, myColor, opColor,
+  myMark, opMark, opName, markValues, _myColor, opColor,
   onSelectPiece, onSideChange, onPiecePresetApply, onCapChange, onFullFogChange,
   onResolve,
 }) {

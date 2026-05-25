@@ -43,6 +43,9 @@ export function makeOnMove(rulesRef, pendingMoveRef, playerName, gameId, playerC
     }
     if (!result) return;
 
+    const moveSan = (moveData === 'pass' || moveData?.san === '--') ? '--' : (result.san ?? '--');
+    useGameStore.getState().appendMove(moveSan);
+
     const fen = rulesRef.current.fen();
     const caps = useGameStore.getState().pieceCapabilities || pieceCapabilitiesDefault;
     useGameStore.getState().setActualFEN(fen);

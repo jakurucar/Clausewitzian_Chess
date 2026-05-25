@@ -83,8 +83,8 @@ export default function Setup({ elementFromPoint = document.elementFromPoint.bin
       c += 1;
     }
     return { budget: b, pieceCount: c };
-  // pieceCapabilities in deps triggers recompute when caps change; getPieceValueLive reads via getState() for freshness.
-  // Do NOT remove pieceCapabilities from this array — it looks unused but is load-bearing for dynamic budget recalculation.
+  // pieceCapabilities triggers recompute when caps change; getPieceValueLive reads via getState() for freshness.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [position, pieceCapabilities]);
 
   const naturalOrientation = playerColor ?? 'white';

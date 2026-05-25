@@ -507,7 +507,7 @@ io.on('connection', function (socket) {
     });
 
     // Client OR Server is disconnecting, but can still be leaving rooms
-    socket.on('disconnecting', function (reason) {
+    socket.on('disconnecting', function (_reason) {
         // TODO: can use this if you want to know the socket is about to be fully disconnected
     });
 
@@ -805,6 +805,20 @@ io.on('connection', function (socket) {
         socket.to(msg.gameId).emit('resign', msg);
         io.to('spectator:' + msg.gameId).emit('gameover', msg);
         deleteActiveAndUserGamesSafely(msg.gameId);
+    });
+
+    socket.on('quickchat', function (msg) {
+        if (msg.userId !== socket.userId) {
+            socket.emit('autherror', { event: 'quickchat', message: 'userId mismatch' });
+            return;
+        }
+        const playerColor = getPlayerColor(msg.gameId, socket.userId);
+        if (!playerColor) {
+            socket.emit('autherror', { event: 'quickchat', message: 'not a participant in this game' });
+            return;
+        }
+        socket.to(msg.gameId).emit('quickchat', msg);
+        io.to('spectator:' + msg.gameId).emit('quickchat', msg);
     });
 
     socket.on('tolobby', function (msg) {

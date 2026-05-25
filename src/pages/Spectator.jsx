@@ -73,7 +73,7 @@ function FeaturedCard({ game, spectatorState, gameEnded }) {
     return (
       <div style={{
         background: 'var(--panel)', backdropFilter: 'blur(20px)',
-        border: '1px solid var(--line)', borderRadius: 18, padding: 20,
+        borderRadius: 18, padding: 20,
         display: 'flex', alignItems: 'center', justifyContent: 'center',
         minHeight: 400,
         fontSize: 14, color: 'var(--fg-3)', fontFamily: 'var(--font-body)',

@@ -758,3 +758,32 @@
   /* Lobby header + Setup header: tighten horizontal padding */
   .lb-header, .su-header { padding: 16px 20px; }
 }
+
+/* ── Quick-chat ─────────────────────────────────────────────── */
+.gp-chat-palette {
+  display: flex; gap: 8px; flex-wrap: wrap;
+  padding: 10px 16px;
+  background: rgba(255,255,255,0.04);
+  border-radius: var(--r-md);
+  margin-top: 4px;
+}
+.cw-chat-emoji {
+  font-size: 22px; line-height: 1;
+  padding: 6px 10px;
+  min-width: unset;
+  border-radius: var(--r-sm);
+}
+.cw-chat-bubble {
+  position: absolute;
+  top: -24px; right: -8px;
+  font-size: 20px; line-height: 1;
+  background: rgba(255,255,255,0.08);
+  border-radius: var(--r-pill);
+  padding: 2px 6px;
+  pointer-events: none;
+  animation: cw-chat-pop 0.2s ease-out;
+}
+@keyframes cw-chat-pop {
+  from { opacity: 0; transform: scale(0.6); }
+  to   { opacity: 1; transform: scale(1); }
+}

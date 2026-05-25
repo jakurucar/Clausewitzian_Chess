@@ -1,2 +1,7 @@
 node_modules/
 public/lib/
+public/mockups/
+dist/
+tests/
+docs/
+dbconfig.js
