@@ -71,6 +71,13 @@ export function makeOnMove(rulesRef, pendingMoveRef, playerName, gameId, playerC
 export function makeOnGameOver(gameId, fallbackDelayMs = 3000) {
   return function onGameOver(msg) {
     if (msg.gameId !== gameId) return;
+    // Flag forfeit: server provides reason directly. No comparescores follows
+    // (neither client has a move to score), so open the modal immediately
+    // rather than waiting for the fallback timer.
+    if (msg.reason === 'flag' && !useGameStore.getState().gameEndReason) {
+      useGameStore.getState().setGameEndReason('flag');
+      useGameStore.getState().setGameOver(true);
+    }
     // Prefer not to open the modal here — comparescores arrives immediately
     // after and has the full scores + Condition. Let onCompareScores trigger
     // gameOver so the modal always opens with complete data.

@@ -65,13 +65,76 @@ function toggleTheme() {
   localStorage.setItem('cw-theme', next);
 }
 
+function VCProgressBar({ vc, scores, opponentScores }) {
+  const barBase = {
+    height: 6, borderRadius: 'var(--r-pill)',
+    background: 'var(--line-2)', marginTop: 6, overflow: 'hidden',
+  };
+  const fill = (pct, color) => ({
+    height: '100%', borderRadius: 'var(--r-pill)',
+    background: color, width: `${pct}%`,
+    transition: 'width 200ms var(--ease-soft)',
+  });
+  const label = { fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--fg-2)', marginTop: 4 };
+
+  if (vc === 'Three Check') {
+    const pct = Math.min(100, ((scores?.vcChecks ?? 0) / 3) * 100);
+    const done = (scores?.vcChecks ?? 0) >= 3;
+    return (
+      <div>
+        <div className="cw-label">Checks</div>
+        <div style={barBase}><div style={fill(pct, done ? 'var(--sage)' : 'var(--violet)')} /></div>
+        <div style={label}>{scores?.vcChecks ?? 0} / 3</div>
+      </div>
+    );
+  }
+  if (vc === 'Most Material') {
+    const mine = scores?.vcMaterial ?? 0;
+    const opp = opponentScores?.MATERIAL ?? 0;
+    const total = mine + opp;
+    const pct = total > 0 ? Math.round((mine / total) * 100) : 50;
+    return (
+      <div>
+        <div className="cw-label">Material</div>
+        <div style={barBase}><div style={fill(pct, mine >= opp ? 'var(--sage)' : 'var(--claret)')} /></div>
+        <div style={label}>{mine} pts</div>
+      </div>
+    );
+  }
+  if (vc === 'Most Pieces') {
+    const mine = scores?.vcPieces ?? 0;
+    const opp = opponentScores?.PIECES ?? 0;
+    const total = mine + opp;
+    const pct = total > 0 ? Math.round((mine / total) * 100) : 50;
+    return (
+      <div>
+        <div className="cw-label">Pieces</div>
+        <div style={barBase}><div style={fill(pct, mine >= opp ? 'var(--sage)' : 'var(--claret)')} /></div>
+        <div style={label}>{mine}</div>
+      </div>
+    );
+  }
+  if (vc === 'King Capture') {
+    return (
+      <div>
+        <div className="cw-label">King Capture</div>
+        <div style={{ fontFamily: 'var(--font-mono)', fontSize: 16, marginTop: 6,
+          color: scores?.vcKing ? 'var(--sage)' : 'var(--fg-3)' }}>
+          {scores?.vcKing ? '✓' : '—'}
+        </div>
+      </div>
+    );
+  }
+  return null;
+}
+
 export default function Play() {
   const navigate = useNavigate();
   const { playerName, gameId, playerColor, opponentName } = useConnectionStore();
   const store = useGameStore();
   const {
     actualFEN, visibleFEN, currentFrictionPiece, nextFrictionPiece,
-    pieceCapabilities, scores, victoryConditions, gameOver, isMyTurn,
+    pieceCapabilities, scores, opponentScores, victoryConditions, gameOver, isMyTurn,
     maxTurns, maxVCs, dualKingCapture, moveNumber,
     clock, clockPreset,
     setActualFEN, setVisibleFEN, setVictoryConditions,
@@ -597,20 +660,18 @@ export default function Play() {
       {/* Score summary strip */}
       <div className="gp-captures">
         <div className="gp-cap">
-          <div className="cw-label">Checks</div>
-          <div className="gp-cap__list" style={{ fontSize: 16, fontFamily: 'var(--font-mono)' }}>
-            {scores.vcChecks} / 3
-          </div>
+          {victoryConditions?.[0] && (
+            <VCProgressBar vc={victoryConditions[0]} scores={scores} opponentScores={opponentScores} />
+          )}
         </div>
         <div className="gp-lastmove">
           <span className="cw-mono cw-fg-3">Victory condition{victoryConditions?.length > 1 ? 's' : ''}:</span>
           <span className="cw-mono">{victoryConditions?.join(' + ') ?? '—'}</span>
         </div>
         <div className="gp-cap" style={{ textAlign: 'right' }}>
-          <div className="cw-label">Material</div>
-          <div className="gp-cap__list" style={{ fontSize: 16, fontFamily: 'var(--font-mono)' }}>
-            {scores.vcMaterial}
-          </div>
+          {victoryConditions?.[1] && (
+            <VCProgressBar vc={victoryConditions[1]} scores={scores} opponentScores={opponentScores} />
+          )}
         </div>
       </div>
 

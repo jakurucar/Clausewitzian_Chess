@@ -81,6 +81,25 @@ if (process.env.NODE_ENV === 'test') {
         quickMatchQueue.clear();
         res.json({ ok: true, cleared: true });
     });
+
+    // Expires a player's clock server-side so the next flag claim from that
+    // client passes server validation (remaining ≤ 1000ms guard at flag handler).
+    // Sets lastMoveAt 2s in the past so server-computed remaining = 0 - 2000 → 0.
+    // Emits clockSync so clients' displayClock updates immediately.
+    app.post('/__test/clockExpire', express.json(), (req, res) => {
+        const { gameId, color } = req.body;
+        const game = activeGames[gameId];
+        if (!game) return res.json({ ok: false, error: 'no game' });
+        // Init clock if the game was started untimed — test only needs it to exist.
+        if (!game.clock) {
+            game.clock = { white: 0, black: 0, increment: 0, lastMoveAt: Date.now() - 2000 };
+        } else {
+            game.clock[color] = 0;
+            game.clock.lastMoveAt = Date.now() - 2000;
+        }
+        io.to(gameId).emit('clockSync', { gameId, white: game.clock.white, black: game.clock.black });
+        res.json({ ok: true });
+    });
 }
 
 let http = require('http').Server(app);
@@ -760,7 +779,7 @@ io.on('connection', function (socket) {
                 if (preset !== 'untimed' && CLOCK_PRESET_MS[preset]) {
                     const { time, increment } = CLOCK_PRESET_MS[preset];
                     game.clock = { white: time, black: time, increment, lastMoveAt: null };
-                    io.to(msg.gameId).emit('clockSync', { white: game.clock.white, black: game.clock.black });
+                    io.to(msg.gameId).emit('clockSync', { gameId: msg.gameId, white: game.clock.white, black: game.clock.black });
                 }
             }
         }
@@ -1286,7 +1305,7 @@ io.on('connection', function (socket) {
                     clk[playerColor] = Math.max(0, clk[playerColor] - elapsed + clk.increment);
                 }
                 clk.lastMoveAt = now;
-                io.to(msg.gameId).emit('clockSync', { white: clk.white, black: clk.black });
+                io.to(msg.gameId).emit('clockSync', { gameId: msg.gameId, white: clk.white, black: clk.black });
             }
             // Flip turn after every accepted move (including pass).
             activeGames[msg.gameId].currentTurn =

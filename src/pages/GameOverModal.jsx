@@ -10,6 +10,7 @@ const REASON_LABELS = {
   opponent_dropped: 'Opponent disconnected.',
   max_turns: 'Maximum turns reached.',
   king_capture: 'King captured.',
+  flag: 'Time expired.',
 };
 
 export default function GameOverModal() {

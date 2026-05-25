@@ -1,8 +1,3 @@
-/* DEFERRED: Live VC progress (cur/total) requires gameStore to track per-VC counters.
-   Currently gameStore only exposes final scores (vcChecks, vcMaterial, etc.).
-   This modal shows the VC name and current score values but cannot show live progress bars.
-   Post-MVP: add per-VC progress fields to gameStore, populated by checkScores on each move. */
-
 export default function VCDrawerModal({ victoryConditions, scores, onClose }) {
   const vcs = victoryConditions ?? [];
   const vcRows = [
