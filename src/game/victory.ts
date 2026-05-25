@@ -19,9 +19,11 @@ export interface OppScores {
   MATERIAL: number;
   PIECES: number;
   Condition: VictoryCondition;
+  Conditions?: VictoryCondition[];
 }
 
 export type VictoryCondition = 'King Capture' | 'Three Check' | 'Most Material' | 'Most Pieces';
+export type VictoryConditions = VictoryCondition[];
 
 // VictoryResult may express a tie: both myOutcome and theirOutcome can be 'NO Victory!'
 // simultaneously. This happens when the active victory condition uses strict inequality
@@ -86,54 +88,81 @@ export function checkScoresPass(
   }
 }
 
-export function showVictories(
+function isVCMet(
+  vc: VictoryCondition,
   myScores: ScoreState,
-  oppScores: OppScores,
-  myVC: VictoryCondition,
-): VictoryResult {
-  let myOutcome: 'TOTAL VICTORY!!!' | 'VICTORY!' | 'NO Victory!';
-
-  switch (myVC) {
+  oppScores: OppScores | null,
+): boolean {
+  switch (vc) {
     case 'King Capture':
-      myOutcome = myScores.vcKing ? 'TOTAL VICTORY!!!' : 'NO Victory!';
-      break;
+      return myScores.vcKing;
     case 'Three Check':
-      myOutcome = myScores.vcChecks >= 3 ? 'VICTORY!' : 'NO Victory!';
-      break;
+      return myScores.vcChecks >= 3;
     case 'Most Material':
       // strict > intentional: ties give neither player victory
-      myOutcome = myScores.vcMaterial > oppScores.MATERIAL ? 'VICTORY!' : 'NO Victory!';
-      break;
+      return oppScores !== null && myScores.vcMaterial > oppScores.MATERIAL;
     case 'Most Pieces':
-      myOutcome = myScores.vcPieces > oppScores.PIECES ? 'VICTORY!' : 'NO Victory!';
-      break;
+      return oppScores !== null && myScores.vcPieces > oppScores.PIECES;
     default: {
-      const _exhaustive: never = myVC;
+      const _exhaustive: never = vc;
       void _exhaustive;
-      myOutcome = 'NO Victory!';
+      return false;
     }
   }
+}
+
+export function checkAllVCs(
+  myVCs: VictoryCondition[],
+  myScores: ScoreState,
+  oppScores: OppScores | null,
+): { vc: VictoryCondition; met: boolean }[] {
+  return myVCs.map((vc) => ({ vc, met: isVCMet(vc, myScores, oppScores) }));
+}
+
+export function showVictories(
+  myVCs: VictoryCondition[],
+  myScores: ScoreState,
+  oppScores: OppScores,
+): VictoryResult {
+  const allMyMet = myVCs.length > 0 && myVCs.every((vc) => isVCMet(vc, myScores, oppScores));
+  const hasKC = myVCs.includes('King Capture');
+
+  let myOutcome: 'TOTAL VICTORY!!!' | 'VICTORY!' | 'NO Victory!';
+  if (allMyMet && hasKC) {
+    myOutcome = 'TOTAL VICTORY!!!';
+  } else if (allMyMet) {
+    myOutcome = 'VICTORY!';
+  } else {
+    myOutcome = 'NO Victory!';
+  }
+
+  const theirVCs: VictoryCondition[] = oppScores.Conditions?.length
+    ? oppScores.Conditions
+    : oppScores.Condition ? [oppScores.Condition] : [];
+  const oppMyScores: ScoreState = {
+    vcKing: oppScores.KINGCAPTURE,
+    vcChecks: oppScores.THREECHECK,
+    vcMaterial: oppScores.MATERIAL,
+    vcPieces: oppScores.PIECES,
+  };
+  const theirOppScores: OppScores = {
+    KINGCAPTURE: myScores.vcKing,
+    THREECHECK: myScores.vcChecks,
+    MATERIAL: myScores.vcMaterial,
+    PIECES: myScores.vcPieces,
+    Condition: myVCs[0] ?? 'King Capture',
+  };
+
+  const allTheirMet = theirVCs.length > 0 && theirVCs.every((vc) => isVCMet(vc, oppMyScores, theirOppScores));
+  const theirHasKC = theirVCs.includes('King Capture');
 
   let theirOutcome: 'TOTAL VICTORY!!!' | 'VICTORY!' | 'NO Victory!';
-
-  switch (oppScores.Condition) {
-    case 'King Capture':
-      theirOutcome = oppScores.KINGCAPTURE ? 'TOTAL VICTORY!!!' : 'NO Victory!';
-      break;
-    case 'Three Check':
-      theirOutcome = oppScores.THREECHECK >= 3 ? 'VICTORY!' : 'NO Victory!';
-      break;
-    case 'Most Material':
-      theirOutcome = oppScores.MATERIAL > myScores.vcMaterial ? 'VICTORY!' : 'NO Victory!';
-      break;
-    case 'Most Pieces':
-      theirOutcome = oppScores.PIECES > myScores.vcPieces ? 'VICTORY!' : 'NO Victory!';
-      break;
-    default: {
-      const _exhaustive: never = oppScores.Condition;
-      void _exhaustive;
-      theirOutcome = 'NO Victory!';
-    }
+  if (allTheirMet && theirHasKC) {
+    theirOutcome = 'TOTAL VICTORY!!!';
+  } else if (allTheirMet) {
+    theirOutcome = 'VICTORY!';
+  } else {
+    theirOutcome = 'NO Victory!';
   }
 
   return { myOutcome, theirOutcome };

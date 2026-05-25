@@ -3,7 +3,8 @@
    This modal shows the VC name and current score values but cannot show live progress bars.
    Post-MVP: add per-VC progress fields to gameStore, populated by checkScores on each move. */
 
-export default function VCDrawerModal({ victoryCondition, scores, onClose }) {
+export default function VCDrawerModal({ victoryConditions, scores, onClose }) {
+  const vcs = victoryConditions ?? [];
   const vcRows = [
     {
       id: 'VC1',
@@ -11,7 +12,7 @@ export default function VCDrawerModal({ victoryCondition, scores, onClose }) {
       desc: 'Capture your opponent\'s king.',
       done: scores?.vcKing,
       value: scores?.vcKing ? '✓' : '—',
-      active: victoryCondition === 'King Capture',
+      active: vcs.includes('King Capture'),
     },
     {
       id: 'VC2',
@@ -19,7 +20,7 @@ export default function VCDrawerModal({ victoryCondition, scores, onClose }) {
       desc: 'Put your opponent in check three times.',
       done: scores?.vcChecks >= 3,
       value: `${scores?.vcChecks ?? 0} / 3`,
-      active: victoryCondition === 'Three Check',
+      active: vcs.includes('Three Check'),
     },
     {
       id: 'VC3',
@@ -27,7 +28,7 @@ export default function VCDrawerModal({ victoryCondition, scores, onClose }) {
       desc: 'End with more total piece value than your opponent.',
       done: false,
       value: `${scores?.vcMaterial ?? 0} pts`,
-      active: victoryCondition === 'Most Material',
+      active: vcs.includes('Most Material'),
     },
     {
       id: 'VC4',
@@ -35,7 +36,7 @@ export default function VCDrawerModal({ victoryCondition, scores, onClose }) {
       desc: 'End with more pieces on the board than your opponent.',
       done: false,
       value: `${scores?.vcPieces ?? 0}`,
-      active: victoryCondition === 'Most Pieces',
+      active: vcs.includes('Most Pieces'),
     },
   ];
 
@@ -46,7 +47,7 @@ export default function VCDrawerModal({ victoryCondition, scores, onClose }) {
           <div>
             <span className="cw-eyebrow">Victory conditions · secret</span>
             <h2 className="mo-card__title" style={{ marginTop: 4, fontSize: 22 }}>
-              Four paths. Yours is <em>one of them.</em>
+              Four paths. {vcs.length > 1 ? `Yours are ${vcs.length} of them.` : 'Yours is one of them.'}
             </h2>
           </div>
           <button className="cw-btn cw-btn--ghost cw-btn--sm cw-btn--icon" onClick={onClose}>×</button>
@@ -90,7 +91,7 @@ export default function VCDrawerModal({ victoryCondition, scores, onClose }) {
                       background: 'var(--violet-soft)', color: 'var(--violet)',
                       borderRadius: 4, fontWeight: 700, letterSpacing: '0.06em',
                       textTransform: 'uppercase',
-                    }}>your VC</span>
+                    }}>required</span>
                   )}
                 </div>
                 <div style={{ fontSize: 11, color: 'var(--fg-3)', marginTop: 2 }}>{vc.desc}</div>
@@ -107,7 +108,7 @@ export default function VCDrawerModal({ victoryCondition, scores, onClose }) {
         </div>
 
         <p style={{ fontSize: 11, color: 'var(--fg-3)', margin: 0, textAlign: 'center' }}>
-          Your VC is secret — your opponent cannot see which condition you're pursuing.
+          Your {vcs.length > 1 ? 'VCs are' : 'VC is'} secret — your opponent cannot see which condition{vcs.length > 1 ? 's' : ''} you're pursuing.
         </p>
       </div>
     </div>

@@ -3,6 +3,7 @@ import {
   checkScores,
   checkScoresPass,
   showVictories,
+  checkAllVCs,
   ScoreState,
   OppScores,
   VictoryCondition,
@@ -155,20 +156,12 @@ describe('showVictories', () => {
 
   it('King Capture VC, vcKing=true → TOTAL VICTORY!!!', () => {
     const myScores: ScoreState = { ...freshScores(), vcKing: true };
-    const result = showVictories(
-      myScores,
-      oppScores({ Condition: 'King Capture' }),
-      'King Capture'
-    );
+    const result = showVictories(['King Capture'], myScores, oppScores({ Condition: 'King Capture' }));
     expect(result.myOutcome).toBe('TOTAL VICTORY!!!');
   });
 
   it('King Capture VC, vcKing=false → NO Victory!', () => {
-    const result = showVictories(
-      freshScores(),
-      oppScores({ Condition: 'King Capture' }),
-      'King Capture'
-    );
+    const result = showVictories(['King Capture'], freshScores(), oppScores({ Condition: 'King Capture' }));
     expect(result.myOutcome).toBe('NO Victory!');
   });
 
@@ -176,13 +169,13 @@ describe('showVictories', () => {
 
   it('Three Check VC, vcChecks=3 → VICTORY!', () => {
     const myScores: ScoreState = { ...freshScores(), vcChecks: 3 };
-    const result = showVictories(myScores, oppScores({ Condition: 'Three Check' }), 'Three Check');
+    const result = showVictories(['Three Check'], myScores, oppScores({ Condition: 'Three Check' }));
     expect(result.myOutcome).toBe('VICTORY!');
   });
 
   it('Three Check VC, vcChecks=2 → NO Victory!', () => {
     const myScores: ScoreState = { ...freshScores(), vcChecks: 2 };
-    const result = showVictories(myScores, oppScores({ Condition: 'Three Check' }), 'Three Check');
+    const result = showVictories(['Three Check'], myScores, oppScores({ Condition: 'Three Check' }));
     expect(result.myOutcome).toBe('NO Victory!');
   });
 
@@ -190,21 +183,13 @@ describe('showVictories', () => {
 
   it('Most Material VC, myMaterial=10 oppMaterial=9 → VICTORY!', () => {
     const myScores: ScoreState = { ...freshScores(), vcMaterial: 10 };
-    const result = showVictories(
-      myScores,
-      oppScores({ Condition: 'Most Material', MATERIAL: 9 }),
-      'Most Material'
-    );
+    const result = showVictories(['Most Material'], myScores, oppScores({ Condition: 'Most Material', MATERIAL: 9 }));
     expect(result.myOutcome).toBe('VICTORY!');
   });
 
   it('Most Material VC, myMaterial=10 oppMaterial=10 (tie) → NO Victory!', () => {
     const myScores: ScoreState = { ...freshScores(), vcMaterial: 10 };
-    const result = showVictories(
-      myScores,
-      oppScores({ Condition: 'Most Material', MATERIAL: 10 }),
-      'Most Material'
-    );
+    const result = showVictories(['Most Material'], myScores, oppScores({ Condition: 'Most Material', MATERIAL: 10 }));
     expect(result.myOutcome).toBe('NO Victory!');
   });
 
@@ -212,21 +197,13 @@ describe('showVictories', () => {
 
   it('Most Pieces VC, myPieces=5 oppPieces=3 → VICTORY!', () => {
     const myScores: ScoreState = { ...freshScores(), vcPieces: 5 };
-    const result = showVictories(
-      myScores,
-      oppScores({ Condition: 'Most Pieces', PIECES: 3 }),
-      'Most Pieces'
-    );
+    const result = showVictories(['Most Pieces'], myScores, oppScores({ Condition: 'Most Pieces', PIECES: 3 }));
     expect(result.myOutcome).toBe('VICTORY!');
   });
 
   it('Most Pieces VC, myPieces=3 oppPieces=3 (tie) → NO Victory!', () => {
     const myScores: ScoreState = { ...freshScores(), vcPieces: 3 };
-    const result = showVictories(
-      myScores,
-      oppScores({ Condition: 'Most Pieces', PIECES: 3 }),
-      'Most Pieces'
-    );
+    const result = showVictories(['Most Pieces'], myScores, oppScores({ Condition: 'Most Pieces', PIECES: 3 }));
     expect(result.myOutcome).toBe('NO Victory!');
   });
 
@@ -237,7 +214,7 @@ describe('showVictories', () => {
     // Their VC: Most Material — they have 10 material, my vcMaterial=3
     const myScores: ScoreState = { ...freshScores(), vcPieces: 5, vcMaterial: 3 };
     const opp = oppScores({ Condition: 'Most Material', MATERIAL: 10, PIECES: 3 });
-    const result = showVictories(myScores, opp, 'Most Pieces');
+    const result = showVictories(['Most Pieces'], myScores, opp);
     expect(result.myOutcome).toBe('VICTORY!');
     expect(result.theirOutcome).toBe('VICTORY!');
   });
@@ -247,7 +224,7 @@ describe('showVictories', () => {
   it('Both have Material VC with equal material → both NO Victory!', () => {
     const myScores: ScoreState = { ...freshScores(), vcMaterial: 5 };
     const opp = oppScores({ Condition: 'Most Material', MATERIAL: 5 });
-    const result = showVictories(myScores, opp, 'Most Material');
+    const result = showVictories(['Most Material'], myScores, opp);
     expect(result.myOutcome).toBe('NO Victory!');
     expect(result.theirOutcome).toBe('NO Victory!');
   });
@@ -257,23 +234,19 @@ describe('showVictories', () => {
   it('their Most Material: oppMaterial > myMaterial → their VICTORY!', () => {
     const myScores: ScoreState = { ...freshScores(), vcMaterial: 3 };
     const opp = oppScores({ Condition: 'Most Material', MATERIAL: 10 });
-    const result = showVictories(myScores, opp, 'Most Pieces');
+    const result = showVictories(['Most Pieces'], myScores, opp);
     expect(result.theirOutcome).toBe('VICTORY!');
   });
 
   it('their King Capture: oppKINGCAPTURE=true → their TOTAL VICTORY!!!', () => {
-    const result = showVictories(
-      freshScores(),
-      oppScores({ Condition: 'King Capture', KINGCAPTURE: true }),
-      'Three Check'
-    );
+    const result = showVictories(['Three Check'], freshScores(), oppScores({ Condition: 'King Capture', KINGCAPTURE: true }));
     expect(result.theirOutcome).toBe('TOTAL VICTORY!!!');
   });
 
   // Result shape
 
   it('returns object with myOutcome and theirOutcome fields', () => {
-    const result = showVictories(freshScores(), oppScores(), 'King Capture');
+    const result = showVictories(['King Capture'], freshScores(), oppScores());
     expect(result).toHaveProperty('myOutcome');
     expect(result).toHaveProperty('theirOutcome');
   });
@@ -305,7 +278,7 @@ describe('VC × King Capture interactions', () => {
     // dualKingCapture=false → no forceEnd; outer game logic handles ending
     expect(onForceEnd).not.toHaveBeenCalled();
 
-    const result = showVictories(scores, oppScores({ Condition: 'King Capture' }), 'King Capture');
+    const result = showVictories(['King Capture'], scores, oppScores({ Condition: 'King Capture' }));
     expect(result.myOutcome).toBe('TOTAL VICTORY!!!');
     expect(result.theirOutcome).toBe('NO Victory!');
   });
@@ -370,11 +343,7 @@ describe('VC × King Capture interactions', () => {
     expect(myScores.vcKing).toBe(true);
     expect(theirScores.vcKing).toBe(true);
 
-    const result = showVictories(
-      myScores,
-      oppScores({ Condition: 'King Capture', KINGCAPTURE: theirScores.vcKing }),
-      'King Capture'
-    );
+    const result = showVictories(['King Capture'], myScores, oppScores({ Condition: 'King Capture', KINGCAPTURE: theirScores.vcKing }));
     expect(result.myOutcome).toBe('TOTAL VICTORY!!!');
     expect(result.theirOutcome).toBe('TOTAL VICTORY!!!');
   });
@@ -383,11 +352,7 @@ describe('VC × King Capture interactions', () => {
     // My VC: Three Check, I have 3 checks. Opponent VC: King Capture, opponent captured my king.
     // Both outcomes computed independently — I still win on Three Check, opp still wins on King Capture.
     const myScores: ScoreState = { ...freshScores(), vcChecks: 3 };
-    const result = showVictories(
-      myScores,
-      oppScores({ Condition: 'King Capture', KINGCAPTURE: true }),
-      'Three Check'
-    );
+    const result = showVictories(['Three Check'], myScores, oppScores({ Condition: 'King Capture', KINGCAPTURE: true }));
     expect(result.myOutcome).toBe('VICTORY!');
     expect(result.theirOutcome).toBe('TOTAL VICTORY!!!');
   });
@@ -407,11 +372,7 @@ describe('VC × King Capture interactions', () => {
     expect(scores.vcMaterial).toBe(10);
     expect(scores.vcPieces).toBe(4);
 
-    const result = showVictories(
-      scores,
-      oppScores({ Condition: 'Most Material', MATERIAL: 9 }),
-      'Most Material'
-    );
+    const result = showVictories(['Most Material'], scores, oppScores({ Condition: 'Most Material', MATERIAL: 9 }));
     expect(result.myOutcome).toBe('VICTORY!');
   });
 
@@ -427,11 +388,7 @@ describe('VC × King Capture interactions', () => {
     );
     expect(scores.vcPieces).toBe(1);
 
-    const result = showVictories(
-      scores,
-      oppScores({ Condition: 'Most Pieces', PIECES: 0 }),
-      'Most Pieces'
-    );
+    const result = showVictories(['Most Pieces'], scores, oppScores({ Condition: 'Most Pieces', PIECES: 0 }));
     expect(result.myOutcome).toBe('VICTORY!');
   });
 });
@@ -457,29 +414,25 @@ describe('Three Check accumulation', () => {
 
   it('vcChecks=2 → NO Victory (boundary: under threshold)', () => {
     const myScores: ScoreState = { ...freshScores(), vcChecks: 2 };
-    const result = showVictories(myScores, oppScores({ Condition: 'Three Check' }), 'Three Check');
+    const result = showVictories(['Three Check'], myScores, oppScores({ Condition: 'Three Check' }));
     expect(result.myOutcome).toBe('NO Victory!');
   });
 
   it('vcChecks=3 → VICTORY (boundary: exact threshold)', () => {
     const myScores: ScoreState = { ...freshScores(), vcChecks: 3 };
-    const result = showVictories(myScores, oppScores({ Condition: 'Three Check' }), 'Three Check');
+    const result = showVictories(['Three Check'], myScores, oppScores({ Condition: 'Three Check' }));
     expect(result.myOutcome).toBe('VICTORY!');
   });
 
   it('vcChecks=4 → VICTORY (over-boundary still wins, mutation hardening)', () => {
     // Guards against a mutation flipping >= 3 to === 3.
     const myScores: ScoreState = { ...freshScores(), vcChecks: 4 };
-    const result = showVictories(myScores, oppScores({ Condition: 'Three Check' }), 'Three Check');
+    const result = showVictories(['Three Check'], myScores, oppScores({ Condition: 'Three Check' }));
     expect(result.myOutcome).toBe('VICTORY!');
   });
 
   it('vcChecks=0 → NO Victory (lower bound)', () => {
-    const result = showVictories(
-      freshScores(),
-      oppScores({ Condition: 'Three Check' }),
-      'Three Check'
-    );
+    const result = showVictories(['Three Check'], freshScores(), oppScores({ Condition: 'Three Check' }));
     expect(result.myOutcome).toBe('NO Victory!');
   });
 
@@ -491,7 +444,7 @@ describe('Three Check accumulation', () => {
     checkScoresPass(scores, mockGame(true));
     expect(scores.vcChecks).toBe(3);
 
-    const result = showVictories(scores, oppScores({ Condition: 'Three Check' }), 'Three Check');
+    const result = showVictories(['Three Check'], scores, oppScores({ Condition: 'Three Check' }));
     expect(result.myOutcome).toBe('VICTORY!');
   });
 
@@ -517,7 +470,7 @@ describe('Three Check accumulation', () => {
     // Caller resets — verify Three Check no longer fires
     Object.assign(scores, freshScores());
     expect(scores.vcChecks).toBe(0);
-    const result = showVictories(scores, oppScores({ Condition: 'Three Check' }), 'Three Check');
+    const result = showVictories(['Three Check'], scores, oppScores({ Condition: 'Three Check' }));
     expect(result.myOutcome).toBe('NO Victory!');
   });
 });
@@ -528,7 +481,7 @@ describe('non-zero-sum: both-win / both-lose / asymmetric outcomes', () => {
   it('both have Three Check VC and both reached 3 checks → both VICTORY (both-win)', () => {
     const myScores: ScoreState = { ...freshScores(), vcChecks: 3 };
     const opp = oppScores({ Condition: 'Three Check', THREECHECK: 3 });
-    const result = showVictories(myScores, opp, 'Three Check');
+    const result = showVictories(['Three Check'], myScores, opp);
     expect(result.myOutcome).toBe('VICTORY!');
     expect(result.theirOutcome).toBe('VICTORY!');
   });
@@ -536,7 +489,7 @@ describe('non-zero-sum: both-win / both-lose / asymmetric outcomes', () => {
   it('both have Most Pieces VC and tie → both NO Victory (both-lose by strict >)', () => {
     const myScores: ScoreState = { ...freshScores(), vcPieces: 4 };
     const opp = oppScores({ Condition: 'Most Pieces', PIECES: 4 });
-    const result = showVictories(myScores, opp, 'Most Pieces');
+    const result = showVictories(['Most Pieces'], myScores, opp);
     expect(result.myOutcome).toBe('NO Victory!');
     expect(result.theirOutcome).toBe('NO Victory!');
   });
@@ -544,17 +497,13 @@ describe('non-zero-sum: both-win / both-lose / asymmetric outcomes', () => {
   it('I win King Capture, opponent wins Three Check → my TOTAL VICTORY + their VICTORY', () => {
     const myScores: ScoreState = { ...freshScores(), vcKing: true };
     const opp = oppScores({ Condition: 'Three Check', THREECHECK: 3 });
-    const result = showVictories(myScores, opp, 'King Capture');
+    const result = showVictories(['King Capture'], myScores, opp);
     expect(result.myOutcome).toBe('TOTAL VICTORY!!!');
     expect(result.theirOutcome).toBe('VICTORY!');
   });
 
   it('both have King Capture, neither captured → both NO Victory', () => {
-    const result = showVictories(
-      freshScores(),
-      oppScores({ Condition: 'King Capture', KINGCAPTURE: false }),
-      'King Capture'
-    );
+    const result = showVictories(['King Capture'], freshScores(), oppScores({ Condition: 'King Capture', KINGCAPTURE: false }));
     expect(result.myOutcome).toBe('NO Victory!');
     expect(result.theirOutcome).toBe('NO Victory!');
   });
@@ -563,18 +512,14 @@ describe('non-zero-sum: both-win / both-lose / asymmetric outcomes', () => {
     // My VC: Most Pieces. Their VC: Most Material.
     const myScores: ScoreState = { ...freshScores(), vcMaterial: 5, vcPieces: 4 };
     const opp = oppScores({ Condition: 'Most Material', MATERIAL: 7, PIECES: 2 });
-    const result = showVictories(myScores, opp, 'Most Pieces');
+    const result = showVictories(['Most Pieces'], myScores, opp);
     expect(result.myOutcome).toBe('VICTORY!');
     expect(result.theirOutcome).toBe('VICTORY!');
   });
 
   it('symmetric loss: maxTurns reached with all zeros (no captures, no checks, no kings) → both NO Victory', () => {
     // Simulates a turn-limit game where nothing happened.
-    const result = showVictories(
-      freshScores(),
-      oppScores({ Condition: 'Most Material' }),
-      'Most Material'
-    );
+    const result = showVictories(['Most Material'], freshScores(), oppScores({ Condition: 'Most Material' }));
     expect(result.myOutcome).toBe('NO Victory!');
     expect(result.theirOutcome).toBe('NO Victory!');
   });
@@ -594,11 +539,7 @@ describe('VC × custom piece capabilities', () => {
     expect(scores.vcMaterial).toBe(5);
     expect(scores.vcPieces).toBe(1);
 
-    const result = showVictories(
-      scores,
-      oppScores({ Condition: 'Most Material', MATERIAL: 4 }),
-      'Most Material'
-    );
+    const result = showVictories(['Most Material'], scores, oppScores({ Condition: 'Most Material', MATERIAL: 4 }));
     expect(result.myOutcome).toBe('VICTORY!');
   });
 
@@ -631,11 +572,7 @@ describe('VC × custom piece capabilities', () => {
     expect(scores.vcPieces).toBe(3);
 
     // Pieces VC: only count matters
-    const result = showVictories(
-      scores,
-      oppScores({ Condition: 'Most Pieces', PIECES: 2 }),
-      'Most Pieces'
-    );
+    const result = showVictories(['Most Pieces'], scores, oppScores({ Condition: 'Most Pieces', PIECES: 2 }));
     expect(result.myOutcome).toBe('VICTORY!');
   });
 
@@ -780,7 +717,7 @@ describe('showVictories output validation', () => {
     const validOutcomes = ['TOTAL VICTORY!!!', 'VICTORY!', 'NO Victory!'];
     for (const myVC of conditions) {
       for (const theirVC of conditions) {
-        const result = showVictories(freshScores(), oppScores({ Condition: theirVC }), myVC);
+        const result = showVictories([myVC], freshScores(), oppScores({ Condition: theirVC }));
         expect(validOutcomes).toContain(result.myOutcome);
         expect(validOutcomes).toContain(result.theirOutcome);
       }
@@ -789,47 +726,23 @@ describe('showVictories output validation', () => {
 
   it('King Capture never returns plain VICTORY (only TOTAL VICTORY or NO Victory)', () => {
     // Mine
-    const r1 = showVictories(
-      { ...freshScores(), vcKing: true },
-      oppScores({ Condition: 'King Capture' }),
-      'King Capture'
-    );
+    const r1 = showVictories(['King Capture'], { ...freshScores(), vcKing: true }, oppScores({ Condition: 'King Capture' }));
     expect(r1.myOutcome).toBe('TOTAL VICTORY!!!');
-    const r2 = showVictories(
-      freshScores(),
-      oppScores({ Condition: 'King Capture' }),
-      'King Capture'
-    );
+    const r2 = showVictories(['King Capture'], freshScores(), oppScores({ Condition: 'King Capture' }));
     expect(r2.myOutcome).toBe('NO Victory!');
     // Theirs
-    const r3 = showVictories(
-      freshScores(),
-      oppScores({ Condition: 'King Capture', KINGCAPTURE: true }),
-      'Three Check'
-    );
+    const r3 = showVictories(['Three Check'], freshScores(), oppScores({ Condition: 'King Capture', KINGCAPTURE: true }));
     expect(r3.theirOutcome).toBe('TOTAL VICTORY!!!');
   });
 
   it('Three Check / Most Material / Most Pieces never return TOTAL VICTORY', () => {
-    const r1 = showVictories(
-      { ...freshScores(), vcChecks: 100 },
-      oppScores({ Condition: 'Three Check' }),
-      'Three Check'
-    );
+    const r1 = showVictories(['Three Check'], { ...freshScores(), vcChecks: 100 }, oppScores({ Condition: 'Three Check' }));
     expect(r1.myOutcome).toBe('VICTORY!');
 
-    const r2 = showVictories(
-      { ...freshScores(), vcMaterial: 9999 },
-      oppScores({ Condition: 'Most Material', MATERIAL: 0 }),
-      'Most Material'
-    );
+    const r2 = showVictories(['Most Material'], { ...freshScores(), vcMaterial: 9999 }, oppScores({ Condition: 'Most Material', MATERIAL: 0 }));
     expect(r2.myOutcome).toBe('VICTORY!');
 
-    const r3 = showVictories(
-      { ...freshScores(), vcPieces: 16 },
-      oppScores({ Condition: 'Most Pieces', PIECES: 0 }),
-      'Most Pieces'
-    );
+    const r3 = showVictories(['Most Pieces'], { ...freshScores(), vcPieces: 16 }, oppScores({ Condition: 'Most Pieces', PIECES: 0 }));
     expect(r3.myOutcome).toBe('VICTORY!');
   });
 
@@ -837,9 +750,9 @@ describe('showVictories output validation', () => {
     const myScores: ScoreState = { ...freshScores(), vcMaterial: 5, vcPieces: 5 };
     const opp = oppScores({ Condition: 'Most Material', MATERIAL: 10 });
     // Try multiple of my VCs — theirOutcome should be consistent
-    const r1 = showVictories(myScores, opp, 'King Capture');
-    const r2 = showVictories(myScores, opp, 'Three Check');
-    const r3 = showVictories(myScores, opp, 'Most Pieces');
+    const r1 = showVictories(['King Capture'], myScores, opp);
+    const r2 = showVictories(['Three Check'], myScores, opp);
+    const r3 = showVictories(['Most Pieces'], myScores, opp);
     expect(r1.theirOutcome).toBe('VICTORY!');
     expect(r2.theirOutcome).toBe('VICTORY!');
     expect(r3.theirOutcome).toBe('VICTORY!');
@@ -848,7 +761,7 @@ describe('showVictories output validation', () => {
   it('strict > on Most Material: tie does NOT give victory to either side', () => {
     const myScores: ScoreState = { ...freshScores(), vcMaterial: 7 };
     const opp = oppScores({ Condition: 'Most Material', MATERIAL: 7 });
-    const r = showVictories(myScores, opp, 'Most Material');
+    const r = showVictories(['Most Material'], myScores, opp);
     expect(r.myOutcome).toBe('NO Victory!');
     expect(r.theirOutcome).toBe('NO Victory!');
   });
@@ -856,7 +769,7 @@ describe('showVictories output validation', () => {
   it('strict > on Most Pieces: tie does NOT give victory to either side', () => {
     const myScores: ScoreState = { ...freshScores(), vcPieces: 3 };
     const opp = oppScores({ Condition: 'Most Pieces', PIECES: 3 });
-    const r = showVictories(myScores, opp, 'Most Pieces');
+    const r = showVictories(['Most Pieces'], myScores, opp);
     expect(r.myOutcome).toBe('NO Victory!');
     expect(r.theirOutcome).toBe('NO Victory!');
   });
@@ -864,7 +777,7 @@ describe('showVictories output validation', () => {
   it('Most Material: opponent ahead by 1 → I lose, they win', () => {
     const myScores: ScoreState = { ...freshScores(), vcMaterial: 5 };
     const opp = oppScores({ Condition: 'Most Material', MATERIAL: 6 });
-    const r = showVictories(myScores, opp, 'Most Material');
+    const r = showVictories(['Most Material'], myScores, opp);
     expect(r.myOutcome).toBe('NO Victory!');
     expect(r.theirOutcome).toBe('VICTORY!');
   });
@@ -935,7 +848,7 @@ describe('turn-limit and game-end evaluation', () => {
   it('end-of-game: I have 2 checks, they have 3 → they win Three Check, I do not (under-threshold loss)', () => {
     const myScores: ScoreState = { ...freshScores(), vcChecks: 2 };
     const opp = oppScores({ Condition: 'Three Check', THREECHECK: 3 });
-    const r = showVictories(myScores, opp, 'Three Check');
+    const r = showVictories(['Three Check'], myScores, opp);
     expect(r.myOutcome).toBe('NO Victory!');
     expect(r.theirOutcome).toBe('VICTORY!');
   });
@@ -981,28 +894,20 @@ describe('turn-limit and game-end evaluation', () => {
 
     // Opponent captured: 1 pawn + 1 rook = 1+5 = 6
     const opp = oppScores({ Condition: 'Most Material', MATERIAL: 6, PIECES: 2 });
-    const r = showVictories(myScores, opp, 'Most Material');
+    const r = showVictories(['Most Material'], myScores, opp);
     expect(r.myOutcome).toBe('VICTORY!');
     expect(r.theirOutcome).toBe('NO Victory!');
   });
 
   it('end-of-game with zero captures by either side → both NO Victory under Most Material', () => {
-    const r = showVictories(
-      freshScores(),
-      oppScores({ Condition: 'Most Material' }),
-      'Most Material'
-    );
+    const r = showVictories(['Most Material'], freshScores(), oppScores({ Condition: 'Most Material' }));
     expect(r.myOutcome).toBe('NO Victory!');
     expect(r.theirOutcome).toBe('NO Victory!');
   });
 
   it('end-of-game with one-sided capture (I made all captures) → I win Most Pieces', () => {
     const myScores: ScoreState = { ...freshScores(), vcPieces: 4 };
-    const r = showVictories(
-      myScores,
-      oppScores({ Condition: 'Most Pieces', PIECES: 0 }),
-      'Most Pieces'
-    );
+    const r = showVictories(['Most Pieces'], myScores, oppScores({ Condition: 'Most Pieces', PIECES: 0 }));
     expect(r.myOutcome).toBe('VICTORY!');
     expect(r.theirOutcome).toBe('NO Victory!');
   });
@@ -1014,7 +919,7 @@ describe('showVictories — Most Pieces VC opponent loss', () => {
   it('Most Pieces VC: I have 5 pieces, opponent has 2 → theirOutcome is "NO Victory!"', () => {
     const myScores: ScoreState = { ...freshScores(), vcPieces: 5 };
     const opp = oppScores({ Condition: 'Most Pieces', PIECES: 2 });
-    const result = showVictories(myScores, opp, 'Most Pieces');
+    const result = showVictories(['Most Pieces'], myScores, opp);
     expect(result.myOutcome).toBe('VICTORY!');
     expect(result.theirOutcome).toBe('NO Victory!');
   });
@@ -1022,7 +927,7 @@ describe('showVictories — Most Pieces VC opponent loss', () => {
   it('Most Pieces VC: opponent has 0 pieces, I have 1 → theirOutcome is "NO Victory!"', () => {
     const myScores: ScoreState = { ...freshScores(), vcPieces: 1 };
     const opp = oppScores({ Condition: 'Most Pieces', PIECES: 0 });
-    const result = showVictories(myScores, opp, 'Most Pieces');
+    const result = showVictories(['Most Pieces'], myScores, opp);
     expect(result.theirOutcome).toBe('NO Victory!');
   });
 });
@@ -1039,14 +944,14 @@ describe('showVictories — Most Pieces and Most Material mutation hardening', (
   it('Most Pieces tie (myPieces=5, oppPieces=5) → myOutcome "NO Victory!" (tie gives neither side victory)', () => {
     const myScores: ScoreState = { ...freshScores(), vcPieces: 5 };
     const opp = oppScores({ Condition: 'Most Pieces', PIECES: 5 });
-    const result = showVictories(myScores, opp, 'Most Pieces');
+    const result = showVictories(['Most Pieces'], myScores, opp);
     expect(result.myOutcome).toBe('NO Victory!');
   });
 
   it('Most Pieces tie (myPieces=5, oppPieces=5) → theirOutcome "NO Victory!" (symmetric)', () => {
     const myScores: ScoreState = { ...freshScores(), vcPieces: 5 };
     const opp = oppScores({ Condition: 'Most Pieces', PIECES: 5 });
-    const result = showVictories(myScores, opp, 'Most Pieces');
+    const result = showVictories(['Most Pieces'], myScores, opp);
     expect(result.theirOutcome).toBe('NO Victory!');
   });
 
@@ -1055,21 +960,21 @@ describe('showVictories — Most Pieces and Most Material mutation hardening', (
   it('Most Pieces: myPieces=6, oppPieces=5 → myOutcome "VICTORY!" (I win strictly)', () => {
     const myScores: ScoreState = { ...freshScores(), vcPieces: 6 };
     const opp = oppScores({ Condition: 'Most Pieces', PIECES: 5 });
-    const result = showVictories(myScores, opp, 'Most Pieces');
+    const result = showVictories(['Most Pieces'], myScores, opp);
     expect(result.myOutcome).toBe('VICTORY!');
   });
 
   it('Most Pieces: myPieces=6, oppPieces=5 → theirOutcome "NO Victory!" (opponent does not win)', () => {
     const myScores: ScoreState = { ...freshScores(), vcPieces: 6 };
     const opp = oppScores({ Condition: 'Most Pieces', PIECES: 5 });
-    const result = showVictories(myScores, opp, 'Most Pieces');
+    const result = showVictories(['Most Pieces'], myScores, opp);
     expect(result.theirOutcome).toBe('NO Victory!');
   });
 
   it('Most Pieces: myPieces=5, oppPieces=6 → myOutcome "NO Victory!", theirOutcome "VICTORY!"', () => {
     const myScores: ScoreState = { ...freshScores(), vcPieces: 5 };
     const opp = oppScores({ Condition: 'Most Pieces', PIECES: 6 });
-    const result = showVictories(myScores, opp, 'Most Pieces');
+    const result = showVictories(['Most Pieces'], myScores, opp);
     expect(result.myOutcome).toBe('NO Victory!');
     expect(result.theirOutcome).toBe('VICTORY!');
   });
@@ -1079,14 +984,14 @@ describe('showVictories — Most Pieces and Most Material mutation hardening', (
   it('Most Material tie (myMaterial=5, oppMaterial=5) → myOutcome "NO Victory!"', () => {
     const myScores: ScoreState = { ...freshScores(), vcMaterial: 5 };
     const opp = oppScores({ Condition: 'Most Material', MATERIAL: 5 });
-    const result = showVictories(myScores, opp, 'Most Material');
+    const result = showVictories(['Most Material'], myScores, opp);
     expect(result.myOutcome).toBe('NO Victory!');
   });
 
   it('Most Material tie (myMaterial=5, oppMaterial=5) → theirOutcome "NO Victory!" (symmetric)', () => {
     const myScores: ScoreState = { ...freshScores(), vcMaterial: 5 };
     const opp = oppScores({ Condition: 'Most Material', MATERIAL: 5 });
-    const result = showVictories(myScores, opp, 'Most Material');
+    const result = showVictories(['Most Material'], myScores, opp);
     expect(result.theirOutcome).toBe('NO Victory!');
   });
 
@@ -1095,21 +1000,21 @@ describe('showVictories — Most Pieces and Most Material mutation hardening', (
   it('Most Material: myMaterial=6, oppMaterial=5 → myOutcome "VICTORY!" (I win strictly)', () => {
     const myScores: ScoreState = { ...freshScores(), vcMaterial: 6 };
     const opp = oppScores({ Condition: 'Most Material', MATERIAL: 5 });
-    const result = showVictories(myScores, opp, 'Most Material');
+    const result = showVictories(['Most Material'], myScores, opp);
     expect(result.myOutcome).toBe('VICTORY!');
   });
 
   it('Most Material: myMaterial=6, oppMaterial=5 → theirOutcome "NO Victory!"', () => {
     const myScores: ScoreState = { ...freshScores(), vcMaterial: 6 };
     const opp = oppScores({ Condition: 'Most Material', MATERIAL: 5 });
-    const result = showVictories(myScores, opp, 'Most Material');
+    const result = showVictories(['Most Material'], myScores, opp);
     expect(result.theirOutcome).toBe('NO Victory!');
   });
 
   it('Most Material: myMaterial=5, oppMaterial=6 → myOutcome "NO Victory!", theirOutcome "VICTORY!"', () => {
     const myScores: ScoreState = { ...freshScores(), vcMaterial: 5 };
     const opp = oppScores({ Condition: 'Most Material', MATERIAL: 6 });
-    const result = showVictories(myScores, opp, 'Most Material');
+    const result = showVictories(['Most Material'], myScores, opp);
     expect(result.myOutcome).toBe('NO Victory!');
     expect(result.theirOutcome).toBe('VICTORY!');
   });
@@ -1120,13 +1025,13 @@ describe('showVictories — Most Pieces and Most Material mutation hardening', (
 describe('showVictories default branch (runtime socket guard)', () => {
   it('default branch — unknown myVC string returns myOutcome "NO Victory!" (runtime socket guard)', () => {
     const unknownVC = 'Fog of War' as VictoryCondition;
-    const result = showVictories(freshScores(), oppScores(), unknownVC);
+    const result = showVictories([unknownVC], freshScores(), oppScores());
     expect(result.myOutcome).toBe('NO Victory!');
   });
 
   it('default branch — unknown oppScores.Condition returns theirOutcome "NO Victory!" (runtime socket guard)', () => {
     const unknownCondition = 'Fog of War' as VictoryCondition;
-    const result = showVictories(freshScores(), oppScores({ Condition: unknownCondition }), 'King Capture');
+    const result = showVictories(['King Capture'], freshScores(), oppScores({ Condition: unknownCondition }));
     expect(result.theirOutcome).toBe('NO Victory!');
   });
 });
@@ -1173,18 +1078,18 @@ describe('dualKingCapture=true with non-king capture', () => {
 describe('showVictories — Three Check over-boundary (vcChecks=4)', () => {
   it('myVC="Three Check", myScores.vcChecks=4 (>= 3) → myOutcome is "VICTORY!"', () => {
     const myScores: ScoreState = { vcKing: false, vcChecks: 4, vcMaterial: 0, vcPieces: 0 };
-    const result = showVictories(myScores, oppScores({ Condition: 'Three Check', THREECHECK: 0 }), 'Three Check');
+    const result = showVictories(['Three Check'], myScores, oppScores({ Condition: 'Three Check', THREECHECK: 0 }));
     expect(result.myOutcome).toBe('VICTORY!');
   });
 
   it('opponent THREECHECK=4 → theirOutcome is "VICTORY!"', () => {
-    const result = showVictories(freshScores(), oppScores({ Condition: 'Three Check', THREECHECK: 4 }), 'Three Check');
+    const result = showVictories(['Three Check'], freshScores(), oppScores({ Condition: 'Three Check', THREECHECK: 4 }));
     expect(result.theirOutcome).toBe('VICTORY!');
   });
 
   it('vcChecks=2 (< 3) → myOutcome is NOT "VICTORY!" (boundary below threshold)', () => {
     const myScores: ScoreState = { vcKing: false, vcChecks: 2, vcMaterial: 0, vcPieces: 0 };
-    const result = showVictories(myScores, oppScores({ Condition: 'Three Check' }), 'Three Check');
+    const result = showVictories(['Three Check'], myScores, oppScores({ Condition: 'Three Check' }));
     expect(result.myOutcome).not.toBe('VICTORY!');
   });
 });
@@ -1220,58 +1125,34 @@ describe('showVictories — Three Check boundary operators (session 12 mutation 
   it('my Three Check: vcChecks=2 (boundary-minus-1) → NO Victory! (guards >= mutation)', () => {
     // If >= were mutated to >, vcChecks=3 would still pass but this is the below-boundary check.
     // If >= were mutated to ===, vcChecks=4 would fail — see test below.
-    const result = showVictories(
-      { vcKing: false, vcChecks: 2, vcMaterial: 0, vcPieces: 0 },
-      oppScores({ Condition: 'Three Check' }),
-      'Three Check',
-    );
+    const result = showVictories(['Three Check'], { vcKing: false, vcChecks: 2, vcMaterial: 0, vcPieces: 0 }, oppScores({ Condition: 'Three Check' }));
     expect(result.myOutcome).toBe('NO Victory!');
   });
 
   it('my Three Check: vcChecks=3 (exact boundary) → VICTORY! (primary boundary test)', () => {
-    const result = showVictories(
-      { vcKing: false, vcChecks: 3, vcMaterial: 0, vcPieces: 0 },
-      oppScores({ Condition: 'Three Check' }),
-      'Three Check',
-    );
+    const result = showVictories(['Three Check'], { vcKing: false, vcChecks: 3, vcMaterial: 0, vcPieces: 0 }, oppScores({ Condition: 'Three Check' }));
     expect(result.myOutcome).toBe('VICTORY!');
   });
 
   it('my Three Check: vcChecks=4 (boundary+1) → VICTORY! (guards === mutation)', () => {
     // If >= were mutated to ===, vcChecks=4 would return NO Victory!.
-    const result = showVictories(
-      { vcKing: false, vcChecks: 4, vcMaterial: 0, vcPieces: 0 },
-      oppScores({ Condition: 'Three Check' }),
-      'Three Check',
-    );
+    const result = showVictories(['Three Check'], { vcKing: false, vcChecks: 4, vcMaterial: 0, vcPieces: 0 }, oppScores({ Condition: 'Three Check' }));
     expect(result.myOutcome).toBe('VICTORY!');
   });
 
   // Their branch: THREECHECK >= 3
   it('their Three Check: THREECHECK=2 (boundary-minus-1) → theirOutcome NO Victory!', () => {
-    const result = showVictories(
-      freshScores(),
-      oppScores({ Condition: 'Three Check', THREECHECK: 2 }),
-      'King Capture',
-    );
+    const result = showVictories(['King Capture'], freshScores(), oppScores({ Condition: 'Three Check', THREECHECK: 2 }));
     expect(result.theirOutcome).toBe('NO Victory!');
   });
 
   it('their Three Check: THREECHECK=3 (exact boundary) → theirOutcome VICTORY!', () => {
-    const result = showVictories(
-      freshScores(),
-      oppScores({ Condition: 'Three Check', THREECHECK: 3 }),
-      'King Capture',
-    );
+    const result = showVictories(['King Capture'], freshScores(), oppScores({ Condition: 'Three Check', THREECHECK: 3 }));
     expect(result.theirOutcome).toBe('VICTORY!');
   });
 
   it('their Three Check: THREECHECK=4 (boundary+1) → theirOutcome VICTORY! (guards === mutation)', () => {
-    const result = showVictories(
-      freshScores(),
-      oppScores({ Condition: 'Three Check', THREECHECK: 4 }),
-      'King Capture',
-    );
+    const result = showVictories(['King Capture'], freshScores(), oppScores({ Condition: 'Three Check', THREECHECK: 4 }));
     expect(result.theirOutcome).toBe('VICTORY!');
   });
 });
@@ -1281,74 +1162,42 @@ describe('showVictories — Three Check boundary operators (session 12 mutation 
 // Win-by-1 is VICTORY. Loss-by-1 is NO Victory.
 describe('showVictories — Most Material/Pieces strict > boundary (session 12 mutation guards)', () => {
   it('Most Material: myMaterial=5, oppMaterial=4 (win by 1) → my VICTORY (guards >= mutation)', () => {
-    const result = showVictories(
-      { vcKing: false, vcChecks: 0, vcMaterial: 5, vcPieces: 0 },
-      oppScores({ Condition: 'Most Material', MATERIAL: 4 }),
-      'Most Material',
-    );
+    const result = showVictories(['Most Material'], { vcKing: false, vcChecks: 0, vcMaterial: 5, vcPieces: 0 }, oppScores({ Condition: 'Most Material', MATERIAL: 4 }));
     expect(result.myOutcome).toBe('VICTORY!');
   });
 
   it('Most Material: myMaterial=4, oppMaterial=5 (loss by 1) → my NO Victory', () => {
-    const result = showVictories(
-      { vcKing: false, vcChecks: 0, vcMaterial: 4, vcPieces: 0 },
-      oppScores({ Condition: 'Most Material', MATERIAL: 5 }),
-      'Most Material',
-    );
+    const result = showVictories(['Most Material'], { vcKing: false, vcChecks: 0, vcMaterial: 4, vcPieces: 0 }, oppScores({ Condition: 'Most Material', MATERIAL: 5 }));
     expect(result.myOutcome).toBe('NO Victory!');
   });
 
   it('Most Material: their MATERIAL=5, myMaterial=4 (their win by 1) → their VICTORY', () => {
-    const result = showVictories(
-      { vcKing: false, vcChecks: 0, vcMaterial: 4, vcPieces: 0 },
-      oppScores({ Condition: 'Most Material', MATERIAL: 5 }),
-      'Most Material',
-    );
+    const result = showVictories(['Most Material'], { vcKing: false, vcChecks: 0, vcMaterial: 4, vcPieces: 0 }, oppScores({ Condition: 'Most Material', MATERIAL: 5 }));
     expect(result.theirOutcome).toBe('VICTORY!');
   });
 
   it('Most Material: their MATERIAL=4, myMaterial=5 (their loss by 1) → their NO Victory', () => {
-    const result = showVictories(
-      { vcKing: false, vcChecks: 0, vcMaterial: 5, vcPieces: 0 },
-      oppScores({ Condition: 'Most Material', MATERIAL: 4 }),
-      'Most Material',
-    );
+    const result = showVictories(['Most Material'], { vcKing: false, vcChecks: 0, vcMaterial: 5, vcPieces: 0 }, oppScores({ Condition: 'Most Material', MATERIAL: 4 }));
     expect(result.theirOutcome).toBe('NO Victory!');
   });
 
   it('Most Pieces: myPieces=4, oppPieces=3 (win by 1) → my VICTORY (guards >= mutation)', () => {
-    const result = showVictories(
-      { vcKing: false, vcChecks: 0, vcMaterial: 0, vcPieces: 4 },
-      oppScores({ Condition: 'Most Pieces', PIECES: 3 }),
-      'Most Pieces',
-    );
+    const result = showVictories(['Most Pieces'], { vcKing: false, vcChecks: 0, vcMaterial: 0, vcPieces: 4 }, oppScores({ Condition: 'Most Pieces', PIECES: 3 }));
     expect(result.myOutcome).toBe('VICTORY!');
   });
 
   it('Most Pieces: myPieces=3, oppPieces=4 (loss by 1) → my NO Victory', () => {
-    const result = showVictories(
-      { vcKing: false, vcChecks: 0, vcMaterial: 0, vcPieces: 3 },
-      oppScores({ Condition: 'Most Pieces', PIECES: 4 }),
-      'Most Pieces',
-    );
+    const result = showVictories(['Most Pieces'], { vcKing: false, vcChecks: 0, vcMaterial: 0, vcPieces: 3 }, oppScores({ Condition: 'Most Pieces', PIECES: 4 }));
     expect(result.myOutcome).toBe('NO Victory!');
   });
 
   it('Most Pieces: their PIECES=4, myPieces=3 (their win by 1) → their VICTORY', () => {
-    const result = showVictories(
-      { vcKing: false, vcChecks: 0, vcMaterial: 0, vcPieces: 3 },
-      oppScores({ Condition: 'Most Pieces', PIECES: 4 }),
-      'Most Pieces',
-    );
+    const result = showVictories(['Most Pieces'], { vcKing: false, vcChecks: 0, vcMaterial: 0, vcPieces: 3 }, oppScores({ Condition: 'Most Pieces', PIECES: 4 }));
     expect(result.theirOutcome).toBe('VICTORY!');
   });
 
   it('Most Pieces: their PIECES=3, myPieces=4 (their loss by 1) → their NO Victory', () => {
-    const result = showVictories(
-      { vcKing: false, vcChecks: 0, vcMaterial: 0, vcPieces: 4 },
-      oppScores({ Condition: 'Most Pieces', PIECES: 3 }),
-      'Most Pieces',
-    );
+    const result = showVictories(['Most Pieces'], { vcKing: false, vcChecks: 0, vcMaterial: 0, vcPieces: 4 }, oppScores({ Condition: 'Most Pieces', PIECES: 3 }));
     expect(result.theirOutcome).toBe('NO Victory!');
   });
 });
@@ -1403,5 +1252,122 @@ describe('checkScores — color-mapping mutation guards (session 12)', () => {
     checkScores({ color: 'b', captured: 'k' }, scores, mockGame(false), pieceCapabilitiesDefault, false, vi.fn());
     expect(scores.vcMaterial).toBe(2); // 'K'.value = 2
     expect(scores.vcKing).toBe(true);
+  });
+});
+
+// ─── Multi-VC (A2) — all-required win rule ────────────────────────────────────
+
+describe('showVictories — multi-VC all-required rule', () => {
+  it('single VC [King Capture], met → TOTAL VICTORY (backward compat)', () => {
+    const r = showVictories(['King Capture'], { ...freshScores(), vcKing: true }, oppScores());
+    expect(r.myOutcome).toBe('TOTAL VICTORY!!!');
+  });
+
+  it('2-VC [King Capture, Three Check], both met → TOTAL VICTORY', () => {
+    const my: ScoreState = { ...freshScores(), vcKing: true, vcChecks: 3 };
+    const r = showVictories(['King Capture', 'Three Check'], my, oppScores({ THREECHECK: 0 }));
+    expect(r.myOutcome).toBe('TOTAL VICTORY!!!');
+  });
+
+  it('2-VC [King Capture, Three Check], KC met but not Three Check → NO Victory', () => {
+    const my: ScoreState = { ...freshScores(), vcKing: true, vcChecks: 2 };
+    const r = showVictories(['King Capture', 'Three Check'], my, oppScores());
+    expect(r.myOutcome).toBe('NO Victory!');
+  });
+
+  it('2-VC [Three Check, Most Material], both met → VICTORY (no KC → not TOTAL)', () => {
+    const my: ScoreState = { ...freshScores(), vcChecks: 3, vcMaterial: 10 };
+    const r = showVictories(['Three Check', 'Most Material'], my, oppScores({ MATERIAL: 5 }));
+    expect(r.myOutcome).toBe('VICTORY!');
+  });
+
+  it('2-VC [Three Check, Most Material], Three Check met but material tied → NO Victory', () => {
+    const my: ScoreState = { ...freshScores(), vcChecks: 3, vcMaterial: 5 };
+    const r = showVictories(['Three Check', 'Most Material'], my, oppScores({ MATERIAL: 5 }));
+    expect(r.myOutcome).toBe('NO Victory!');
+  });
+
+  it('3-VC all met → VICTORY', () => {
+    const my: ScoreState = { ...freshScores(), vcChecks: 3, vcMaterial: 10, vcPieces: 4 };
+    const r = showVictories(
+      ['Three Check', 'Most Material', 'Most Pieces'],
+      my,
+      oppScores({ MATERIAL: 5, PIECES: 2 }),
+    );
+    expect(r.myOutcome).toBe('VICTORY!');
+  });
+
+  it('3-VC [KC, TC, MM], KC and MM met but not TC → NO Victory', () => {
+    const my: ScoreState = { ...freshScores(), vcKing: true, vcChecks: 2, vcMaterial: 10 };
+    const r = showVictories(
+      ['King Capture', 'Three Check', 'Most Material'],
+      my,
+      oppScores({ MATERIAL: 5 }),
+    );
+    expect(r.myOutcome).toBe('NO Victory!');
+  });
+
+  it('VC sharing: both players hold Most Material VC; I win strictly', () => {
+    const my: ScoreState = { ...freshScores(), vcMaterial: 10 };
+    const r = showVictories(['Most Material'], my, oppScores({ Condition: 'Most Material', MATERIAL: 5 }));
+    expect(r.myOutcome).toBe('VICTORY!');
+    expect(r.theirOutcome).toBe('NO Victory!');
+  });
+
+  it('VC sharing: both hold Three Check, both reach 3 → both VICTORY', () => {
+    const my: ScoreState = { ...freshScores(), vcChecks: 3 };
+    const r = showVictories(['Three Check'], my, oppScores({ Condition: 'Three Check', THREECHECK: 3 }));
+    expect(r.myOutcome).toBe('VICTORY!');
+    expect(r.theirOutcome).toBe('VICTORY!');
+  });
+
+  it('empty VC array → NO Victory (no conditions to meet)', () => {
+    const r = showVictories([], { ...freshScores(), vcKing: true, vcChecks: 5, vcMaterial: 99 }, oppScores());
+    expect(r.myOutcome).toBe('NO Victory!');
+  });
+});
+
+// ─── checkAllVCs ──────────────────────────────────────────────────────────────
+
+describe('checkAllVCs', () => {
+  it('single VC met → [{ vc, met: true }]', () => {
+    const my: ScoreState = { ...freshScores(), vcChecks: 3 };
+    const result = checkAllVCs(['Three Check'], my, null);
+    expect(result).toEqual([{ vc: 'Three Check', met: true }]);
+  });
+
+  it('single VC not met → [{ vc, met: false }]', () => {
+    const result = checkAllVCs(['Three Check'], freshScores(), null);
+    expect(result).toEqual([{ vc: 'Three Check', met: false }]);
+  });
+
+  it('2-VC: first met, second not → mixed results', () => {
+    const my: ScoreState = { ...freshScores(), vcKing: true, vcChecks: 2 };
+    const result = checkAllVCs(['King Capture', 'Three Check'], my, null);
+    expect(result[0]).toEqual({ vc: 'King Capture', met: true });
+    expect(result[1]).toEqual({ vc: 'Three Check', met: false });
+  });
+
+  it('Most Material with null oppScores → met: false (comparative VC requires opponent data)', () => {
+    const my: ScoreState = { ...freshScores(), vcMaterial: 99 };
+    const result = checkAllVCs(['Most Material'], my, null);
+    expect(result[0].met).toBe(false);
+  });
+
+  it('Most Material with oppScores: I win → met: true', () => {
+    const my: ScoreState = { ...freshScores(), vcMaterial: 10 };
+    const result = checkAllVCs(['Most Material'], my, oppScores({ MATERIAL: 5 }));
+    expect(result[0].met).toBe(true);
+  });
+
+  it('empty VC array → empty result', () => {
+    const result = checkAllVCs([], freshScores(), null);
+    expect(result).toEqual([]);
+  });
+
+  it('preserves VC order in result', () => {
+    const my: ScoreState = { ...freshScores(), vcChecks: 3, vcMaterial: 10 };
+    const result = checkAllVCs(['Three Check', 'Most Material', 'King Capture'], my, oppScores({ MATERIAL: 5 }));
+    expect(result.map((r) => r.vc)).toEqual(['Three Check', 'Most Material', 'King Capture']);
   });
 });

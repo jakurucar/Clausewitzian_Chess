@@ -3,7 +3,7 @@ import socket from '../socket';
 import { useConnectionStore } from '../store/connectionStore';
 import { useGameStore } from '../store/gameStore';
 import { useLobbyStore } from '../store/lobbyStore';
-import { showVictories } from '../game/victory';
+import { showVictories, checkAllVCs } from '../game/victory';
 import { resetFriction } from '../game/friction';
 
 const REASON_LABELS = {
@@ -16,17 +16,21 @@ export default function GameOverModal() {
   const navigate = useNavigate();
   const { playerName, gameId, playerColor, setPhase } = useConnectionStore();
   const {
-    scores, opponentScores, victoryCondition, gameEndReason, resignedByMe,
+    scores, opponentScores, victoryConditions, gameEndReason, resignedByMe,
     setGameOver, setGameEndReason, setSentScores, setMeReady,
     setOpponentReady, setActualFEN, setVisibleFEN,
-    setScores, setOpponentScores, setVictoryCondition, setDualKingCapture, setIsMyTurn,
+    setScores, setOpponentScores, setVictoryConditions, setDualKingCapture, setIsMyTurn,
     setSetupFEN, setTheirStartFEN, setResignedByMe,
   } = useGameStore();
   const { setInviteState, setPendingInvite, setSentInviteTo } = useLobbyStore();
 
-  const result = opponentScores && victoryCondition
-    ? showVictories(scores, opponentScores, victoryCondition)
+  const myVCs = victoryConditions ?? [];
+  const result = opponentScores && myVCs.length > 0
+    ? showVictories(myVCs, scores, opponentScores)
     : null;
+  const vcProgress = myVCs.length > 0
+    ? checkAllVCs(myVCs, scores, opponentScores)
+    : [];
 
   const resignLabel = resignedByMe ? 'You resigned.' : 'Opponent resigned.';
   const won = result && result.myOutcome !== 'NO Victory!';
@@ -44,7 +48,7 @@ export default function GameOverModal() {
     setVisibleFEN(null);
     setScores({ vcKing: false, vcChecks: 0, vcMaterial: 0, vcPieces: 0 });
     setOpponentScores(null);
-    setVictoryCondition(null);
+    setVictoryConditions([]);
     setDualKingCapture(false);
     setIsMyTurn(false);
     setSetupFEN(null);
@@ -103,9 +107,19 @@ export default function GameOverModal() {
               {scores.vcMaterial} Material<br />
               {scores.vcPieces} Pieces
             </div>
-            {victoryCondition && (
-              <div style={{ fontSize: 11, color: 'var(--violet)', marginTop: 6, fontStyle: 'italic' }}>
-                Victory condition: {victoryCondition}
+            {vcProgress.length > 0 && (
+              <div style={{ marginTop: 8 }}>
+                <div className="cw-label" style={{ marginBottom: 4 }}>Your conditions</div>
+                {vcProgress.map(({ vc, met }) => (
+                  <div key={vc} style={{
+                    display: 'flex', alignItems: 'center', gap: 6,
+                    fontSize: 12, color: met ? 'var(--sage)' : 'var(--fg-3)',
+                    marginBottom: 3,
+                  }}>
+                    <span>{met ? '✓' : '✗'}</span>
+                    <span>{vc}</span>
+                  </div>
+                ))}
               </div>
             )}
           </div>
@@ -118,9 +132,9 @@ export default function GameOverModal() {
                 {opponentScores.MATERIAL} Material<br />
                 {opponentScores.PIECES} Pieces
               </div>
-              {opponentScores.Condition && (
+              {(opponentScores.Conditions?.length || opponentScores.Condition) && (
                 <div style={{ fontSize: 11, color: 'var(--fg-3)', marginTop: 6, fontStyle: 'italic' }}>
-                  Victory condition: {opponentScores.Condition}
+                  {(opponentScores.Conditions ?? [opponentScores.Condition]).join(' + ')}
                 </div>
               )}
             </div>

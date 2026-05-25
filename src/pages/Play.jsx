@@ -34,9 +34,26 @@ const FP_LETTER_MAP = {
 const OUTCOME_LETTER_MAP = { normal: 'n', deviated: 'd', blocked: 'b' };
 const VCS = ['King Capture', 'Three Check', 'Most Material', 'Most Pieces'];
 const _testVC = import.meta.env?.VITE_TEST_VC;
-const _pickVC = () => _testVC !== undefined && _testVC !== ''
-  ? VCS[parseInt(_testVC, 10) % VCS.length]
-  : VCS[Math.floor(Math.random() * VCS.length)];
+const _pickVCs = (n) => {
+  if (_testVC !== undefined && _testVC !== '') {
+    return String(_testVC).split(',').map(s => VCS[parseInt(s.trim(), 10) % VCS.length]).slice(0, n);
+  }
+  const pool = [...VCS];
+  const result = [];
+  for (let i = 0; i < Math.min(n, pool.length); i++) {
+    const idx = Math.floor(Math.random() * pool.length);
+    result.push(pool.splice(idx, 1)[0]);
+  }
+  return result;
+};
+
+function formatMs(ms) {
+  if (ms == null) return '--:--';
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
 
 function initials(name) {
   return (name || '?').slice(0, 2).toUpperCase();
@@ -54,9 +71,10 @@ export default function Play() {
   const store = useGameStore();
   const {
     actualFEN, visibleFEN, currentFrictionPiece, nextFrictionPiece,
-    pieceCapabilities, scores, victoryCondition, gameOver, isMyTurn,
-    maxTurns, dualKingCapture, moveNumber,
-    setActualFEN, setVisibleFEN, setVictoryCondition,
+    pieceCapabilities, scores, victoryConditions, gameOver, isMyTurn,
+    maxTurns, maxVCs, dualKingCapture, moveNumber,
+    clock, clockPreset,
+    setActualFEN, setVisibleFEN, setVictoryConditions,
     setCurrentFrictionPiece, setNextFrictionPiece,
     setScores, setGameOver, setGameEndReason, setSentScores, setIsMyTurn, setResignedByMe,
   } = store;
@@ -72,6 +90,8 @@ export default function Play() {
   const [toastMessage, setToastMessage] = useState('');
   const [toastVisible, setToastVisible] = useState(false);
   const [deviationSquare, setDeviationSquare] = useState(null);
+  const [displayClock, setDisplayClock] = useState({ white: null, black: null });
+  const flaggedRef = useRef(false);
 
   const dismissToast = useCallback(() => setToastVisible(false), []);
   const prevIsMyTurnRef = useRef(false);
@@ -85,6 +105,34 @@ export default function Play() {
   }, [isMyTurn]);
 
   useGameEvents(rulesRef, pendingMoveRef);
+
+  // Sync display clock from store when server emits clockSync
+  useEffect(() => {
+    if (clock) setDisplayClock({ white: clock.white, black: clock.black });
+  }, [clock]);
+
+  // Client countdown interval — ticks every 100ms on active player's turn
+  useEffect(() => {
+    if (clockPreset === 'untimed' || clockPreset == null) return;
+    if (!isMyTurn || gameOver) return;
+    const start = Date.now();
+    const myColor = playerColor;
+    const id = setInterval(() => {
+      const elapsed = Date.now() - start;
+      setDisplayClock(prev => {
+        if (!prev[myColor] && prev[myColor] !== 0) return prev;
+        const remaining = Math.max(0, prev[myColor] - elapsed);
+        const next = { ...prev, [myColor]: remaining };
+        if (remaining === 0 && !flaggedRef.current) {
+          flaggedRef.current = true;
+          socket.emit('flag', { userId: playerName, gameId, pColor: myColor });
+        }
+        return next;
+      });
+    }, 100);
+    return () => clearInterval(id);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isMyTurn, gameOver, clockPreset, playerColor]);
 
   const caps = pieceCapabilities || pieceCapabilitiesDefault;
 
@@ -151,7 +199,7 @@ export default function Play() {
     setNextFrictionPiece(fpGetNext());
 
     if (!vcInitialized.current) {
-      setVictoryCondition(_pickVC());
+      setVictoryConditions(_pickVCs(maxVCs ?? 1));
       vcInitialized.current = true;
     }
     setIsMyTurn(rules.turn() === (playerColor === 'white' ? 'w' : 'b'));
@@ -205,10 +253,10 @@ export default function Play() {
       myVisibleFEN: getVisibleFEN(fen, playerColor, currentCaps),
     });
 
-    const currentVC = useGameStore.getState().victoryCondition;
-    if (currentVC === 'King Capture' && newScores.vcKing) {
+    const currentVCs = useGameStore.getState().victoryConditions;
+    if (currentVCs.includes('King Capture') && newScores.vcKing) {
       // kingcapture payload: userId (lowercase d) — server auth checks msg.userId
-      socket.emit('kingcapture', { userId: playerName, gameId, pColor: playerColor, condition: currentVC });
+      socket.emit('kingcapture', { userId: playerName, gameId, pColor: playerColor, conditions: currentVCs });
       // King capture ends the game immediately for the capturing player. chess.js
       // won't report game_over() (pseudo-legal mode, king still on board in FEN), so
       // we set state directly here rather than relying on the game_over() branch below.
@@ -221,7 +269,7 @@ export default function Play() {
           THREECHECK: newScores.vcChecks,
           MATERIAL: newScores.vcMaterial,
           PIECES: newScores.vcPieces,
-          Condition: currentVC,
+          Conditions: currentVCs,
         },
       });
       setSentScores(true);
@@ -242,7 +290,7 @@ export default function Play() {
           THREECHECK: newScores.vcChecks,
           MATERIAL: newScores.vcMaterial,
           PIECES: newScores.vcPieces,
-          Condition: currentVC,
+          Conditions: currentVCs,
         },
       });
       setSentScores(true);
@@ -367,7 +415,7 @@ export default function Play() {
     setIsMyTurn(false);
 
     if (rulesRef.current.game_over()) {
-      const currentVC = useGameStore.getState().victoryCondition;
+      const currentVCs = useGameStore.getState().victoryConditions;
       setGameOver(true);
       setGameEndReason('max_turns');
       socket.emit('gameover', { userId: playerName, gameId, board: fen });
@@ -376,7 +424,7 @@ export default function Play() {
         scores: {
           KINGCAPTURE: newScores.vcKing, THREECHECK: newScores.vcChecks,
           MATERIAL: newScores.vcMaterial, PIECES: newScores.vcPieces,
-          Condition: currentVC,
+          Conditions: currentVCs,
         },
       });
       setSentScores(true);
@@ -402,7 +450,7 @@ export default function Play() {
         THREECHECK: currentState.scores.vcChecks,
         MATERIAL: currentState.scores.vcMaterial,
         PIECES: currentState.scores.vcPieces,
-        Condition: currentState.victoryCondition,
+        Conditions: currentState.victoryConditions,
       },
     });
     setSentScores(true);
@@ -415,6 +463,10 @@ export default function Play() {
   const fpChar = currentFrictionPiece ? FRICTION_PIECE_CHARS[currentFrictionPiece] ?? '?' : '?';
   const currentMoveNum = rulesRef.current?.get_move_number() ?? moveNumber ?? 1;
   const glowClass = gameOver ? 'cw-glow--idle' : isMyTurn ? 'cw-glow--your' : 'cw-glow--their';
+  const isTimed = clockPreset && clockPreset !== 'untimed';
+  const myClockMs = isTimed ? (displayClock[playerColor] ?? null) : null;
+  const oppColor = playerColor === 'white' ? 'black' : 'white';
+  const oppClockMs = isTimed ? (displayClock[oppColor] ?? null) : null;
   // Memoized so rulesRef.current.history() is not called on every render.
   // Keyed on moveNumber from the store — incremented by both executeMove and
   // the opponent's move handler — so the slice stays current without polling.
@@ -438,6 +490,11 @@ export default function Play() {
             <div className="gp-player__meta">
               {playerColor ?? '—'} · <span className="cw-mono">your side</span>
             </div>
+            {isTimed && (
+              <div className={`gp-clock${isMyTurn && myClockMs != null && myClockMs < 30000 ? ' gp-clock--urgent' : ''}`}>
+                {formatMs(myClockMs)}
+              </div>
+            )}
           </div>
         </div>
 
@@ -460,6 +517,11 @@ export default function Play() {
           <div>
             <div className="gp-player__name">{opponentName ?? 'Opponent'}</div>
             <div className="gp-player__meta">their side</div>
+            {isTimed && (
+              <div className={`gp-clock${!isMyTurn && oppClockMs != null && oppClockMs < 30000 ? ' gp-clock--urgent' : ''}`}>
+                {formatMs(oppClockMs)}
+              </div>
+            )}
           </div>
           <div className="cw-avatar cw-avatar--opp">{initials(opponentName)}</div>
         </div>
@@ -541,8 +603,8 @@ export default function Play() {
           </div>
         </div>
         <div className="gp-lastmove">
-          <span className="cw-mono cw-fg-3">Victory condition:</span>
-          <span className="cw-mono">{victoryCondition ?? '—'}</span>
+          <span className="cw-mono cw-fg-3">Victory condition{victoryConditions?.length > 1 ? 's' : ''}:</span>
+          <span className="cw-mono">{victoryConditions?.join(' + ') ?? '—'}</span>
         </div>
         <div className="gp-cap" style={{ textAlign: 'right' }}>
           <div className="cw-label">Material</div>
@@ -567,7 +629,7 @@ export default function Play() {
 
       {showVC && (
         <VCDrawerModal
-          victoryCondition={victoryCondition}
+          victoryConditions={victoryConditions}
           scores={scores}
           onClose={() => setShowVC(false)}
         />

@@ -6,6 +6,14 @@ import styles from './GameSettingsModal.module.css';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
+const CLOCK_PRESETS = [
+  { k: 'untimed',   label: 'Untimed',   desc: '' },
+  { k: 'bullet',    label: 'Bullet',    desc: '3 min' },
+  { k: 'blitz',     label: 'Blitz',     desc: '5 min' },
+  { k: 'rapid',     label: 'Rapid',     desc: '10 min' },
+  { k: 'classical', label: 'Classical', desc: '15 min +10s' },
+];
+
 const MATCH_PRESETS = [
   { k: 'lightning', icon: '⚡', label: 'Lightning', turns: 10, budget: 20, desc: 'Blink and you lose. Maximum pressure, zero margin for error.' },
   { k: 'standard',  icon: '⚔',  label: 'Standard',  turns: 20, budget: 42, desc: 'The balanced default — enough turns to run a full fog campaign.' },
@@ -163,16 +171,19 @@ function ContestedCallout({ path, opName, opValue, onUseTheirs, onSplit, onUseSt
 // ─── Match Tab ────────────────────────────────────────────────────────────────
 
 function MatchTab({
-  turns, budget, fullFog, activePreset,
+  turns, budget, fullFog, activePreset, maxVCs, clockPreset,
   myMark, opMark, opName, markValues, myColor, opColor,
   onTurnsChange, onBudgetChange, onPresetPick, onFullFogChange,
+  onMaxVCsChange, onClockPresetChange,
   onResolve,
 }) {
   const opMatchValues = markValues?.matchSettings?.[opColor];
   const myMatchValues = markValues?.matchSettings?.[myColor];
 
-  const turnsContested  = myMark === 'ok' && opMark === 'ok' && opMatchValues?.maxTurns  != null && opMatchValues.maxTurns  !== (myMatchValues?.maxTurns  ?? turns);
-  const budgetContested = myMark === 'ok' && opMark === 'ok' && opMatchValues?.maxBudget != null && opMatchValues.maxBudget !== (myMatchValues?.maxBudget ?? budget);
+  const turnsContested    = myMark === 'ok' && opMark === 'ok' && opMatchValues?.maxTurns    != null && opMatchValues.maxTurns    !== (myMatchValues?.maxTurns    ?? turns);
+  const budgetContested   = myMark === 'ok' && opMark === 'ok' && opMatchValues?.maxBudget   != null && opMatchValues.maxBudget   !== (myMatchValues?.maxBudget   ?? budget);
+  const maxVCsContested   = myMark === 'ok' && opMark === 'ok' && opMatchValues?.maxVCs      != null && opMatchValues.maxVCs      !== (myMatchValues?.maxVCs      ?? maxVCs);
+  const clockContested    = myMark === 'ok' && opMark === 'ok' && opMatchValues?.clockPreset != null && opMatchValues.clockPreset !== (myMatchValues?.clockPreset ?? clockPreset);
 
   const estMin = Math.round((turns * 1.5 + budget / 30) * 0.7);
 
@@ -249,6 +260,57 @@ function MatchTab({
           )}
         </div>
       </div>
+
+      {/* Victory conditions per player */}
+        <div className={styles.fieldBlock}>
+          <div className={styles.fieldHeader}>
+            <span className={styles.fieldLabel}>Victory conditions per player</span>
+            <div className={styles.fieldRight}>
+              <span className={styles.fieldValViolet}>{maxVCs}</span>
+              <MarkPair myMark={myMark} opMark={opMark} />
+            </div>
+          </div>
+          <RangeSlider value={maxVCs} onChange={onMaxVCsChange} min={1} max={4} accentColor="var(--violet)" />
+          {maxVCsContested && (
+            <ContestedCallout
+              path="matchSettings" opName={opName}
+              opValue={`${opMatchValues.maxVCs} VC${opMatchValues.maxVCs > 1 ? 's' : ''}`}
+              onUseTheirs={onResolve.bind(null, 'matchSettings', 'useTheirs')}
+              onSplit={onResolve.bind(null, 'matchSettings', 'split')}
+              onUseStandard={onResolve.bind(null, 'matchSettings', 'useStandard')}
+              showSplit={false}
+            />
+          )}
+        </div>
+
+        {/* Clock */}
+        <div className={styles.fieldBlock}>
+          <div className={styles.fieldHeader}>
+            <span className={styles.fieldLabel}>Clock</span>
+            <MarkPair myMark={myMark} opMark={opMark} />
+          </div>
+          <div className={styles.clockPills}>
+            {CLOCK_PRESETS.map((p) => (
+              <button
+                key={p.k}
+                className={`${styles.presetPill} ${clockPreset === p.k ? styles.presetPillActive : ''}`}
+                onClick={() => onClockPresetChange(p.k)}
+              >
+                {p.label}{p.desc && <span className={styles.statUnit}> · {p.desc}</span>}
+              </button>
+            ))}
+          </div>
+          {clockContested && (
+            <ContestedCallout
+              path="matchSettings" opName={opName}
+              opValue={opMatchValues.clockPreset}
+              onUseTheirs={onResolve.bind(null, 'matchSettings', 'useTheirs')}
+              onSplit={() => {}}
+              onUseStandard={onResolve.bind(null, 'matchSettings', 'useStandard')}
+              showSplit={false}
+            />
+          )}
+        </div>
 
       {/* Match summary */}
       <div className={styles.matchSummary}>
@@ -429,7 +491,7 @@ function PiecesTab({
 
 export default function GameSettingsModal({ onClose }) {
   const { playerName, gameId, playerColor, opponentName } = useConnectionStore();
-  const { maxTurns, maxBudget, setMaxTurns, setMaxBudget, pieceCapabilities, setPieceCapabilities } = useGameStore();
+  const { maxTurns, maxBudget, setMaxTurns, setMaxBudget, maxVCs: storeMaxVCs, setMaxVCs, clockPreset: storeClockPreset, setClockPreset, pieceCapabilities, setPieceCapabilities } = useGameStore();
 
   const [tab, setTab] = useState('match');
 
@@ -438,6 +500,8 @@ export default function GameSettingsModal({ onClose }) {
   const [budget, setBudget]           = useState(maxBudget ?? 42);
   const [activePreset, setActivePreset] = useState(() => detectMatchPreset(maxTurns ?? 20, maxBudget ?? 42) ?? 'standard');
   const [fullFog, setFullFog]         = useState(false);
+  const [localMaxVCs, setLocalMaxVCs] = useState(storeMaxVCs ?? 1);
+  const [localClockPreset, setLocalClockPreset] = useState(storeClockPreset ?? 'untimed');
 
   // Piece capabilities
   const [caps, setCaps]               = useState(() => buildCaps(pieceCapabilities));
@@ -474,15 +538,21 @@ export default function GameSettingsModal({ onClose }) {
       const displayMs = proposed?.matchSettings || matchSettings;
       const displayPc = proposed?.pieceCapabilities ?? pc;
       if (displayMs) {
-        const t  = displayMs.maxTurns  ?? turns;
-        const b  = displayMs.maxBudget ?? budget;
-        const ff = displayMs.fullFog   ?? false;
+        const t   = displayMs.maxTurns    ?? turns;
+        const b   = displayMs.maxBudget   ?? budget;
+        const ff  = displayMs.fullFog     ?? false;
+        const mvc = displayMs.maxVCs      ?? 1;
+        const cp  = displayMs.clockPreset ?? 'untimed';
         setTurns(t);
         setBudget(b);
         setFullFog(ff);
+        setLocalMaxVCs(mvc);
+        setLocalClockPreset(cp);
         setActivePreset(detectMatchPreset(t, b));
         setMaxTurns(t);
         setMaxBudget(b);
+        setMaxVCs(mvc);
+        setClockPreset(cp);
       }
       if (displayPc) { setCaps(buildCaps(displayPc)); setPieceCapabilities(displayPc); }
       if (m)  setMarks(m);
@@ -507,14 +577,16 @@ export default function GameSettingsModal({ onClose }) {
 
   // ── Emit helpers ────────────────────────────────────────────────────────────
 
-  function emitMatchUpdate(t, b, ff) {
+  function emitMatchUpdate(t, b, ff, mvc, cp) {
     socket.emit('settingsUpdate', {
       userId: playerName, gameId,
       path: 'matchSettings',
-      value: { maxTurns: t, maxBudget: b, fullFog: ff },
+      value: { maxTurns: t, maxBudget: b, fullFog: ff, maxVCs: mvc, clockPreset: cp },
     });
     setMaxTurns(t);
     setMaxBudget(b);
+    setMaxVCs(mvc);
+    setClockPreset(cp);
   }
 
   const emitPieceUpdate = useCallback((newCaps) => {
@@ -538,25 +610,35 @@ export default function GameSettingsModal({ onClose }) {
   function handleTurnsChange(v) {
     setTurns(v);
     setActivePreset(detectMatchPreset(v, budget));
-    emitMatchUpdate(v, budget, fullFog);
+    emitMatchUpdate(v, budget, fullFog, localMaxVCs, localClockPreset);
   }
 
   function handleBudgetChange(v) {
     setBudget(v);
     setActivePreset(detectMatchPreset(turns, v));
-    emitMatchUpdate(turns, v, fullFog);
+    emitMatchUpdate(turns, v, fullFog, localMaxVCs, localClockPreset);
   }
 
   function handlePresetPick(p) {
     setActivePreset(p.k);
     setTurns(p.turns);
     setBudget(p.budget);
-    emitMatchUpdate(p.turns, p.budget, fullFog);
+    emitMatchUpdate(p.turns, p.budget, fullFog, localMaxVCs, localClockPreset);
   }
 
   function handleFullFogChange(ff) {
     setFullFog(ff);
-    emitMatchUpdate(turns, budget, ff);
+    emitMatchUpdate(turns, budget, ff, localMaxVCs, localClockPreset);
+  }
+
+  function handleMaxVCsChange(v) {
+    setLocalMaxVCs(v);
+    emitMatchUpdate(turns, budget, fullFog, v, localClockPreset);
+  }
+
+  function handleClockPresetChange(cp) {
+    setLocalClockPreset(cp);
+    emitMatchUpdate(turns, budget, fullFog, localMaxVCs, cp);
   }
 
   // ── Pieces tab handlers ──────────────────────────────────────────────────────
@@ -648,12 +730,15 @@ export default function GameSettingsModal({ onClose }) {
           {tab === 'match' && (
             <MatchTab
               turns={turns} budget={budget} fullFog={fullFog} activePreset={activePreset}
+              maxVCs={localMaxVCs} clockPreset={localClockPreset}
               myMark={myMatchMark} opMark={opMatchMark}
               opName={opName} markValues={markValues} myColor={myColor} opColor={opColor}
               onTurnsChange={handleTurnsChange}
               onBudgetChange={handleBudgetChange}
               onPresetPick={handlePresetPick}
               onFullFogChange={handleFullFogChange}
+              onMaxVCsChange={handleMaxVCsChange}
+              onClockPresetChange={handleClockPresetChange}
               onResolve={handleResolve}
             />
           )}

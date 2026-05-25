@@ -10,6 +10,7 @@ import {
   makeOnKingCapture,
   makeOnResign,
   makeOnOpponentDropped,
+  makeOnClockSync,
 } from './useGameEvents.handlers';
 
 export function useGameEvents(rulesRef, pendingMoveRef) {
@@ -24,6 +25,7 @@ export function useGameEvents(rulesRef, pendingMoveRef) {
     const onKingCapture = makeOnKingCapture(playerName, gameId, rulesRef);
     const onResign = makeOnResign(playerName, gameId);
     const onOpponentDropped = makeOnOpponentDropped(gameId);
+    const onClockSync = makeOnClockSync(gameId);
 
     socket.on('move', onMove);
     socket.on('gameover', onGameOver);
@@ -32,6 +34,7 @@ export function useGameEvents(rulesRef, pendingMoveRef) {
     socket.on('kingcapture', onKingCapture);
     socket.on('resign', onResign);
     socket.on('opponentdropped', onOpponentDropped);
+    socket.on('clockSync', onClockSync);
 
     return () => {
       socket.off('move', onMove);
@@ -41,6 +44,7 @@ export function useGameEvents(rulesRef, pendingMoveRef) {
       socket.off('kingcapture', onKingCapture);
       socket.off('resign', onResign);
       socket.off('opponentdropped', onOpponentDropped);
+      socket.off('clockSync', onClockSync);
       // Cancel any pending gameover fallback timer so it doesn't fire after
       // the component unmounts or handlers are re-registered.
       onGameOver._cancelFallback?.();

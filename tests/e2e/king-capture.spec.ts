@@ -304,15 +304,15 @@ test.describe('King capture → game-over modal (B-11)', () => {
     const aliceVC = await alice.evaluate(() => {
       const store = (window as any).__gameStore;
       if (!store) throw new Error('__gameStore not exposed — was VITE_TEST_MODE set at build time?');
-      return store.getState().victoryCondition;
+      return store.getState().victoryConditions?.[0] ?? null;
     });
-    expect(aliceVC, 'Alice victoryCondition should be King Capture').toBe('King Capture');
+    expect(aliceVC, 'Alice victoryConditions[0] should be King Capture').toBe('King Capture');
 
     const bobVC = await bob.evaluate(() => {
       const store = (window as any).__gameStore;
       if (!store) throw new Error('__gameStore not exposed — was VITE_TEST_MODE set at build time?');
-      return store.getState().victoryCondition;
+      return store.getState().victoryConditions?.[0] ?? null;
     });
-    expect(bobVC, 'Bob victoryCondition should be King Capture').toBe('King Capture');
+    expect(bobVC, 'Bob victoryConditions[0] should be King Capture').toBe('King Capture');
   });
 });

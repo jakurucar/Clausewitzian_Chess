@@ -339,7 +339,7 @@ describe('Property 9: showVictories zero-sum for King Capture', () => {
           Condition: theirCondition,
         };
 
-        const result = showVictories(myScores, oppScores, 'King Capture');
+        const result = showVictories(['King Capture'], myScores, oppScores);
         // My outcome is always TOTAL VICTORY when vcKing is true
         return result.myOutcome === 'TOTAL VICTORY!!!';
       }),
@@ -365,7 +365,7 @@ describe('Property 9: showVictories zero-sum for King Capture', () => {
           Condition: 'King Capture' as VictoryCondition,
         };
 
-        const result = showVictories(myScores, oppScores, myCondition);
+        const result = showVictories([myCondition], myScores, oppScores);
         // Opponent always gets TOTAL VICTORY when they captured the king, regardless of my VC
         return result.theirOutcome === 'TOTAL VICTORY!!!';
       }),

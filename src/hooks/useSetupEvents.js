@@ -68,8 +68,10 @@ export function useSetupEvents() {
       const displayMs = proposed?.matchSettings || matchSettings;
       const displayPc = proposed?.pieceCapabilities ?? pc;
       if (displayMs) {
-        if (displayMs.maxTurns  != null) useGameStore.getState().setMaxTurns(displayMs.maxTurns);
-        if (displayMs.maxBudget != null) useGameStore.getState().setMaxBudget(displayMs.maxBudget);
+        if (displayMs.maxTurns    != null) useGameStore.getState().setMaxTurns(displayMs.maxTurns);
+        if (displayMs.maxBudget   != null) useGameStore.getState().setMaxBudget(displayMs.maxBudget);
+        if (displayMs.maxVCs      != null) useGameStore.getState().setMaxVCs(displayMs.maxVCs);
+        if (displayMs.clockPreset != null) useGameStore.getState().setClockPreset(displayMs.clockPreset);
       }
       if (displayPc) useGameStore.getState().setPieceCapabilities(displayPc);
     }

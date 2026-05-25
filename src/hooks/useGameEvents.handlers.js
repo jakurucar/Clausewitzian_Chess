@@ -114,7 +114,7 @@ export function makeOnCompareScores(playerName, gameId, emitSocket) {
 
     const { sentScores } = useGameStore.getState();
     if (!sentScores) {
-      const { scores, victoryCondition } = useGameStore.getState();
+      const { scores, victoryConditions } = useGameStore.getState();
       const { playerName: pn, gameId: gid, playerColor: pc } = useConnectionStore.getState();
       emitSocket.emit('comparescores', {
         userId: pn, gameId: gid, pColor: pc,
@@ -123,7 +123,7 @@ export function makeOnCompareScores(playerName, gameId, emitSocket) {
           THREECHECK: scores.vcChecks,
           MATERIAL: scores.vcMaterial,
           PIECES: scores.vcPieces,
-          Condition: victoryCondition,
+          Conditions: victoryConditions,
         },
       });
       useGameStore.getState().setSentScores(true);
@@ -165,6 +165,13 @@ export function makeOnResign(playerName, gameId) {
     if (msg.gameId !== gameId) return;
     useGameStore.getState().setGameEndReason('resign');
     useGameStore.getState().setGameOver(true);
+  };
+}
+
+export function makeOnClockSync(gameId) {
+  return function onClockSync(msg) {
+    if (msg.gameId !== gameId) return;
+    useGameStore.getState().setClockState({ white: msg.white, black: msg.black });
   };
 }
 

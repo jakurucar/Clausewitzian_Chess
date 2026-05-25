@@ -233,7 +233,7 @@ async function overrideVC(page: Page, vc: 'King Capture' | 'Three Check' | 'Most
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const store = (window as any).__gameStore;
     if (!store) throw new Error('__gameStore not exposed — production build missing test hook');
-    store.getState().setVictoryCondition(value);
+    store.getState().setVictoryConditions([value]);
   }, vc);
 }
 
@@ -289,7 +289,7 @@ async function readVC(page: Page): Promise<string | null> {
   return page.evaluate(() => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const store = (window as any).__gameStore;
-    return store ? store.getState().victoryCondition : null;
+    return store ? (store.getState().victoryConditions?.[0] ?? null) : null;
   });
 }
 

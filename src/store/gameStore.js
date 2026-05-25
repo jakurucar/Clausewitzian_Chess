@@ -9,7 +9,7 @@ export const useGameStore = create((set) => ({
   pieceCapabilities: null,
   scores: { vcKing: false, vcChecks: 0, vcMaterial: 0, vcPieces: 0 },
   opponentScores: null,
-  victoryCondition: null,
+  victoryConditions: [],
   gameOver: false,
   moveNumber: 1,
   dualKingCapture: false,
@@ -25,6 +25,9 @@ export const useGameStore = create((set) => ({
   theirStartFEN: null,
   maxBudget: 42,
   maxTurns: 20,
+  maxVCs: 1,
+  clock: { white: null, black: null },
+  clockPreset: 'untimed',
 
   // Setters
   setActualFEN: (fen) => set({ actualFEN: fen }),
@@ -34,7 +37,7 @@ export const useGameStore = create((set) => ({
   setNextFrictionPiece: (p) => set({ nextFrictionPiece: p }),
   setScores: (s) => set({ scores: s }),
   setOpponentScores: (s) => set({ opponentScores: s }),
-  setVictoryCondition: (vc) => set({ victoryCondition: vc }),
+  setVictoryConditions: (vcs) => set({ victoryConditions: vcs }),
   setGameOver: (v) => set({ gameOver: v }),
   setMoveNumber: (n) => set({ moveNumber: n }),
   setDualKingCapture: (v) => set({ dualKingCapture: v }),
@@ -48,10 +51,13 @@ export const useGameStore = create((set) => ({
   setTheirStartFEN: (fen) => set({ theirStartFEN: fen }),
   setMaxBudget: (v) => set({ maxBudget: v }),
   setMaxTurns: (v) => set({ maxTurns: v }),
+  setMaxVCs: (n) => set({ maxVCs: n }),
+  setClockState: (c) => set({ clock: c }),
+  setClockPreset: (p) => set({ clockPreset: p }),
 }));
 
 // Expose for E2E test control — allows tests to override store state directly,
-// e.g. setting `victoryCondition` to test VCs other than the one baked in via
+// e.g. setting `victoryConditions` to test VCs other than those baked in via
 // VITE_TEST_VC at build time. Gated to test builds — stripped from production.
 if (typeof window !== 'undefined' && import.meta.env.VITE_TEST_MODE) {
   window.__gameStore = useGameStore;

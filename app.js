@@ -137,10 +137,20 @@ let quickMatchQueue = new Set(); // userId strings
 
 // Default matchSettings shape — single source of truth for resets and useStandard.
 // The pure resolution logic lives in src/game/settings-resolve.ts (unit-tested there).
-const DEFAULT_MATCH_SETTINGS = { maxTurns: 20, maxBudget: 42, fullFog: false };
+const DEFAULT_MATCH_SETTINGS = { maxTurns: 20, maxBudget: 42, fullFog: false, maxVCs: 1, clockPreset: 'untimed' };
 
 // Numeric fields in matchSettings that support split (midpoint) resolution.
-const MATCH_SETTINGS_NUMERIC = new Set(['maxTurns', 'maxBudget']);
+const MATCH_SETTINGS_NUMERIC = new Set(['maxTurns', 'maxBudget', 'maxVCs']);
+
+const VALID_CLOCK_PRESETS = new Set(['untimed', 'bullet', 'blitz', 'rapid', 'classical']);
+
+// Clock preset → { time: ms per player, increment: ms added per move (0 if none) }
+const CLOCK_PRESET_MS = {
+    bullet:    { time: 3 * 60 * 1000,  increment: 0 },
+    blitz:     { time: 5 * 60 * 1000,  increment: 0 },
+    rapid:     { time: 10 * 60 * 1000, increment: 0 },
+    classical: { time: 15 * 60 * 1000, increment: 10 * 1000 },
+};
 
 const _ipRateLimits = new Map();
 
@@ -594,7 +604,7 @@ io.on('connection', function (socket) {
             moves: [],
             initialFEN: null,
             settings: {
-                matchSettings: { maxTurns: 20, maxBudget: 42, fullFog: false },
+                matchSettings: { ...DEFAULT_MATCH_SETTINGS },
                 pieceCapabilities: null,
                 marks: {},
                 markValues: {},
@@ -736,9 +746,22 @@ io.on('connection', function (socket) {
             return;
         }
         if (JSON.stringify(msg).length > 10000) return;
-        if (activeGames[msg.gameId] && !activeGames[msg.gameId].initialFEN && msg.startFEN) {
+        const game = activeGames[msg.gameId];
+        if (game && !game.initialFEN && msg.startFEN) {
             if (isValidFenString(msg.startFEN)) {
-                activeGames[msg.gameId].initialFEN = msg.startFEN;
+                game.initialFEN = msg.startFEN;
+            }
+        }
+        if (game) {
+            if (!game.readyPlayers) game.readyPlayers = new Set();
+            game.readyPlayers.add(socket.userId);
+            if (game.readyPlayers.size === 2) {
+                const preset = game.settings?.matchSettings?.clockPreset ?? 'untimed';
+                if (preset !== 'untimed' && CLOCK_PRESET_MS[preset]) {
+                    const { time, increment } = CLOCK_PRESET_MS[preset];
+                    game.clock = { white: time, black: time, increment, lastMoveAt: null };
+                    io.to(msg.gameId).emit('clockSync', { white: game.clock.white, black: game.clock.black });
+                }
             }
         }
         socket.to(msg.gameId).emit('readyup', msg);
@@ -972,6 +995,14 @@ io.on('connection', function (socket) {
                 return;
             }
             if ('fullFog' in value && typeof value.fullFog !== 'boolean') {
+                socket.emit('autherror', { event: 'settingsUpdate', message: 'invalid matchSettings value type' });
+                return;
+            }
+            if ('maxVCs' in value && (typeof value.maxVCs !== 'number' || !Number.isInteger(value.maxVCs) || value.maxVCs < 1 || value.maxVCs > 4)) {
+                socket.emit('autherror', { event: 'settingsUpdate', message: 'invalid matchSettings value type' });
+                return;
+            }
+            if ('clockPreset' in value && !VALID_CLOCK_PRESETS.has(value.clockPreset)) {
                 socket.emit('autherror', { event: 'settingsUpdate', message: 'invalid matchSettings value type' });
                 return;
             }
@@ -1246,6 +1277,17 @@ io.on('connection', function (socket) {
             if (boardValid) {
                 activeGames[msg.gameId].board = msg.board;
             }
+            // Deduct clock time for the player who just moved, then add any increment.
+            if (activeGames[msg.gameId].clock) {
+                const clk = activeGames[msg.gameId].clock;
+                const now = Date.now();
+                if (clk.lastMoveAt !== null) {
+                    const elapsed = now - clk.lastMoveAt;
+                    clk[playerColor] = Math.max(0, clk[playerColor] - elapsed + clk.increment);
+                }
+                clk.lastMoveAt = now;
+                io.to(msg.gameId).emit('clockSync', { white: clk.white, black: clk.black });
+            }
             // Flip turn after every accepted move (including pass).
             activeGames[msg.gameId].currentTurn =
                 activeGames[msg.gameId].currentTurn === 'white' ? 'black' : 'white';
@@ -1294,6 +1336,36 @@ io.on('connection', function (socket) {
         // only other room members receive it.
         socket.to(msg.gameId).emit('comparescores', msg);
         console.log('comparescores: ', msg);
+    });
+
+    // Client reports clock expired for the given color. Server validates and ends the game.
+    socket.on('flag', function (msg) {
+        if (msg.userId !== socket.userId) {
+            socket.emit('autherror', { event: 'flag', message: 'userId mismatch' });
+            return;
+        }
+        const playerColor = getPlayerColor(msg.gameId, socket.userId);
+        if (!playerColor) {
+            socket.emit('autherror', { event: 'flag', message: 'not a participant in this game' });
+            return;
+        }
+        const game = activeGames[msg.gameId];
+        if (!game || !game.clock) return;
+
+        // Re-compute remaining time server-side to validate the flag claim.
+        const clk = game.clock;
+        const now = Date.now();
+        let remaining = clk[playerColor];
+        if (clk.lastMoveAt !== null) {
+            remaining = Math.max(0, remaining - (now - clk.lastMoveAt));
+        }
+        // Allow up to 1s of client/server skew — reject obviously invalid flag claims.
+        if (remaining > 1000) return;
+
+        io.to(msg.gameId).emit('gameover', { userId: msg.userId, gameId: msg.gameId, reason: 'flag', winner: playerColor === 'white' ? 'black' : 'white' });
+        io.to('spectator:' + msg.gameId).emit('gameover', { gameId: msg.gameId, reason: 'flag' });
+        deleteActiveAndUserGamesSafely(msg.gameId);
+        console.log(`flag: ${playerColor} ran out of time in game ${msg.gameId}`);
     });
 
     socket.on('sendscores', function (msg) {

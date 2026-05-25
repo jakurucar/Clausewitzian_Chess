@@ -262,6 +262,8 @@
 .presetPill:hover { border-color: var(--line-2); color: var(--fg); }
 .presetPillActive { background: var(--violet); color: #fff; border-color: var(--violet); }
 
+.clockPills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+
 /* Full fog toggle */
 .fogToggleRow {
   display: flex; align-items: center; gap: 14px;
