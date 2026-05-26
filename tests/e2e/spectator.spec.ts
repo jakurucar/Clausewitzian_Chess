@@ -9,9 +9,13 @@
  *   - Pass move is used to advance game state (simplest, no drag needed)
  *   - Spectator receives gameupdate / gameover via io.to('spectator:<id>')
  */
+import * as path from 'path';
 import { expect, Page, BrowserContext } from '@playwright/test';
 import { test as base, loginAs } from './fixtures';
 import { placePieces } from './helpers';
+import { restartServer } from './server-manager';
+
+const PROJECT_ROOT = path.resolve(__dirname, '../..');
 
 // ─── Three-player fixture ─────────────────────────────────────────────────────
 
@@ -28,6 +32,13 @@ const test = base.extend<ThreePlayerFixtures>({
     await use(page);
     await ctx.close();
   },
+});
+
+// Restart the server before the spectator suite. After 100+ tests the server
+// accumulates in-memory state and socket handles that exhaust resources; a
+// fresh process gives this suite a clean slate without affecting test logic.
+base.beforeAll(async () => {
+  await restartServer(PROJECT_ROOT);
 });
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
