@@ -530,15 +530,17 @@
   background: rgba(255,255,255,0.04);
   border: 1px solid var(--line);
   display: flex; align-items: center; justify-content: center;
-  font-size: 26px;
   cursor: pointer;
   transition: all var(--t-fast);
   position: relative;
+  padding: 4px;
 }
 .su-piece-slot:hover { background: var(--violet-soft); border-color: var(--violet); transform: translateY(-2px); }
 .su-piece-slot--active { background: var(--violet-soft); border-color: var(--violet); box-shadow: 0 0 0 2px var(--violet); }
 .su-piece-slot--empty { background: transparent; border-style: dashed; color: var(--fg-3); cursor: default; }
 .su-piece-slot--empty:hover { transform: none; background: transparent; border-color: var(--line); }
+.su-piece-slot__svg { width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+.su-piece-slot__svg svg { width: 100%; height: 100%; }
 .su-piece-slot__count {
   position: absolute; bottom: -4px; right: -4px;
   background: var(--violet); color: #fff;
@@ -546,6 +548,10 @@
   border-radius: 8px; padding: 1px 5px;
   font-family: var(--font-mono);
 }
+.su-presets { display: flex; flex-direction: column; gap: 6px; }
+.su-presets__list { display: flex; gap: 6px; flex-wrap: wrap; }
+.su-presets__autofill { align-self: flex-start; }
+.su-presets__btn { font-size: 11px; padding: 4px 10px; }
 .su-budget { display: flex; flex-direction: column; gap: 6px; }
 .su-budget__bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
 .su-budget__fill { height: 100%; background: linear-gradient(90deg, var(--violet), var(--cream)); border-radius: 3px; transition: width var(--t-base); }
@@ -727,6 +733,42 @@
 .mo-card__body { font-size: 14px; color: var(--fg-2); line-height: 1.55; margin: 0; }
 .mo-card__actions { display: flex; gap: 10px; justify-content: flex-end; }
 
+/* ── Matchmaking hub ────────────────────────────────────────── */
+.mo-hub { max-width: 520px; }
+.mo-hub__section { display: flex; flex-direction: column; gap: 8px; }
+.mo-hub__section + .mo-hub__section { border-top: 1px solid var(--line); padding-top: 16px; }
+.mo-hub__row {
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 10px; border-radius: var(--r-md);
+  background: rgba(255,255,255,0.04);
+}
+.mo-hub__name { flex: 1; font-size: 14px; color: var(--fg); }
+.mo-hub__emoji { gap: 4px; }
+.mo-hub__emoji-btn { font-size: 20px; padding: 4px 8px; min-width: unset; }
+
+/* ── Lobby hub button + badge ───────────────────────────────── */
+.lb-hub-btn { position: relative; }
+.lb-hub-badge {
+  position: absolute; top: -6px; right: -8px;
+  min-width: 16px; height: 16px; padding: 0 4px;
+  background: var(--violet); color: #fff;
+  font-size: 10px; font-weight: 700; line-height: 16px; text-align: center;
+  border-radius: var(--r-pill);
+  pointer-events: none;
+}
+
+/* ── Lobby chat ticker ──────────────────────────────────────── */
+.lb-chat-ticker {
+  position: fixed; top: 72px; left: 50%; transform: translateX(-50%);
+  background: var(--panel-solid); border: 1px solid var(--line-2);
+  border-radius: var(--r-pill); padding: 6px 16px;
+  display: flex; align-items: center; gap: 8px;
+  font-size: 13px; color: var(--fg-2);
+  box-shadow: var(--shadow-2); z-index: 50;
+  animation: cw-chat-pop 0.2s ease-out;
+}
+.lb-chat-ticker__from { font-weight: 600; color: var(--fg); }
+.lb-chat-ticker__emoji { font-size: 20px; }
 
 /* ── Game Settings button — blinks when settings marks are pending ── */
 @keyframes settingsPendingPulse {

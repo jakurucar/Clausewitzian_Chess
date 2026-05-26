@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 
 function toggleTheme() {
@@ -10,17 +10,45 @@ import socket from '../socket';
 import { useConnectionStore } from '../store/connectionStore';
 import { useLobbyStore } from '../store/lobbyStore';
 import { useLobbyEvents } from '../hooks/useLobbyEvents';
-import InviteModal from './InviteModal';
+import MatchmakingHub from './MatchmakingHub';
+
+const STATUS_LABEL = {
+  available: 'Available',
+  searching: 'In queue',
+  'in-setup': 'Setting up',
+  'in-game': 'In game',
+};
+const STATUS_COLOR = {
+  available: 'var(--sage)',
+  searching: 'var(--violet)',
+  'in-setup': 'var(--brass)',
+  'in-game': 'var(--fg-3)',
+};
 
 export default function Lobby() {
   const navigate = useNavigate();
-  const { playerName, setPlayerName, setPhase } = useConnectionStore();
-  const { players, activeGames, inviteState, sentInviteTo, setSentInviteTo, setInviteState, searching, setSearching } = useLobbyStore();
+  const { playerName, setPlayerName, setPhase, setGameId, setPlayerColor, setOpponentName } = useConnectionStore();
+  const {
+    players, activeGames, inviteState, pendingInviters,
+    sentInviteTo, setSentInviteTo, setInviteState,
+    searching, setSearching, playerStatuses, chatMessages,
+    hubOpen, _setHubOpen,
+  } = useLobbyStore();
 
   useLobbyEvents();
 
   const [search, setSearch] = useState('');
   const [gameFilter, setGameFilter] = useState('all');
+  const [chatTicker, setChatTicker] = useState(null);
+
+  // Show brief chat ticker when new message arrives — must be before early return
+  const lastMsg = chatMessages[chatMessages.length - 1];
+  useEffect(() => {
+    if (!lastMsg) return;
+    setChatTicker(lastMsg);
+    const t = setTimeout(() => setChatTicker(null), 3000);
+    return () => clearTimeout(t);
+  }, [lastMsg]);
 
   if (!playerName) return <Navigate to="/login" replace />;
 
@@ -41,23 +69,26 @@ export default function Lobby() {
 
   function startQuickMatch() {
     socket.emit('quickmatch');
-    // Optimistically mark as searching — server will confirm with 'quickmatchQueued'
-    // or immediately match us (in which case 'invitereceived' fires and clears this).
     setSearching(true);
   }
 
   function cancelQuickMatch() {
-    // No server-side cancel handler yet — just clear local state.
-    // The server will remove us from the queue on disconnect or 'tolobby'.
-    // Known limitation: if another player matches us between cancel and disconnect,
-    // we'll receive 'invitereceived' — the modal will appear and the player can deny it.
     setSearching(false);
   }
 
   function logout() {
     socket.disconnect();
+    // Clear all stores
     setPlayerName(null);
     setPhase('login');
+    setGameId(null);
+    setPlayerColor(null);
+    setOpponentName(null);
+    useLobbyStore.setState({
+      players: [], activeGames: [], inviteState: 'none',
+      pendingInviters: [], sentInviteTo: null, searching: false,
+      playerStatuses: {}, chatMessages: [], hubOpen: false,
+    });
     navigate('/login', { replace: true });
   }
 
@@ -65,9 +96,19 @@ export default function Lobby() {
     return name.slice(0, 2).toUpperCase();
   }
 
+  const pendingCount = pendingInviters.length + (sentInviteTo ? 1 : 0);
+
   return (
     <div className="cw-page lb-page">
       <div className="cw-page__aurora" />
+
+      {/* Chat ticker */}
+      {chatTicker && (
+        <div className="lb-chat-ticker">
+          <span className="lb-chat-ticker__from">{chatTicker.from}</span>
+          <span className="lb-chat-ticker__emoji">{chatTicker.emoji}</span>
+        </div>
+      )}
 
       <header className="lb-header">
         <span className="cw-mark">
@@ -77,6 +118,16 @@ export default function Lobby() {
         </span>
         <div className="lb-user">
           Playing as <strong style={{ color: 'var(--violet)' }}>{playerName}</strong>
+          <button
+            className="cw-btn cw-btn--ghost cw-btn--sm lb-hub-btn"
+            onClick={() => _setHubOpen(true)}
+            aria-label={`Matchmaking${pendingCount > 0 ? ` (${pendingCount} pending)` : ''}`}
+          >
+            Matchmaking
+            {pendingCount > 0 && (
+              <span className="lb-hub-badge">{pendingCount}</span>
+            )}
+          </button>
           <button className="cw-btn cw-btn--ghost cw-btn--sm cw-btn--icon" title="Toggle theme" onClick={toggleTheme}>☾</button>
           <button className="cw-btn cw-btn--ghost cw-btn--sm" onClick={logout}>Sign out</button>
         </div>
@@ -95,18 +146,8 @@ export default function Lobby() {
             <div className="lb-quick__row">
               {searching ? (
                 <>
-                  <button
-                    className="cw-btn cw-btn--primary cw-btn--lg"
-                    disabled
-                  >
-                    Searching…
-                  </button>
-                  <button
-                    className="cw-btn cw-btn--ghost cw-btn--sm"
-                    onClick={cancelQuickMatch}
-                  >
-                    Cancel
-                  </button>
+                  <button className="cw-btn cw-btn--primary cw-btn--lg" disabled>Searching…</button>
+                  <button className="cw-btn cw-btn--ghost cw-btn--sm" onClick={cancelQuickMatch}>Cancel</button>
                 </>
               ) : (
                 <button
@@ -123,7 +164,7 @@ export default function Lobby() {
             </div>
           </div>
 
-          {/* Invite banner when we sent an invite */}
+          {/* Outgoing invite banner */}
           {inviteState === 'sent' && (
             <div className="lb-quick" style={{ background: 'rgba(212,177,103,0.08)', borderColor: 'rgba(212,177,103,0.25)' }}>
               <span className="cw-eyebrow" style={{ color: 'var(--brass)' }}>Waiting on {sentInviteTo}</span>
@@ -132,6 +173,20 @@ export default function Lobby() {
               </p>
               <button className="cw-btn cw-btn--ghost cw-btn--sm" onClick={rescind} style={{ alignSelf: 'flex-start' }}>
                 Cancel invite
+              </button>
+            </div>
+          )}
+
+          {/* Incoming invite banner (non-auto-pop) */}
+          {inviteState === 'received' && pendingInviters.length > 0 && (
+            <div className="lb-quick" style={{ background: 'rgba(167,139,250,0.08)', borderColor: 'rgba(167,139,250,0.25)' }}>
+              <span className="cw-eyebrow" style={{ color: 'var(--violet)' }}>
+                {pendingInviters.length === 1
+                  ? `${pendingInviters[0]} challenged you`
+                  : `${pendingInviters.length} players challenged you`}
+              </span>
+              <button className="cw-btn cw-btn--primary cw-btn--sm" onClick={() => _setHubOpen(true)} style={{ alignSelf: 'flex-start' }}>
+                Open Matchmaking
               </button>
             </div>
           )}
@@ -164,28 +219,37 @@ export default function Lobby() {
               <p className="lb-empty">No players matching "{search}"</p>
             ) : (
               <div className="lb-players" role="list">
-                {filtered.map((id) => (
-                  <div key={id} role="listitem" className={`lb-player${sentInviteTo === id ? ' lb-player--invited' : ''}`}>
-                    <div className="cw-avatar cw-avatar--sm">{initials(id)}</div>
-                    <div>
-                      <div className="lb-player__name">{id}</div>
+                {filtered.map((id) => {
+                  const status = playerStatuses[id];
+                  const isBusy = status === 'in-game' || status === 'in-setup';
+                  return (
+                    <div key={id} role="listitem" className={`lb-player${sentInviteTo === id ? ' lb-player--invited' : ''}${isBusy ? ' lb-player--busy' : ''}`}>
+                      <div className="cw-avatar cw-avatar--sm">{initials(id)}</div>
+                      <div>
+                        <div className="lb-player__name">{id}</div>
+                        {status && (
+                          <div className="lb-player__meta" style={{ color: STATUS_COLOR[status] }}>
+                            {STATUS_LABEL[status] ?? status}
+                          </div>
+                        )}
+                      </div>
+                      <span className="cw-pill cw-pill--success" style={{ fontSize: 10, padding: '3px 8px' }}>
+                        <span className="cw-pill__dot" /> online
+                      </span>
+                      {sentInviteTo === id ? (
+                        <button className="cw-btn cw-btn--ghost cw-btn--sm" onClick={rescind}>Cancel invite</button>
+                      ) : (
+                        <button
+                          className="cw-btn cw-btn--brass cw-btn--sm"
+                          disabled={inviteState !== 'none' || isBusy}
+                          onClick={() => sendInvite(id)}
+                        >
+                          Invite
+                        </button>
+                      )}
                     </div>
-                    <span className="cw-pill cw-pill--success" style={{ fontSize: 10, padding: '3px 8px' }}>
-                      <span className="cw-pill__dot" /> online
-                    </span>
-                    {sentInviteTo === id ? (
-                      <button className="cw-btn cw-btn--ghost cw-btn--sm" onClick={rescind}>Cancel invite</button>
-                    ) : (
-                      <button
-                        className="cw-btn cw-btn--brass cw-btn--sm"
-                        disabled={inviteState !== 'none'}
-                        onClick={() => sendInvite(id)}
-                      >
-                        Invite
-                      </button>
-                    )}
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -251,7 +315,15 @@ export default function Lobby() {
         </aside>
       </main>
 
-      {inviteState === 'received' && <InviteModal />}
+      {hubOpen && (
+        <MatchmakingHub
+          onClose={() => _setHubOpen(false)}
+          players={others}
+          sentInviteTo={sentInviteTo}
+          onInvite={sendInvite}
+          onRescind={rescind}
+        />
+      )}
     </div>
   );
 }

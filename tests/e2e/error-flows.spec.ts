@@ -19,6 +19,7 @@ async function reachPlay(alice: Page, bob: Page): Promise<{ aliceName: string; b
   await expect(alice.getByRole('listitem').filter({ hasText: bobName })).toBeVisible({ timeout: 5_000 });
   await alice.getByRole('listitem').filter({ hasText: bobName })
     .getByRole('button', { name: 'Invite' }).click();
+  await bob.locator('button.lb-hub-btn').click();
   await bob.getByRole('button', { name: 'Accept' }).click();
   await Promise.all([alice.waitForURL('/setup'), bob.waitForURL('/setup')]);
   await Promise.all([placePieces(alice), placePieces(bob)]);
@@ -68,7 +69,8 @@ test('invite decline — Bob declines Alice\'s invite, both return to lobby', as
   await expect(alice.getByRole('listitem').filter({ hasText: bobName })).toBeVisible({ timeout: 5_000 });
   await alice.getByRole('listitem').filter({ hasText: bobName })
     .getByRole('button', { name: 'Invite' }).click();
-  // Bob sees Accept/Decline
+  // Bob opens hub to see Accept/Decline
+  await bob.locator('button.lb-hub-btn').click();
   await expect(bob.getByRole('button', { name: 'Decline' })).toBeVisible({ timeout: 5_000 });
   await bob.getByRole('button', { name: 'Decline' }).click();
   // Both stay in lobby
@@ -85,7 +87,8 @@ test('invite rescind — Alice cancels invite before Bob responds', async ({ ali
   await alice.getByRole('listitem').filter({ hasText: bobName })
     .getByRole('button', { name: 'Invite' }).click();
 
-  // Bob should see the Accept button — confirms invite was sent
+  // Bob opens hub to confirm invite arrived
+  await bob.locator('button.lb-hub-btn').click();
   await expect(bob.getByRole('button', { name: 'Accept' })).toBeVisible({ timeout: 5_000 });
 
   // Alice's lobby shows a "Cancel invite" button (in the waiting banner or the player row)

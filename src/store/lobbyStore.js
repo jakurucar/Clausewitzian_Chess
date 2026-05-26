@@ -1,12 +1,15 @@
 import { create } from 'zustand';
 
 export const useLobbyStore = create((set) => ({
-  players: [],            // string[] — userIds currently in lobby (from login + joinlobby)
-  activeGames: [],        // game summary objects — populated in Session 7
+  players: [],            // string[] — userIds currently in lobby
+  activeGames: [],        // game summary objects
   inviteState: 'none',    // 'none' | 'sent' | 'received'
-  pendingInvite: null,    // { from: string } when inviteState === 'received'
+  pendingInviters: [],    // string[] — userIds who have invited us (C4 multi-invite)
   sentInviteTo: null,     // userId we invited when inviteState === 'sent'
-  searching: false,       // true while in quick-match queue, waiting for a match
+  searching: false,       // true while in quick-match queue
+  playerStatuses: {},     // { [userId]: 'available' | 'searching' | 'in-setup' | 'in-game' }
+  chatMessages: [],       // { from, emoji, ts }[] — lobby emoji chat
+  hubOpen: false,         // C24: matchmaking hub modal open state
 
   setPlayers: (players) => set({ players }),
   addPlayer: (userId) => set((s) => ({
@@ -30,7 +33,12 @@ export const useLobbyStore = create((set) => ({
     activeGames: s.activeGames.filter((g) => g.id !== gameId),
   })),
   setInviteState: (state) => set({ inviteState: state }),
-  setPendingInvite: (invite) => set({ pendingInvite: invite }),
+  setPendingInviters: (inviters) => set({ pendingInviters: inviters ?? [] }),
   setSentInviteTo: (userId) => set({ sentInviteTo: userId }),
   setSearching: (val) => set({ searching: val }),
+  setPlayerStatuses: (statuses) => set({ playerStatuses: statuses }),
+  addChatMessage: (msg) => set((s) => ({
+    chatMessages: [...s.chatMessages.slice(-49), msg],  // keep last 50
+  })),
+  _setHubOpen: (open) => set({ hubOpen: open }),
 }));

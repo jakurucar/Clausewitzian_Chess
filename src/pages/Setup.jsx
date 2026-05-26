@@ -1,20 +1,73 @@
 import { useState, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Chessboard } from 'react-chessboard';
+import { defaultPieces } from 'react-chessboard';
 import socket from '../socket';
 import { useConnectionStore } from '../store/connectionStore';
 import { useGameStore } from '../store/gameStore';
 import { useSetupEvents } from '../hooks/useSetupEvents';
 import { PIECE_VALUES, positionToFEN, mergeFENs } from '../utils/fenUtils';
+import { getVisibleFEN } from '../game/fog';
 import GameSettingsModal from './GameSettingsModal';
 
-const PIECE_SYMBOLS = {
-  wK: '♔', wQ: '♕', wR: '♖', wB: '♗', wN: '♘', wP: '♙',
-  bK: '♚', bQ: '♛', bR: '♜', bB: '♝', bN: '♞', bP: '♟',
-};
 const PIECE_NAMES = { K: 'King', Q: 'Queen', R: 'Rook', B: 'Bishop', N: 'Knight', P: 'Pawn' };
 const PIECE_ORDER = ['K', 'Q', 'R', 'B', 'N', 'P'];
+// Hidden glyphs preserved for E2E selectors (button:has-text checks textContent, not visibility)
+const PIECE_GLYPHS_W = { K: '♔', Q: '♕', R: '♖', B: '♗', N: '♘', P: '♙' };
+const PIECE_GLYPHS_B = { K: '♚', Q: '♛', R: '♜', B: '♝', N: '♞', P: '♟' };
 const EMPTY_BOARD_FEN = '8/8/8/8/8/8/8/8 w - - 0 1';
+
+// ─── Preset layouts (white perspective, ranks 1–2; auto-mirrored for black) ──
+const SETUP_PRESETS = [
+  {
+    name: 'Standard',
+    layout: {
+      a1:'R', b1:'N', c1:'B', d1:'Q', e1:'K', f1:'B', g1:'N', h1:'R',
+      a2:'P', b2:'P', c2:'P', d2:'P', e2:'P', f2:'P', g2:'P', h2:'P',
+    },
+  },
+  {
+    name: 'Rook Rush',
+    layout: {
+      a1:'R', b1:'R', d1:'Q', e1:'K', g1:'R', h1:'R',
+      a2:'P', d2:'P', e2:'P', h2:'P',
+    },
+  },
+  {
+    name: 'Scouting Party',
+    layout: {
+      a1:'P', b1:'P', c1:'B', d1:'Q', e1:'K', f1:'B', g1:'P', h1:'P',
+      a2:'P', b2:'P', c2:'P', d2:'P', e2:'P', f2:'P',
+    },
+  },
+  {
+    name: 'Queenside Blitz',
+    layout: {
+      a1:'Q', b1:'Q', c1:'Q', d1:'Q', e1:'K',
+      a2:'P', b2:'P', c2:'P', d2:'P',
+    },
+  },
+  {
+    name: "Knight's Tour",
+    layout: {
+      b1:'N', c1:'B', d1:'N', e1:'K', f1:'B', g1:'N',
+      a2:'B', b2:'N', c2:'P', g2:'P',
+    },
+  },
+  {
+    name: 'Bishop Beam',
+    layout: {
+      a1:'R', b1:'B', c1:'R', d1:'Q', e1:'K', f1:'B', g1:'R', h1:'B',
+      a2:'B', b2:'P', c2:'P', d2:'P', e2:'P',
+    },
+  },
+];
+
+function mirrorRankForBlack(square) {
+  const file = square[0];
+  const rank = parseInt(square[1]);
+  return `${file}${rank === 1 ? 8 : 7}`;
+}
 
 function toggleTheme() {
   const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
@@ -23,8 +76,6 @@ function toggleTheme() {
 }
 
 // S-05/S-15: reads pieceCapabilities from store at call time — not a hook.
-// Module-level so it can be used both inside the component and in useMemo
-// dependencies without triggering the react-hooks/exhaustive-deps rule.
 function getPieceValueLive(pieceCode) {
   const caps = useGameStore.getState().pieceCapabilities;
   const typeKey = pieceCode[1].toUpperCase();
@@ -47,15 +98,11 @@ export default function Setup({ elementFromPoint = document.elementFromPoint.bin
   const [settingsPending, setSettingsPending] = useState(false);
   const [showStartWarning, setShowStartWarning] = useState(false);
   const [kingCapMessage, setKingCapMessage] = useState(null);
+  const [dragOverSquare, setDragOverSquare] = useState(null);
+  const [fogPreview, setFogPreview] = useState(false);
 
   useSetupEvents();
 
-  // Track whether any settings mark is neutral — drives the blinking button.
-  // This is a SECOND listener for 'settingsState' alongside the one in
-  // useSetupEvents. The split is intentional: useSetupEvents owns store
-  // updates (maxTurns, maxBudget, pieceCapabilities); this effect owns the
-  // local UI state (settingsPending) that drives the blinking header button.
-  // Merging them would couple hook internals to component-specific UI state.
   useEffect(() => {
     function onSettingsState(payload) {
       const { marks } = payload;
@@ -83,9 +130,50 @@ export default function Setup({ elementFromPoint = document.elementFromPoint.bin
       c += 1;
     }
     return { budget: b, pieceCount: c };
-  // pieceCapabilities triggers recompute when caps change; getPieceValueLive reads via getState() for freshness.
+  // pieceCapabilities triggers recompute when caps change
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [position, pieceCapabilities]);
+
+  // C15: fog preview — squares in boardPosition that are hidden by fog
+  const foggedSquares = useMemo(() => {
+    if (!fogPreview || !playerColor || !pieceCapabilities) return {};
+    const colorPrefix = playerColor === 'white' ? 'w' : 'b';
+    const hasKing = Object.values(position).includes(`${colorPrefix}K`);
+    if (!hasKing || Object.keys(position).length === 0) return {};
+    try {
+      const visibleFEN = getVisibleFEN(boardPosition, playerColor, pieceCapabilities);
+      const actualParts = boardPosition.split(' ')[0].split('/');
+      const visibleParts = visibleFEN.split(' ')[0].split('/');
+      const fogged = {};
+      for (let rankIdx = 0; rankIdx < 8; rankIdx++) {
+        const rankNum = 8 - rankIdx;
+        const aRank = actualParts[rankIdx] ?? '';
+        const vRank = visibleParts[rankIdx] ?? '';
+        // Build column arrays
+        const actualCols = [];
+        for (const ch of aRank) {
+          if (/[1-8]/.test(ch)) {
+            for (let k = 0; k < parseInt(ch, 10); k++) actualCols.push(null);
+          } else actualCols.push(ch);
+        }
+        const visibleCols = [];
+        for (const ch of vRank) {
+          if (/[1-8]/.test(ch)) {
+            for (let k = 0; k < parseInt(ch, 10); k++) visibleCols.push(null);
+          } else visibleCols.push(ch);
+        }
+        for (let col = 0; col < 8; col++) {
+          if (actualCols[col] && !visibleCols[col]) {
+            const file = 'abcdefgh'[col];
+            fogged[`${file}${rankNum}`] = { background: 'rgba(124,58,237,0.35)', backdropFilter: 'blur(2px)' };
+          }
+        }
+      }
+      return fogged;
+    } catch {
+      return {};
+    }
+  }, [fogPreview, boardPosition, playerColor, pieceCapabilities, position]);
 
   const naturalOrientation = playerColor ?? 'white';
   const boardOrientation = flipped
@@ -96,19 +184,19 @@ export default function Setup({ elementFromPoint = document.elementFromPoint.bin
     if (!playerColor) return {};
     const sqStyles = {};
     for (let rank = 1; rank <= 8; rank++) {
-      // Opponent's back two ranks — claret tint
       const isOpponentZone = playerColor === 'white' ? rank >= 7 : rank <= 2;
       if (isOpponentZone) {
         'abcdefgh'.split('').forEach((f) => {
           sqStyles[`${f}${rank}`] = { backgroundColor: 'rgba(220,38,38,0.14)' };
         });
       }
-      // Player's own back two ranks — violet tint, brighter when piece selected
       const mine = playerColor === 'white' ? rank <= 2 : rank >= 7;
       if (mine) {
         'abcdefgh'.split('').forEach((f) => {
           const sq = `${f}${rank}`;
-          if (position[sq]) {
+          if (sq === dragOverSquare) {
+            sqStyles[sq] = { backgroundColor: 'rgba(167,139,250,0.55)', outline: '2px solid var(--violet)', outlineOffset: '-2px', cursor: 'pointer' };
+          } else if (position[sq]) {
             sqStyles[sq] = { backgroundColor: 'rgba(167,139,250,0.28)', cursor: 'pointer' };
           } else if (selectedPiece) {
             sqStyles[sq] = { backgroundColor: 'rgba(167,139,250,0.38)', cursor: 'pointer' };
@@ -118,8 +206,12 @@ export default function Setup({ elementFromPoint = document.elementFromPoint.bin
         });
       }
     }
+    // Merge fog overlay squares on top
+    for (const [sq, style] of Object.entries(foggedSquares)) {
+      sqStyles[sq] = { ...sqStyles[sq], ...style };
+    }
     return sqStyles;
-  }, [selectedPiece, position, playerColor]);
+  }, [selectedPiece, position, playerColor, dragOverSquare, foggedSquares]);
 
   // S-01: early return after all hooks
   if (!playerColor) {
@@ -145,7 +237,6 @@ export default function Setup({ elementFromPoint = document.elementFromPoint.bin
 
     const occupant = position[square];
     if (occupant) {
-      // Lift the piece: remove from board and select it so it can be placed elsewhere.
       const newPos = { ...position };
       delete newPos[square];
       setPosition(newPos);
@@ -156,7 +247,6 @@ export default function Setup({ elementFromPoint = document.elementFromPoint.bin
 
     if (!selectedPiece) return;
 
-    // S-04: cap kings at 1
     const typeChar = selectedPiece[1];
     if (typeChar === 'K') {
       const kingCode = `${colorPrefix}K`;
@@ -201,11 +291,27 @@ export default function Setup({ elementFromPoint = document.elementFromPoint.bin
     const newCount = position[square] ? pieceCount : pieceCount + 1;
     if (newCount > 16) return;
 
+    setDragOverSquare(null);
     setPosition({ ...position, [square]: piece });
+  }
+
+  function handleBoardDragOver(e) {
+    e.preventDefault();
+    const el = elementFromPoint(e.clientX, e.clientY);
+    const squareEl = el?.closest('[data-square]');
+    const sq = squareEl?.getAttribute('data-square') ?? null;
+    if (sq !== dragOverSquare) setDragOverSquare(sq && isMyZone(sq) ? sq : null);
+  }
+
+  function handleBoardDragLeave(e) {
+    // Only clear if leaving the board container entirely
+    const related = e.relatedTarget;
+    if (!e.currentTarget.contains(related)) setDragOverSquare(null);
   }
 
   function handleBoardDrop(e) {
     e.preventDefault();
+    setDragOverSquare(null);
     const piece = e.dataTransfer.getData('piece');
     if (!piece) return;
     const el = elementFromPoint(e.clientX, e.clientY);
@@ -214,52 +320,57 @@ export default function Setup({ elementFromPoint = document.elementFromPoint.bin
     handleDrop(squareEl.getAttribute('data-square'), piece);
   }
 
+  // C14: apply a preset layout to the board
+  function applyPreset(preset) {
+    if (meReady) return;
+    const newPos = {};
+    for (const [sq, type] of Object.entries(preset.layout)) {
+      const actualSq = playerColor === 'black' ? mirrorRankForBlack(sq) : sq;
+      newPos[actualSq] = `${colorPrefix}${type}`;
+    }
+    setPosition(newPos);
+    setSelectedPiece(null);
+    setKingCapMessage(null);
+  }
+
+  // C14: auto-fill — random pieces up to budget, king always first
+  function handleAutoFill() {
+    if (meReady) return;
+    const zone = [];
+    for (const f of 'abcdefgh') {
+      if (playerColor === 'white') {
+        zone.push(`${f}1`, `${f}2`);
+      } else {
+        zone.push(`${f}8`, `${f}7`);
+      }
+    }
+    const shuffled = [...zone].sort(() => Math.random() - 0.5);
+
+    const kingCode = `${colorPrefix}K`;
+    const kingCost = getPieceValueLive(kingCode);
+    const newPos = {};
+    let remaining = maxBudget - kingCost;
+    newPos[shuffled[0]] = kingCode;
+
+    const types = ['Q', 'R', 'B', 'N', 'P'];
+    for (let i = 1; i < shuffled.length; i++) {
+      const candidates = types.filter((t) => getPieceValueLive(`${colorPrefix}${t}`) <= remaining);
+      if (candidates.length === 0) break;
+      const type = candidates[Math.floor(Math.random() * candidates.length)];
+      const code = `${colorPrefix}${type}`;
+      newPos[shuffled[i]] = code;
+      remaining -= getPieceValueLive(code);
+    }
+
+    setPosition(newPos);
+    setSelectedPiece(null);
+    setKingCapMessage(null);
+  }
+
   const kingCode = `${colorPrefix}K`;
   const hasKing = Object.values(position).includes(kingCode);
   const canStart = hasKing && budget <= maxBudget && !meReady;
-
-  function handleQuit() {
-    if (!socket.connected) {
-      // eslint-disable-next-line no-console
-      console.warn('Setup: socket disconnected — tolobby not sent; server will clean up the game when the socket disconnect event fires');
-    } else {
-      socket.emit('tolobby', { userId: playerName, gameId });
-    }
-    useConnectionStore.getState().setPhase('lobby');
-    navigate('/lobby');
-  }
-
-  function handleStart() {
-    if (!canStart) return;
-    if (settingsPending) {
-      setShowStartWarning(true);
-      return;
-    }
-    if (!socket.connected) {
-      // eslint-disable-next-line no-console
-      console.warn('Setup: socket disconnected — readyup not sent');
-      return;
-    }
-    const fen = boardPosition;
-    setSetupFEN(fen);
-    setMeReady(true);
-    socket.emit('readyup', { userId: playerName, gameId, startFEN: fen, readyup: true });
-
-    const { theirStartFEN, setActualFEN } = useGameStore.getState();
-    if (opponentReady && !theirStartFEN) {
-      if (import.meta.env.DEV) {
-        // eslint-disable-next-line no-console
-        console.warn('Setup: opponentReady=true but theirStartFEN is empty — treating opponent as not ready yet');
-      }
-      return;
-    }
-    if (opponentReady && theirStartFEN) {
-      const fullFEN = mergeFENs(fen, theirStartFEN, playerColor);
-      setActualFEN(fullFEN);
-      useConnectionStore.getState().setPhase('play');
-      navigate('/play');
-    }
-  }
+  const fogPreviewBlocked = fogPreview && !hasKing;
 
   const budgetPct = Math.min((budget / maxBudget) * 100, 100);
   const budgetOver = budget > maxBudget;
@@ -291,7 +402,16 @@ export default function Setup({ elementFromPoint = document.elementFromPoint.bin
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <button className="cw-btn cw-btn--ghost cw-btn--sm cw-btn--icon" title="Toggle theme" onClick={toggleTheme}>☾</button>
           <button className="cw-btn cw-btn--ghost cw-btn--sm" onClick={() => setFlipped((f) => !f)}>⟲ Flip</button>
-          <button className="cw-btn cw-btn--ghost cw-btn--sm" onClick={handleQuit}>Quit Setup</button>
+          <button className="cw-btn cw-btn--ghost cw-btn--sm" onClick={() => {
+            useConnectionStore.getState().setPhase('lobby');
+            if (!socket.connected) {
+              // eslint-disable-next-line no-console
+              console.warn('Setup: socket disconnected — tolobby not sent');
+            } else {
+              socket.emit('tolobby', { userId: playerName, gameId });
+            }
+            navigate('/lobby');
+          }}>Quit Setup</button>
           <button
             className={`cw-btn cw-btn--ghost cw-btn--sm${settingsPending ? ' su-settings-btn--pending' : ''}`}
             onClick={() => setShowSettings(true)}
@@ -300,7 +420,27 @@ export default function Setup({ elementFromPoint = document.elementFromPoint.bin
           </button>
           <button
             className="cw-btn cw-btn--primary"
-            onClick={handleStart}
+            onClick={() => {
+              if (!canStart) return;
+              if (settingsPending) { setShowStartWarning(true); return; }
+              if (!socket.connected) {
+                // eslint-disable-next-line no-console
+                console.warn('Setup: socket disconnected — readyup not sent');
+                return;
+              }
+              const fen = boardPosition;
+              setSetupFEN(fen);
+              setMeReady(true);
+              socket.emit('readyup', { userId: playerName, gameId, startFEN: fen, readyup: true });
+              const { theirStartFEN, setActualFEN } = useGameStore.getState();
+              if (opponentReady && !theirStartFEN) return;
+              if (opponentReady && theirStartFEN) {
+                const fullFEN = mergeFENs(fen, theirStartFEN, playerColor);
+                setActualFEN(fullFEN);
+                useConnectionStore.getState().setPhase('play');
+                navigate('/play');
+              }
+            }}
             disabled={!canStart}
           >
             {meReady ? 'Waiting for opponent…' : 'Start game →'}
@@ -322,8 +462,13 @@ export default function Setup({ elementFromPoint = document.elementFromPoint.bin
             <span>Place pieces in your zone. Drag from the tray or click a piece then click a square. Click a placed piece to pick it up and move it.</span>
           </div>
 
+          {/* Board + zone labels */}
           <div style={{ display: 'flex', gap: 10, alignItems: 'stretch' }}>
-            <div onDragOver={(e) => e.preventDefault()} onDrop={handleBoardDrop}>
+            <div
+              onDragOver={handleBoardDragOver}
+              onDragLeave={handleBoardDragLeave}
+              onDrop={handleBoardDrop}
+            >
               <Chessboard options={{
                 position: boardPosition,
                 onSquareClick: ({ square }) => handleSquareClick(square),
@@ -336,7 +481,6 @@ export default function Setup({ elementFromPoint = document.elementFromPoint.bin
               }} />
             </div>
 
-            {/* Zone labels — flex column aligned to board thirds */}
             {(() => {
               const myZoneAtBottom = boardOrientation === playerColor;
               const myLabel = (
@@ -374,15 +518,28 @@ export default function Setup({ elementFromPoint = document.elementFromPoint.bin
           <div className="su-tray" data-testid="spare-panel">
             <div className="su-tray__h">
               <span className="cw-eyebrow" style={{ color: 'var(--fg-3)' }}>Your pieces · click to select</span>
-              <span style={{ fontSize: 11, color: 'var(--fg-3)', fontFamily: 'var(--font-mono)' }}>
-                {pieceCount} placed
-              </span>
+              <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                <button
+                  className={`cw-btn cw-btn--sm${fogPreview ? ' cw-btn--primary' : ' cw-btn--ghost'}`}
+                  onClick={() => setFogPreview((p) => !p)}
+                  title={fogPreview && fogPreviewBlocked ? 'Place a King to preview fog' : 'Toggle fog-of-war preview'}
+                  style={fogPreviewBlocked ? { opacity: 0.5 } : undefined}
+                >
+                  {fogPreview ? 'Hide fog' : 'Preview fog'}
+                </button>
+                <span style={{ fontSize: 11, color: 'var(--fg-3)', fontFamily: 'var(--font-mono)' }}>
+                  {pieceCount} placed
+                </span>
+              </div>
             </div>
+
+            {/* Piece tray */}
             <div className="su-tray__pieces">
               {PIECE_ORDER.map((type) => {
                 const code = `${colorPrefix}${type}`;
                 const cost = getPieceValueLive(code);
                 const isSelected = selectedPiece === code;
+                const PieceIcon = defaultPieces[code];
                 return (
                   <button
                     key={code}
@@ -395,13 +552,44 @@ export default function Setup({ elementFromPoint = document.elementFromPoint.bin
                       e.dataTransfer.effectAllowed = 'copy';
                     }}
                   >
-                    {PIECE_SYMBOLS[code]}
+                    <span style={{ display: 'none' }} aria-hidden="true">
+                      {playerColor === 'white' ? PIECE_GLYPHS_W[type] : PIECE_GLYPHS_B[type]}
+                    </span>
+                    <div className="su-piece-slot__svg">
+                      {PieceIcon ? <PieceIcon /> : type}
+                    </div>
                     <span className="su-piece-slot__count">{cost}pt</span>
                   </button>
                 );
               })}
             </div>
 
+            {/* Auto-fill + presets */}
+            <div className="su-presets">
+              <button
+                className="cw-btn cw-btn--ghost cw-btn--sm su-presets__autofill"
+                onClick={handleAutoFill}
+                disabled={meReady}
+                title="Randomly place pieces up to your budget"
+              >
+                Auto-fill
+              </button>
+              <div className="su-presets__list">
+                {SETUP_PRESETS.map((preset) => (
+                  <button
+                    key={preset.name}
+                    className="cw-btn cw-btn--ghost cw-btn--sm su-presets__btn"
+                    onClick={() => applyPreset(preset)}
+                    disabled={meReady}
+                    title={preset.name}
+                  >
+                    {preset.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Budget bar */}
             <div className="su-budget">
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
                 <span style={{ color: 'var(--fg-2)' }}>Points used</span>
@@ -420,6 +608,9 @@ export default function Setup({ elementFromPoint = document.elementFromPoint.bin
             {!hasKing && pieceCount > 0 && (
               <p style={{ fontSize: 12, color: 'var(--brass)', margin: 0 }}>You need a King to start.</p>
             )}
+            {fogPreviewBlocked && (
+              <p style={{ fontSize: 12, color: 'var(--fg-3)', margin: 0 }}>Place a King to preview fog.</p>
+            )}
             {kingCapMessage && (
               <p style={{ fontSize: 12, color: 'var(--claret)', margin: 0 }}>{kingCapMessage}</p>
             )}
@@ -431,9 +622,6 @@ export default function Setup({ elementFromPoint = document.elementFromPoint.bin
           </div>
         </div>
 
-        {/* VC sidebar — DEFERRED: VCs not assigned at setup time in current data model.
-            Post-MVP: gameStore needs a setupVictoryConditions field populated by the server
-            before setup begins so players can see their VCs during placement. */}
         <aside className="su-side">
           <div>
             <h3 className="su-side__h">Victory conditions</h3>

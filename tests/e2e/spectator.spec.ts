@@ -38,6 +38,7 @@ async function startGame(alice: Page, bob: Page): Promise<{ aliceName: string; b
   await expect(alice.getByRole('listitem').filter({ hasText: bobName })).toBeVisible({ timeout: 5_000 });
   await alice.getByRole('listitem').filter({ hasText: bobName })
     .getByRole('button', { name: 'Invite' }).click();
+  await bob.locator('button.lb-hub-btn').click();
   await bob.getByRole('button', { name: 'Accept' }).click();
   await Promise.all([alice.waitForURL('/setup'), bob.waitForURL('/setup')]);
   await Promise.all([placePieces(alice), placePieces(bob)]);

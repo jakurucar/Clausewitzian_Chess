@@ -23,7 +23,7 @@ export default function GameOverModal() {
     setScores, setOpponentScores, setVictoryConditions, setDualKingCapture, setIsMyTurn,
     setSetupFEN, setTheirStartFEN, setResignedByMe, resetMoveHistory,
   } = useGameStore();
-  const { setInviteState, setPendingInvite, setSentInviteTo } = useLobbyStore();
+  const { setInviteState, setPendingInviters, setSentInviteTo } = useLobbyStore();
 
   const myVCs = victoryConditions ?? [];
   const result = opponentScores && myVCs.length > 0
@@ -57,7 +57,7 @@ export default function GameOverModal() {
     setTheirStartFEN(null);
     // L-05: reset invite state so the Invite button reappears when returning to lobby
     setInviteState('none');
-    setPendingInvite(null);
+    setPendingInviters([]);
     setSentInviteTo(null);
     setPhase('lobby');
     navigate('/lobby');

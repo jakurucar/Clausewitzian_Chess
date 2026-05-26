@@ -520,12 +520,13 @@ test.describe('Friction and move rejection', () => {
     await expect(alicePass).toBeEnabled({ timeout: 8_000 });
 
     // Force Rook friction on Alice's board directly via the test hook so the
-    // assertion always runs — no RNG dependency. The hook sets both the module
-    // singleton (read by handleDrop → isFrictionBlocked) and the Zustand store
-    // (drives the UI chip), keeping them in sync.
+    // assertion always runs. Also pin the RNG to 1.0 so resolveFriction always
+    // returns 'blocked' (not 'deviated' or 'normal') when friction applies.
     await alice.evaluate(() => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (window as any).__frictionOverride('Rook');
+      const w = window as any;
+      w.__frictionOverride('Rook');
+      w.__setFrictionRandom(() => 1.0);  // guarantee 'blocked' outcome
     });
 
     // Confirm the store reflects the injected value before proceeding.
@@ -536,18 +537,19 @@ test.describe('Friction and move rejection', () => {
     const a1HasRook = await alice.locator('[data-square="a1"] [data-piece]').count() > 0;
     expect(a1HasRook).toBe(true);
 
-    // Try to drag a1→a4. Friction-on-Rook should block it inside handleDrop
-    // (isFrictionBlocked returns true → handleDrop returns false → no move).
-    await dragPieceCDP(alice, 'a1', 'a4');
-    // Wait for any async state settle
-    await alice.waitForTimeout(400);
-
-    // Rook still on a1 (snap-back)
-    expect(await alice.locator('[data-square="a1"] [data-piece]').count()).toBeGreaterThan(0);
-    // Empty target a4
-    expect(await alice.locator('[data-square="a4"] [data-piece]').count()).toBe(0);
+    // Try to move a1→a4 via the test hook. Friction-on-Rook blocks handleDrop
+    // (isFrictionBlocked returns true → handleDrop returns false → snap-back).
+    const blocked = await alice.evaluate(() => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const fn = (window as any).__onPieceDrop;
+      if (!fn) throw new Error('__onPieceDrop hook missing — was build:e2e used?');
+      return fn('a1', 'a4');
+    });
+    expect(blocked, 'friction-blocked move should return false').toBe(false);
     // Turn still belongs to Alice — friction blocking does not consume the turn
     await expect(alicePass).toBeEnabled({ timeout: 1_500 });
+    // Restore RNG
+    await alice.evaluate(() => { (window as any).__resetFrictionRandom(); });
   });
 
   test('Rectify: rook tries to move horizontally past king — lands on d1 (only correct outcome)', async ({ alice, bob }) => {

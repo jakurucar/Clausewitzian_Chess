@@ -302,6 +302,7 @@ test.describe('T-01: maxTurns sync (Match tab)', () => {
     const bobName = await loginAs(bob);
     await expect(alice.getByRole('listitem').filter({ hasText: bobName })).toBeVisible({ timeout: 5_000 });
     await alice.getByRole('listitem').filter({ hasText: bobName }).getByRole('button', { name: 'Invite' }).click();
+    await bob.locator('button.lb-hub-btn').click();
     await bob.getByRole('button', { name: 'Accept' }).click();
     await Promise.all([alice.waitForURL('/setup'), bob.waitForURL('/setup')]);
 
@@ -339,6 +340,7 @@ test.describe('F17: maxTurns set via slider triggers game-over', () => {
     const bobName = await loginAs(bob);
     await expect(alice.getByRole('listitem').filter({ hasText: bobName })).toBeVisible({ timeout: 5_000 });
     await alice.getByRole('listitem').filter({ hasText: bobName }).getByRole('button', { name: 'Invite' }).click();
+    await bob.locator('button.lb-hub-btn').click();
     await bob.getByRole('button', { name: 'Accept' }).click();
     await Promise.all([alice.waitForURL('/setup'), bob.waitForURL('/setup')]);
 

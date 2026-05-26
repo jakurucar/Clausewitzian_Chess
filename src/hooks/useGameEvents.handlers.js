@@ -192,7 +192,7 @@ export function makeOnOpponentDropped(gameId) {
     useGameStore.getState().setGameOver(true);
     // L-11: clear invite state so the Invite button reappears after opponent drops
     useLobbyStore.getState().setInviteState('none');
-    useLobbyStore.getState().setPendingInvite(null);
+    useLobbyStore.getState().setPendingInviters([]);
     useLobbyStore.getState().setSentInviteTo(null);
   };
 }

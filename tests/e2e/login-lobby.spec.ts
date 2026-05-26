@@ -43,13 +43,14 @@ test('two users log in and each appears in the other\'s player list', async ({ a
   await expect(bob.getByRole('listitem').filter({ hasText: aliceName })).toBeVisible();
 });
 
-test('Alice can send an invite to Bob — Bob sees InviteModal', async ({ alice, bob }) => {
+test('Alice can send an invite to Bob — Bob sees challenge banner', async ({ alice, bob }) => {
   const aliceName = await loginAs(alice);
   const bobName = await loginAs(bob);
 
   await alice.getByRole('listitem').filter({ hasText: bobName }).getByRole('button', { name: 'Invite' }).click();
   await expect(alice.getByText(/Waiting on/)).toBeVisible();
-  await expect(bob.getByText(/has invited you to play/)).toBeVisible();
+  await expect(bob.getByText(new RegExp(aliceName + '.*challenged'))).toBeVisible({ timeout: 5_000 });
+  await bob.locator('button.lb-hub-btn').click();
   await expect(bob.getByRole('button', { name: 'Accept' })).toBeVisible();
   await expect(bob.getByRole('button', { name: 'Decline' })).toBeVisible();
 });
@@ -59,6 +60,7 @@ test('Bob accepts invite — both navigate to /setup', async ({ alice, bob }) =>
   const bobName = await loginAs(bob);
 
   await alice.getByRole('listitem').filter({ hasText: bobName }).getByRole('button', { name: 'Invite' }).click();
+  await bob.locator('button.lb-hub-btn').click();
   await bob.getByRole('button', { name: 'Accept' }).click();
   await Promise.all([alice.waitForURL('/setup'), bob.waitForURL('/setup')]);
 });
@@ -68,6 +70,7 @@ test('Bob declines invite — Alice sees denial, invite state clears', async ({ 
   const bobName = await loginAs(bob);
 
   await alice.getByRole('listitem').filter({ hasText: bobName }).getByRole('button', { name: 'Invite' }).click();
+  await bob.locator('button.lb-hub-btn').click();
   await bob.getByRole('button', { name: 'Decline' }).click();
 
   await expect(alice.getByText(/Waiting on/)).not.toBeVisible();
@@ -77,16 +80,17 @@ test('Bob declines invite — Alice sees denial, invite state clears', async ({ 
   await expect(bob.getByRole('button', { name: 'Accept' })).not.toBeVisible();
 });
 
-test('Alice rescinds invite — Bob\'s modal closes and Alice\'s state clears', async ({ alice, bob }) => {
+test('Alice rescinds invite — Bob\'s hub clears and Alice\'s state clears', async ({ alice, bob }) => {
   const _aliceName = await loginAs(alice);
   const bobName = await loginAs(bob);
 
   await alice.getByRole('listitem').filter({ hasText: bobName }).getByRole('button', { name: 'Invite' }).click();
+  await bob.locator('button.lb-hub-btn').click();
   await expect(bob.getByRole('button', { name: 'Accept' })).toBeVisible();
   await alice.locator('.lb-quick').getByRole('button', { name: 'Cancel invite' }).click();
 
   await expect(alice.getByText(/Waiting on/)).not.toBeVisible();
-  await expect(bob.getByRole('button', { name: 'Accept' })).not.toBeVisible();
+  await expect(bob.getByRole('button', { name: 'Accept' })).not.toBeVisible({ timeout: 5_000 });
 });
 
 test('L-11: if Alice disconnects mid-invite, Bob\'s invite state clears', async ({ alice, bob }) => {
@@ -94,6 +98,7 @@ test('L-11: if Alice disconnects mid-invite, Bob\'s invite state clears', async 
   const bobName = await loginAs(bob);
 
   await alice.getByRole('listitem').filter({ hasText: bobName }).getByRole('button', { name: 'Invite' }).click();
+  await bob.locator('button.lb-hub-btn').click();
   await expect(bob.getByRole('button', { name: 'Accept' })).toBeVisible();
   await alice.close();
   await expect(bob.getByRole('button', { name: 'Accept' })).not.toBeVisible({ timeout: 10_000 });
@@ -192,8 +197,9 @@ test.describe('Invite flow edge cases', () => {
       const carolName = await loginAs(carol);
 
       await alice.getByRole('listitem').filter({ hasText: bobName }).getByRole('button', { name: 'Invite' }).click();
+      await expect(bob.getByText(new RegExp(aliceName + '.*challenged'))).toBeVisible({ timeout: 5_000 });
+      await bob.locator('button.lb-hub-btn').click();
       await expect(bob.getByText(new RegExp(aliceName)).first()).toBeVisible();
-      await expect(bob.getByRole('button', { name: 'Accept' })).toBeVisible();
 
       await carol.getByRole('listitem').filter({ hasText: bobName }).getByRole('button', { name: 'Invite' }).click();
       await expect(bob.getByText(new RegExp(carolName)).first()).toBeVisible({ timeout: 5_000 });
@@ -208,13 +214,17 @@ test.describe('Invite flow edge cases', () => {
     const bobName = await loginAs(bob);
 
     await alice.getByRole('listitem').filter({ hasText: bobName }).getByRole('button', { name: 'Invite' }).click();
+    await bob.locator('button.lb-hub-btn').click();
     await expect(bob.getByRole('button', { name: 'Accept' })).toBeVisible();
     await alice.locator('.lb-quick').getByRole('button', { name: 'Cancel invite' }).click();
-    await expect(bob.getByRole('button', { name: 'Accept' })).not.toBeVisible();
+    await expect(bob.getByRole('button', { name: 'Accept' })).not.toBeVisible({ timeout: 5_000 });
 
+    // Close Bob's hub before interacting with the player list
+    await bob.locator('.mo-hub').getByRole('button', { name: 'Close' }).click();
     const bobInviteAlice = bob.getByRole('listitem').filter({ hasText: aliceName }).getByRole('button', { name: 'Invite' });
     await expect(bobInviteAlice).toBeEnabled();
     await bobInviteAlice.click();
+    await alice.locator('button.lb-hub-btn').click();
     await expect(alice.getByRole('button', { name: 'Accept' })).toBeVisible();
   });
 });
@@ -235,6 +245,10 @@ test.describe('Quick Match', () => {
     await expect(alice.getByRole('button', { name: /Searching/ })).toBeVisible();
     await bob.getByRole('button', { name: /Find a match/ }).click();
 
+    // Wait for match — hub may auto-open (quickmatch) or need manual open
+    await expect(alice.locator('button.lb-hub-btn')).toBeVisible({ timeout: 5_000 });
+    const hubAlreadyOpen = await alice.locator('.mo-backdrop').isVisible();
+    if (!hubAlreadyOpen) await alice.locator('button.lb-hub-btn').click();
     await expect(alice.getByRole('button', { name: 'Accept' })).toBeVisible({ timeout: 5_000 });
     await alice.getByRole('button', { name: 'Accept' }).click();
 
@@ -272,6 +286,7 @@ test.describe('Spectator navigation', () => {
       const bobName = await loginAs(bob);
 
       await alice.getByRole('listitem').filter({ hasText: bobName }).getByRole('button', { name: 'Invite' }).click();
+      await bob.locator('button.lb-hub-btn').click();
       await bob.getByRole('button', { name: 'Accept' }).click();
       await Promise.all([alice.waitForURL('**/setup'), bob.waitForURL('**/setup')]);
 

@@ -78,6 +78,8 @@ if (process.env.NODE_ENV === 'test') {
         Object.keys(users).forEach((k) => delete users[k]);
         Object.keys(activeGames).forEach((k) => delete activeGames[k]);
         Object.keys(lobbyUsers).forEach((k) => delete lobbyUsers[k]);
+        Object.keys(pendingInvites).forEach((k) => delete pendingInvites[k]);
+        Object.keys(playerStatus).forEach((k) => delete playerStatus[k]);
         quickMatchQueue.clear();
         res.json({ ok: true, cleared: true });
     });
@@ -151,8 +153,21 @@ let mongo;
 let lobbyUsers = {};
 let users = {};
 let activeGames = {};
-let pendingInvites = {};
+let pendingInvites = {};   // { [invitee]: string[] } — list of inviters
 let quickMatchQueue = new Set(); // userId strings
+const playerStatus = {};   // { [userId]: 'available' | 'searching' | 'in-setup' | 'in-game' }
+
+function setPlayerStatus(userId, status) {
+    if (!userId) return;
+    if (status === null) {
+        delete playerStatus[userId];
+    } else {
+        playerStatus[userId] = status;
+    }
+    // Broadcast updated map to all lobby sockets
+    const statusSnapshot = { ...playerStatus };
+    Object.values(lobbyUsers).forEach((s) => s.emit('playerstatus', statusSnapshot));
+}
 
 // Default matchSettings shape — single source of truth for resets and useStandard.
 // The pure resolution logic lives in src/game/settings-resolve.ts (unit-tested there).
@@ -388,6 +403,8 @@ function emitLoginAndJoinLobby(socket, userId) {
     });
 
     socket.broadcast.emit('joinlobby', socket.userId);
+    // Send current player status snapshot so new lobby member sees existing statuses immediately
+    socket.emit('playerstatus', { ...playerStatus });
 }
 
 /**
@@ -427,6 +444,7 @@ function doLogin(socket, userId, token) {
     }
     socket.userId = trimmedUserId;
     users[trimmedUserId] = { userId: trimmedUserId, games: {} };
+    setPlayerStatus(trimmedUserId, 'available');
     emitLoginAndJoinLobby(socket, trimmedUserId);
 }
 
@@ -548,6 +566,7 @@ io.on('connection', function (socket) {
         }
 
         quickMatchQueue.delete(userId);
+        setPlayerStatus(userId, null);
 
         // If this user was in the lobby, delete their lobby socket
         if (lobbyUsers[socket.userId]) {
@@ -605,6 +624,8 @@ io.on('connection', function (socket) {
 
         Object.values(lobbyUsers).forEach((s) => s.emit('leavelobby', socket.userId));
         Object.values(lobbyUsers).forEach((s) => s.emit('leavelobby', opponentId));
+        setPlayerStatus(socket.userId, 'in-setup');
+        setPlayerStatus(opponentId, 'in-setup');
 
         // TEST_COLOR env var: 'inviter' forces inviter=white, 'invitee' forces invitee=white; else random
         const colorSeed = process.env.TEST_COLOR;
@@ -687,16 +708,18 @@ io.on('connection', function (socket) {
         if (isRateLimited(socket, 'sendinvite', 5, 60000)) return;
         if (!socket.userId) return;
         if (!lobbyUsers[invitee]) return;
-        pendingInvites[invitee] = socket.userId;
-        lobbyUsers[invitee].emit('invitereceived', socket.userId);
+        const inviters = pendingInvites[invitee] ?? [];
+        if (!inviters.includes(socket.userId)) {
+            pendingInvites[invitee] = [...inviters, socket.userId];
+        }
+        lobbyUsers[invitee].emit('invitereceived', { inviters: pendingInvites[invitee], source: 'manual' });
     });
 
     socket.on('inviteaccepted', function (inviter) {
         if (!socket.userId) return;
-        if (pendingInvites[socket.userId] !== inviter) return;
-        // TODO: want to basically trigger on('invite' above, which we could do if we extract the code from
-        //   the event handler for calling directly... or we can just send this on to the sender, and make
-        //   them emit invite as happened before
+        const inviters = pendingInvites[socket.userId] ?? [];
+        if (!inviters.includes(inviter)) return;
+        // Remove all pending inviters for this user — game is starting
         delete pendingInvites[socket.userId];
         quickMatchQueue.delete(socket.userId);
         quickMatchQueue.delete(inviter);
@@ -706,9 +729,13 @@ io.on('connection', function (socket) {
 
     socket.on('invitedenied', function (inviter) {
         if (!socket.userId) return;
-        if (pendingInvites[socket.userId] !== inviter) return;
-        delete pendingInvites[socket.userId];
+        const inviters = pendingInvites[socket.userId] ?? [];
+        if (!inviters.includes(inviter)) return;
+        pendingInvites[socket.userId] = inviters.filter((id) => id !== inviter);
+        if (pendingInvites[socket.userId].length === 0) delete pendingInvites[socket.userId];
         quickMatchQueue.delete(socket.userId);
+        // Notify Bob's own client so his pendingInviters state clears
+        socket.emit('inviterescinded', { from: inviter, remaining: pendingInvites[socket.userId] ?? [] });
         if (!lobbyUsers[inviter]) return;
         lobbyUsers[inviter].emit('invitedenied', socket.userId);
     });
@@ -716,11 +743,18 @@ io.on('connection', function (socket) {
     // L-02: parameter was named 'inviter' but receives the invitee's userId; renamed to 'invitee'
     socket.on('inviterescinded', function (invitee) {
         if (!socket.userId) return;
-        if (pendingInvites[invitee] !== socket.userId) return;
-        delete pendingInvites[invitee];
+        const inviters = pendingInvites[invitee] ?? [];
+        if (!inviters.includes(socket.userId)) return;
+        const updated = inviters.filter((id) => id !== socket.userId);
+        if (updated.length === 0) {
+            delete pendingInvites[invitee];
+        } else {
+            pendingInvites[invitee] = updated;
+        }
         quickMatchQueue.delete(invitee);
         if (!lobbyUsers[invitee]) return;
-        lobbyUsers[invitee].emit('inviterescinded', socket.userId);
+        // Send remaining inviters so hub updates without losing other pending invites
+        lobbyUsers[invitee].emit('inviterescinded', { from: socket.userId, remaining: pendingInvites[invitee] ?? [] });
     });
 
     socket.on('quickmatch', function () {
@@ -731,6 +765,8 @@ io.on('connection', function (socket) {
         if (!lobbyUsers[userId]) return;
         if (quickMatchQueue.has(userId)) return;
 
+        setPlayerStatus(userId, 'searching');
+
         const candidates = [...quickMatchQueue].filter((id) => id !== userId);
         if (candidates.length === 0) {
             quickMatchQueue.add(userId);
@@ -740,17 +776,26 @@ io.on('connection', function (socket) {
 
         const matched = candidates[Math.floor(Math.random() * candidates.length)];
         quickMatchQueue.delete(matched);
+        setPlayerStatus(matched, 'available');  // matched player leaves queue
 
         const matchedSocket = lobbyUsers[matched];
         if (!matchedSocket) {
-            // Matched player disappeared between queue add and now — queue requester instead
             quickMatchQueue.add(userId);
             socket.emit('quickmatchQueued');
             return;
         }
 
-        pendingInvites[matched] = userId;
-        matchedSocket.emit('invitereceived', userId);
+        pendingInvites[matched] = [userId];
+        matchedSocket.emit('invitereceived', { inviters: [userId], source: 'quickmatch' });
+    });
+
+    socket.on('lobbychat', function (emoji) {
+        if (isRateLimited(socket, 'lobbychat', 10, 60000)) return;
+        if (!socket.userId) return;
+        const VALID_EMOJI = ['👍', '👎', '🤝', '😮', '♟', '⏳'];
+        if (!VALID_EMOJI.includes(emoji)) return;
+        const msg = { from: socket.userId, emoji, ts: Date.now() };
+        Object.values(lobbyUsers).forEach((s) => s.emit('lobbychat', msg));
     });
 
     socket.on('readyup', function (msg) {
@@ -774,7 +819,10 @@ io.on('connection', function (socket) {
         if (game) {
             if (!game.readyPlayers) game.readyPlayers = new Set();
             game.readyPlayers.add(socket.userId);
+            setPlayerStatus(socket.userId, 'in-setup');
             if (game.readyPlayers.size === 2) {
+                setPlayerStatus(game.users.white, 'in-game');
+                setPlayerStatus(game.users.black, 'in-game');
                 const preset = game.settings?.matchSettings?.clockPreset ?? 'untimed';
                 if (preset !== 'untimed' && CLOCK_PRESET_MS[preset]) {
                     const { time, increment } = CLOCK_PRESET_MS[preset];
@@ -829,6 +877,7 @@ io.on('connection', function (socket) {
             return;
         }
         quickMatchQueue.delete(msg.userId);
+        setPlayerStatus(msg.userId, 'available');
         if (msg.gameId) {
             if (activeGames[msg.gameId]) {
                 const playerColor = getPlayerColor(msg.gameId, socket.userId);
