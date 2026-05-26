@@ -55,6 +55,7 @@ test('/spectator route loads and shows empty state when no games running', async
 });
 
 test('no active games — spectator shows empty rail and empty state', async ({ charlie }) => {
+  await charlie.request.get('http://localhost:3000/__test/reset');
   await charlie.goto('/spectator');
   await expect(charlie.getByText(/Select a match from the right rail/i)).toBeVisible({ timeout: 5_000 });
   // No game cards in rail
