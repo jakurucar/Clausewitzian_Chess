@@ -9,8 +9,10 @@ function toggleTheme() {
 import socket from '../socket';
 import { useConnectionStore } from '../store/connectionStore';
 import { useLobbyStore } from '../store/lobbyStore';
+import { useLastGameStore } from '../store/lastGameStore';
 import { useLobbyEvents } from '../hooks/useLobbyEvents';
 import MatchmakingHub from './MatchmakingHub';
+import ReplayViewer from '../components/ReplayViewer';
 
 const STATUS_LABEL = {
   available: 'Available',
@@ -34,6 +36,7 @@ export default function Lobby() {
     searching, setSearching, playerStatuses, chatMessages,
     hubOpen, _setHubOpen,
   } = useLobbyStore();
+  const { lastGame, clearLastGame } = useLastGameStore();
 
   useLobbyEvents();
 
@@ -77,6 +80,7 @@ export default function Lobby() {
   }
 
   function logout() {
+    clearLastGame();
     socket.disconnect();
     // Clear all stores
     setPlayerName(null);
@@ -189,6 +193,29 @@ export default function Lobby() {
                 Open Matchmaking
               </button>
             </div>
+          )}
+
+          {/* Last game panel */}
+          {lastGame && (
+            <section className="lb-last-game">
+              <div className="lb-last-game__header">
+                <span className="cw-label">Last game</span>
+                <span className="lb-last-game__summary">
+                  vs {lastGame.opponentName} — {lastGame.result?.myOutcome ?? lastGame.gameEndReason ?? 'Game ended'} — {lastGame.moveNumber ?? '?'} moves
+                </span>
+                <button className="cw-btn cw-btn--ghost cw-btn--sm" onClick={clearLastGame}>Clear</button>
+              </div>
+              <details className="lb-last-game__replay">
+                <summary>View replay</summary>
+                <ReplayViewer
+                  moves={lastGame.moves ?? []}
+                  initialFEN={lastGame.initialFEN}
+                  pieceCapabilities={lastGame.pieceCapabilities}
+                  playerColor={lastGame.playerColor}
+                  showFogToggle={true}
+                />
+              </details>
+            </section>
           )}
 
           {/* Player list */}

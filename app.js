@@ -84,6 +84,35 @@ if (process.env.NODE_ENV === 'test') {
         res.json({ ok: true, cleared: true });
     });
 
+    const ALLOWED_TEST_COLLECTIONS = new Set(['games']);
+    // Inserts a document directly into a MongoDB collection and returns its _id.
+    // Used by integration tests that need real persisted data (e.g. /api/game/:id tests).
+    app.post('/__test/insertDoc', express.json(), async (req, res) => {
+        const { collection, doc } = req.body;
+        if (!collection || !doc) return res.status(400).json({ error: 'collection and doc required' });
+        if (!ALLOWED_TEST_COLLECTIONS.has(collection)) return res.status(400).json({ error: 'collection not allowed' });
+        try {
+            const result = await mongo.db().collection(collection).insertOne(doc);
+            res.json({ ok: true, insertedId: result.insertedId });
+        } catch (err) {
+            res.status(500).json({ error: err.message });
+        }
+    });
+
+    // Deletes documents matching a filter from a MongoDB collection.
+    // Used by integration tests to clean up after /api/game/:id tests.
+    app.post('/__test/deleteDoc', express.json(), async (req, res) => {
+        const { collection, filter } = req.body;
+        if (!collection || !filter) return res.status(400).json({ error: 'collection and filter required' });
+        if (!ALLOWED_TEST_COLLECTIONS.has(collection)) return res.status(400).json({ error: 'collection not allowed' });
+        try {
+            const result = await mongo.db().collection(collection).deleteMany(filter);
+            res.json({ ok: true, deletedCount: result.deletedCount });
+        } catch (err) {
+            res.status(500).json({ error: err.message });
+        }
+    });
+
     // Expires a player's clock server-side so the next flag claim from that
     // client passes server validation (remaining ≤ 1000ms guard at flag handler).
     // Sets lastMoveAt 2s in the past so server-computed remaining = 0 - 2000 → 0.
@@ -503,6 +532,24 @@ function handleGameCleanupWithDroppedPlayer(gameId, userId, otherUser) {
         console.error('Error after game cleanup: ' + e.message, e);
     }
 }
+
+// GET /api/game/:id — look up a completed game by its ID
+app.get('/api/game/:id', async (req, res) => {
+    const { id } = req.params;
+    // Alphanumeric + hyphens only, max 64 chars — prevents NoSQL injection
+    if (!/^[a-zA-Z0-9-]{1,64}$/.test(id)) {
+        return res.status(400).json({ error: 'Invalid game ID' });
+    }
+    try {
+        const doc = await mongo.db().collection('games').findOne({ gameId: id });
+        if (!doc) return res.status(404).json({ error: 'Game not found' });
+        const { gameId, players, moves, initialFEN, finalFEN, pgn, settings, gameEndReason, startedAt, endedAt } = doc;
+        res.json({ gameId, players, moves, initialFEN, finalFEN, pgn, settings, gameEndReason, startedAt, endedAt });
+    } catch (err) {
+        console.error('[api/game] query error:', err.message);
+        res.status(500).json({ error: 'Internal server error' });
+    }
+});
 
 // SPA fallback — let React Router handle all non-asset routes
 app.use(function (req, res) {
@@ -1657,6 +1704,11 @@ function startServer(callback) {
         console.log('Successfully connected to mongo');
 
         mongo = mongoUtil.getDb();
+
+        // Ensure lookups by gameId are fast — without this every /api/game/:id is a full scan.
+        mongo.db().collection('games').createIndex({ gameId: 1 }, { unique: true }).catch((e) => {
+            console.warn('[index] games.gameId index creation failed:', e.message);
+        });
 
         // Driver 7.x topology events: fires once on connection loss, once on recovery attempt.
         mongo.on('serverClosed', () => {

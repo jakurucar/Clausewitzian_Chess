@@ -3,6 +3,7 @@
  */
 import { expect } from '@playwright/test';
 import { test, loginAs } from './fixtures';
+import { loginAndSetup } from './helpers';
 
 /**
  * Attempts login with a SPECIFIC name (for failure-path tests only).
@@ -359,5 +360,63 @@ test.describe('Spectator navigation', () => {
     } finally {
       await carolCtx.close();
     }
+  });
+});
+
+// ─── C11 — Last game panel ────────────────────────────────────────────────────
+
+test.describe('C11: Last game panel in lobby', () => {
+  test('C11-01: last game panel appears after returning from a completed game', async ({ alice, bob }) => {
+    await loginAndSetup(alice, bob);
+    await alice.getByRole('button', { name: 'Resign' }).click();
+    await expect(alice.locator('.mo-card')).toBeVisible({ timeout: 8_000 });
+
+    await alice.getByRole('button', { name: 'Back to lobby' }).click();
+    await expect(alice).toHaveURL('/lobby', { timeout: 8_000 });
+
+    await expect(alice.locator('.lb-last-game')).toBeVisible({ timeout: 5_000 });
+    await expect(alice.locator('.lb-last-game').getByText('Last game')).toBeVisible();
+  });
+
+  test('C11-02: last game panel shows opponent name and summary', async ({ alice, bob }) => {
+    await loginAndSetup(alice, bob);
+    const bobName = await bob.evaluate(() => {
+      return (window as unknown as { __connectionStore?: { getState: () => { playerName: string } } }).__connectionStore?.getState().playerName ?? '';
+    });
+
+    await alice.getByRole('button', { name: 'Resign' }).click();
+    await expect(alice.locator('.mo-card')).toBeVisible({ timeout: 8_000 });
+    await alice.getByRole('button', { name: 'Back to lobby' }).click();
+    await expect(alice).toHaveURL('/lobby', { timeout: 8_000 });
+
+    if (bobName) {
+      await expect(alice.locator('.lb-last-game__summary')).toContainText(bobName);
+    } else {
+      // Fallback: just check summary text has "vs" pattern
+      await expect(alice.locator('.lb-last-game__summary')).toContainText('vs');
+    }
+  });
+
+  test('C11-03: "View replay" summary expands to show replay viewer', async ({ alice, bob }) => {
+    await loginAndSetup(alice, bob);
+    await alice.getByRole('button', { name: 'Resign' }).click();
+    await expect(alice.locator('.mo-card')).toBeVisible({ timeout: 8_000 });
+    await alice.getByRole('button', { name: 'Back to lobby' }).click();
+    await expect(alice).toHaveURL('/lobby', { timeout: 8_000 });
+
+    await alice.locator('.lb-last-game__replay summary').click();
+    await expect(alice.locator('.rv-root')).toBeVisible({ timeout: 5_000 });
+  });
+
+  test('C11-04: Clear button dismisses last game panel', async ({ alice, bob }) => {
+    await loginAndSetup(alice, bob);
+    await alice.getByRole('button', { name: 'Resign' }).click();
+    await expect(alice.locator('.mo-card')).toBeVisible({ timeout: 8_000 });
+    await alice.getByRole('button', { name: 'Back to lobby' }).click();
+    await expect(alice).toHaveURL('/lobby', { timeout: 8_000 });
+    await expect(alice.locator('.lb-last-game')).toBeVisible({ timeout: 5_000 });
+
+    await alice.locator('.lb-last-game').getByRole('button', { name: 'Clear' }).click();
+    await expect(alice.locator('.lb-last-game')).not.toBeVisible({ timeout: 3_000 });
   });
 });

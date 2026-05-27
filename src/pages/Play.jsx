@@ -20,7 +20,7 @@ import {
   resetFrictionRandom,
 } from '../game/friction';
 import Toast from '../components/Toast';
-import GameOverModal from './GameOverModal';
+import MatchSummaryModal from './MatchSummaryModal';
 import VCDrawerModal from './VCDrawerModal';
 
 const FRICTION_PIECE_CHARS = {
@@ -822,7 +822,7 @@ export default function Play() {
           onClose={() => setShowVC(false)}
         />
       )}
-      {gameOver && <GameOverModal />}
+      {gameOver && <MatchSummaryModal />}
     </div>
   );
 }

@@ -866,3 +866,98 @@
   from { opacity: 0; transform: scale(0.6); }
   to   { opacity: 1; transform: scale(1); }
 }
+
+/* ── Replay Viewer ──────────────────────────────────────────── */
+.rv-root { display: flex; flex-direction: column; gap: 12px; }
+.rv-board-row { display: flex; gap: 16px; align-items: flex-start; }
+.rv-controls {
+  display: flex; gap: 6px; align-items: center;
+  margin-top: 8px;
+}
+.rv-controls button { min-width: 28px; }
+.rv-fog-toggle { display: flex; gap: 4px; }
+.rv-fog-btn {
+  padding: 3px 10px;
+  font-size: 12px; font-family: var(--font-body);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--fg-2);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+.rv-fog-btn:hover { background: rgba(255,255,255,0.06); color: var(--fg); }
+.rv-fog-btn--active {
+  background: color-mix(in srgb, var(--cw-accent, #7c3aed) 20%, transparent);
+  border-color: var(--violet);
+  color: var(--fg);
+}
+.rv-move-log {
+  max-height: 260px; overflow-y: auto;
+  font-family: var(--font-mono); font-size: 12px;
+  padding-right: 4px;
+}
+.rv-move-row {
+  display: flex; gap: 4px; padding: 2px 4px;
+  border-radius: 3px;
+}
+.rv-move-cell {
+  padding: 1px 4px; border-radius: 3px; cursor: pointer;
+  color: var(--fg-2); min-width: 44px;
+}
+.rv-move-cell:hover { color: var(--fg); background: rgba(255,255,255,0.05); }
+.rv-move--active {
+  background: color-mix(in srgb, var(--cw-accent, #7c3aed) 20%, transparent);
+  color: var(--fg);
+}
+.rv-captures { display: flex; gap: 4px; font-size: 14px; min-height: 20px; }
+
+/* ── Match Summary Modal ──────────────────────────────────────── */
+.ms-game-id { font-size: 11px; color: var(--fg-3); font-family: var(--font-mono); padding: 2px 8px; background: rgba(255,255,255,0.05); border-radius: var(--r-pill); }
+.ms-replay { border-top: 1px solid var(--line-1); padding-top: 12px; }
+.ms-replay summary { cursor: pointer; font-size: 13px; color: var(--fg-2); user-select: none; }
+.ms-export { display: flex; gap: 8px; }
+
+/* ── Replay page ───────────────────────────────────────────── */
+.rp-page { overflow-y: auto; }
+.rp-wrap {
+  position: relative; z-index: 2;
+  max-width: 900px; margin: 0 auto;
+  padding: 32px 28px 56px;
+  display: flex; flex-direction: column; gap: 24px;
+}
+.rp-header { display: flex; flex-direction: column; gap: 6px; }
+.rp-header__title {
+  margin: 4px 0 0;
+  font-family: var(--font-display); font-weight: 500;
+  font-size: 32px; letter-spacing: -0.025em; line-height: 1.1;
+}
+.rp-header__title em { font-style: italic; color: var(--fg-3); font-weight: 400; }
+.rp-header__id { font-size: 11px; }
+.rp-state {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 14px;
+  min-height: 340px;
+  text-align: center;
+}
+.rp-state__code {
+  font-family: var(--font-display); font-size: 72px; font-weight: 500;
+  color: var(--line-2); line-height: 1;
+}
+.rp-state__text { font-size: 16px; color: var(--fg-2); font-weight: 500; }
+.rp-state__sub { font-size: 13px; color: var(--fg-3); max-width: 380px; line-height: 1.5; }
+.rp-state--error .rp-state__text { color: var(--claret); }
+@keyframes rp-spin { to { transform: rotate(360deg); } }
+.rp-state__spinner {
+  width: 28px; height: 28px;
+  border-radius: 50%;
+  border: 2px solid var(--line);
+  border-top-color: var(--violet);
+  animation: rp-spin 0.7s linear infinite;
+}
+
+/* ── Lobby last-game panel ──────────────────────────────────── */
+.lb-last-game { border: 1px solid var(--line-1); border-radius: var(--r-md); padding: 12px 16px; margin-bottom: 16px; }
+.lb-last-game__header { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.lb-last-game__summary { font-size: 13px; color: var(--fg-2); flex: 1; }
+.lb-last-game__replay summary { cursor: pointer; font-size: 12px; color: var(--fg-3); user-select: none; }

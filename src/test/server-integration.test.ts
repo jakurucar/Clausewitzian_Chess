@@ -3274,3 +3274,80 @@ describe('inviterescinded — ownership check', () => {
         invitee.disconnect();
     });
 });
+
+// ─── GET /api/game/:id ─────────────────────────────────────────────────────────
+//
+// These tests use the /__test/insertDoc and /__test/deleteDoc endpoints (test-only)
+// to seed and clean up real MongoDB documents, avoiding the CJS/ESM mock boundary
+// issue where app.js's require() reaches the real mongo driver while the test file's
+// import reaches the vi.mock stub.
+
+describe('GET /api/game/:id', () => {
+    const TEST_GAME_ID = 'api-test-game-xyz-integration';
+
+    afterEach(async () => {
+        // Clean up any test document inserted during the test.
+        await fetch(`${serverUrl}/__test/deleteDoc`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ collection: 'games', filter: { gameId: TEST_GAME_ID } }),
+        });
+    });
+
+    it('returns 404 for unknown game ID', async () => {
+        const res = await fetch(`${serverUrl}/api/game/does-not-exist-xyz`);
+        expect(res.status).toBe(404);
+        const body = await res.json() as { error: string };
+        expect(body.error).toBe('Game not found');
+    });
+
+    it('returns correct shape for a real game and omits internal fields', async () => {
+        const gameDoc = {
+            gameId: TEST_GAME_ID,
+            players: { white: 'Alice', black: 'Bob' },
+            moves: ['e4', 'e5'],
+            initialFEN: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+            finalFEN: 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2',
+            pgn: '1. e4 e5',
+            settings: { maxTurns: 40, fullFog: false },
+            gameEndReason: 'resign',
+            startedAt: new Date('2026-01-01T00:00:00Z'),
+            endedAt: new Date('2026-01-01T01:00:00Z'),
+            // Internal fields that must NOT appear in the response:
+            vcMetrics: { someInternal: true },
+            clientAsserted: true,
+            createdAt: new Date('2026-01-01T00:00:00Z'),
+            duration: 3600,
+        };
+
+        // Seed the document into MongoDB via the test helper endpoint.
+        const insert = await fetch(`${serverUrl}/__test/insertDoc`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ collection: 'games', doc: gameDoc }),
+        });
+        expect(insert.status).toBe(200);
+
+        const res = await fetch(`${serverUrl}/api/game/${TEST_GAME_ID}`);
+        expect(res.status).toBe(200);
+        const body = await res.json() as Record<string, unknown>;
+
+        // Required fields present
+        expect(body.gameId).toBe(TEST_GAME_ID);
+        expect(body.players).toEqual({ white: 'Alice', black: 'Bob' });
+        expect(body.moves).toEqual(['e4', 'e5']);
+        expect(body.initialFEN).toBe(gameDoc.initialFEN);
+        expect(body.finalFEN).toBe(gameDoc.finalFEN);
+        expect(body.pgn).toBe('1. e4 e5');
+        expect(body.settings).toEqual({ maxTurns: 40, fullFog: false });
+        expect(body.gameEndReason).toBe('resign');
+        expect(body.startedAt).toBeDefined();
+        expect(body.endedAt).toBeDefined();
+
+        // Internal fields must be absent
+        expect(body).not.toHaveProperty('vcMetrics');
+        expect(body).not.toHaveProperty('clientAsserted');
+        expect(body).not.toHaveProperty('createdAt');
+        expect(body).not.toHaveProperty('duration');
+    });
+});

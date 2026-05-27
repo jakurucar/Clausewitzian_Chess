@@ -38,6 +38,74 @@ import { Chess } from 'chess.js';
 import { PgnMove, MOVES } from './pgn-helpers';
 import { loginAndSetupFullBoard } from './helpers';
 
+// ─── C29 — /replay public route ──────────────────────────────────────────────
+
+test.describe('C29: /replay/:gameId public route', () => {
+  const TEST_GAME_ID = 'c29-public-route-test-01';
+
+  test.beforeAll(async ({ browser }) => {
+    // Insert a minimal game record so GET /api/game/:id returns 200
+    const page = await browser.newPage();
+    await page.goto('/');
+    await page.evaluate(async (gameId: string) => {
+      await fetch('/__test/insertDoc', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          collection: 'games',
+          doc: {
+            gameId,
+            players: { white: 'TestWhite', black: 'TestBlack' },
+            moves: ['e4', 'e5', 'Nf3'],
+            initialFEN: null,
+            finalFEN: null,
+            pgn: '',
+            settings: {},
+            gameEndReason: 'resign',
+            startedAt: Date.now(),
+            endedAt: Date.now(),
+          },
+        }),
+      });
+    }, TEST_GAME_ID);
+    await page.close();
+  });
+
+  test.afterAll(async ({ browser }) => {
+    const page = await browser.newPage();
+    await page.goto('/');
+    await page.evaluate(async (gameId: string) => {
+      await fetch('/__test/deleteDoc', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ collection: 'games', filter: { gameId } }),
+      });
+    }, TEST_GAME_ID);
+    await page.close();
+  });
+
+  test('C29-01: /replay/:gameId renders board without auth', async ({ alice }) => {
+    await alice.goto(`/replay/${TEST_GAME_ID}`);
+    // Page header shows player names
+    await expect(alice.locator('.rp-header__title')).toBeVisible({ timeout: 8_000 });
+    await expect(alice.locator('.rp-header__title')).toContainText('TestWhite');
+    // Replay viewer board present
+    await expect(alice.locator('.rv-root')).toBeVisible({ timeout: 5_000 });
+  });
+
+  test('C29-02: /replay/:gameId shows move controls', async ({ alice }) => {
+    await alice.goto(`/replay/${TEST_GAME_ID}`);
+    await expect(alice.locator('.rv-controls')).toBeVisible({ timeout: 8_000 });
+  });
+
+  test('C29-03: /replay/:gameId is accessible without login (no auth redirect)', async ({ alice }) => {
+    // Navigate directly — no loginAs call. Should NOT redirect to /login.
+    await alice.goto(`/replay/${TEST_GAME_ID}`);
+    await expect(alice).not.toHaveURL('/login', { timeout: 5_000 });
+    await expect(alice.locator('.rp-header')).toBeVisible({ timeout: 8_000 });
+  });
+});
+
 // ─── Move executors ──────────────────────────────────────────────────────────
 
 /**

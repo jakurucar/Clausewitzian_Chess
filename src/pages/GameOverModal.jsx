@@ -1,10 +1,13 @@
+import { useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import socket from '../socket';
 import { useConnectionStore } from '../store/connectionStore';
 import { useGameStore } from '../store/gameStore';
 import { useLobbyStore } from '../store/lobbyStore';
+import { useLastGameStore } from '../store/lastGameStore';
 import { showVictories, checkAllVCs } from '../game/victory';
 import { resetFriction } from '../game/friction';
+import { mergeFENs } from '../utils/fenUtils';
 
 const REASON_LABELS = {
   opponent_dropped: 'Opponent disconnected.',
@@ -15,15 +18,19 @@ const REASON_LABELS = {
 
 export default function GameOverModal() {
   const navigate = useNavigate();
-  const { playerName, gameId, setPhase } = useConnectionStore();
+  const backingOff = useRef(false);
+
+  const { playerName, gameId, opponentName, playerColor, setPhase } = useConnectionStore();
   const {
     scores, opponentScores, victoryConditions, gameEndReason, resignedByMe,
+    actualFEN, setupFEN, theirStartFEN, moveHistory, moveNumber,
     setGameOver, setGameEndReason, setSentScores, setMeReady,
     setOpponentReady, setActualFEN, setVisibleFEN,
     setScores, setOpponentScores, setVictoryConditions, setDualKingCapture, setIsMyTurn,
     setSetupFEN, setTheirStartFEN, setResignedByMe, resetMoveHistory,
   } = useGameStore();
   const { setInviteState, setPendingInviters, setSentInviteTo } = useLobbyStore();
+  const { saveLastGame } = useLastGameStore();
 
   const myVCs = victoryConditions ?? [];
   const result = opponentScores && myVCs.length > 0
@@ -37,6 +44,33 @@ export default function GameOverModal() {
   const won = result && result.myOutcome !== 'NO Victory!';
 
   function handleBackToLobby() {
+    // Guard against double-click overwriting the snapshot with cleared state.
+    if (backingOff.current) return;
+    backingOff.current = true;
+
+    let initialFEN = null;
+    if (setupFEN && theirStartFEN && playerColor) {
+      try {
+        initialFEN = mergeFENs(setupFEN, theirStartFEN, playerColor);
+      } catch (_) {
+        initialFEN = null;
+      }
+    }
+
+    saveLastGame({
+      opponentName,
+      playerColor,
+      initialFEN,
+      finalFEN: actualFEN,
+      moveHistory: [...moveHistory],
+      moveNumber,
+      scores: { ...scores },
+      opponentScores: opponentScores ? { ...opponentScores } : null,
+      victoryConditions: [...myVCs],
+      gameEndReason,
+      result: result ?? null,
+    });
+
     socket.emit('tolobby', { userId: playerName, gameId });
     resetFriction();
     setGameOver(false);

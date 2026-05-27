@@ -53,3 +53,17 @@ test('C31-07: deeply nested unknown route also shows 404', async ({ alice }) => 
   await alice.goto('/game/abc123/spectate/extra/path');
   await expect(alice.locator('text=You\'ve moved into fog')).toBeVisible({ timeout: 5_000 });
 });
+
+// ─── C29 — /replay 404 state ──────────────────────────────────────────────────
+
+test('C29-01: /replay/:unknownId shows game-not-found state without auth', async ({ alice }) => {
+  await alice.goto('/replay/nonexistent-game-id-c29-test');
+  await expect(alice.locator('.rp-state__code')).toHaveText('404', { timeout: 8_000 });
+  await expect(alice.locator('.rp-state__text')).toContainText('Game not found.');
+});
+
+test('C29-02: /replay 404 page shows the unknown game ID in error text', async ({ alice }) => {
+  const unknownId = 'nonexistent-game-id-c29-test';
+  await alice.goto(`/replay/${unknownId}`);
+  await expect(alice.locator('.rp-state__sub')).toContainText(unknownId, { timeout: 8_000 });
+});
