@@ -24,22 +24,33 @@ export const SEED = {
  */
 export async function loginAs(page: Page): Promise<string> {
   await page.goto('/login');
-  await page.waitForSelector('.cw-card', { timeout: 8_000 });
+  // Wait for the picker buttons specifically — they render after .cw-card.
+  await page.waitForSelector('.lg-username-option', { timeout: 8_000 });
 
   for (let attempt = 0; attempt < 15; attempt++) {
     const closeBtn = page.locator('.lg-error button');
     if (await closeBtn.isVisible().catch(() => false)) await closeBtn.click();
 
-    const name = ((await page.locator('.lg-card .cw-input').textContent()) ?? '').trim();
+    const firstOption = page.locator('.lg-username-option').first();
+    await firstOption.click();
+    const name = ((await firstOption.textContent()) ?? '').trim();
     await page.click('button:has-text("Connect")');
 
     try {
       await page.waitForURL('**/lobby', { timeout: 5_000 });
       return name;
     } catch {
-      // "Already taken" or other transient rejection — re-roll and retry.
+      // Re-roll and wait for DOM to reflect new names before next attempt.
+      const prevName = name;
       await page.click('button:has-text("Re-roll")').catch(() => {});
-      await page.waitForTimeout(300);
+      await page.waitForFunction(
+        (prev: string) => {
+          const el = document.querySelector('.lg-username-option');
+          return el ? (el.textContent?.trim() ?? '') !== prev : false;
+        },
+        prevName,
+        { timeout: 3_000 },
+      ).catch(() => {});
     }
   }
   throw new Error('loginAs: could not log in after 15 re-rolls');

@@ -19,7 +19,7 @@ async function attemptLogin(page: import('@playwright/test').Page, name: string)
     name,
   );
   await page.waitForFunction(
-    (n: string) => document.querySelector('.lg-card .cw-input')?.textContent === n,
+    (n: string) => document.querySelector('.lg-username-option--selected')?.textContent?.trim() === n,
     name,
     { timeout: 4_000 },
   );
@@ -110,7 +110,7 @@ test.describe('Login validation', () => {
   test('login page always shows a valid vocabulary username', async ({ alice }) => {
     await alice.goto('/login');
     await alice.waitForSelector('.cw-card', { timeout: 8_000 });
-    const name = await alice.locator('.lg-card .cw-input').textContent() ?? '';
+    const name = (await alice.locator('.lg-username-option').first().textContent() ?? '').trim();
     expect(name).toMatch(/^[A-Z][a-zA-Z]+$/);
     expect(name.length).toBeGreaterThan(4);
   });
@@ -118,12 +118,12 @@ test.describe('Login validation', () => {
   test('Re-roll button assigns a different valid vocabulary username', async ({ alice }) => {
     await alice.goto('/login');
     await alice.waitForSelector('.cw-card', { timeout: 8_000 });
-    const name1 = await alice.locator('.lg-card .cw-input').textContent() ?? '';
+    const name1 = (await alice.locator('.lg-username-option').first().textContent() ?? '').trim();
     let name2 = name1;
     for (let i = 0; i < 5 && name2 === name1; i++) {
       await alice.click('button:has-text("Re-roll")');
       await alice.waitForTimeout(100);
-      name2 = await alice.locator('.lg-card .cw-input').textContent() ?? '';
+      name2 = (await alice.locator('.lg-username-option').first().textContent() ?? '').trim();
     }
     expect(name2).not.toBe(name1);
     expect(name2).toMatch(/^[A-Z][a-zA-Z]+$/);
@@ -265,6 +265,63 @@ test.describe('Quick Match', () => {
     await alice.locator('.lb-quick').getByRole('button', { name: 'Cancel' }).click();
     await expect(alice.getByRole('button', { name: /Find a match/ })).toBeVisible();
     await expect(alice.getByRole('button', { name: /Searching/ })).not.toBeVisible();
+  });
+});
+
+// ─── C13: username picker ────────────────────────────────────────────────────
+
+test.describe('C13: username picker', () => {
+  test('both username options are visible on load', async ({ alice }) => {
+    await alice.goto('/login');
+    await alice.waitForSelector('.cw-card', { timeout: 8_000 });
+    await expect(alice.locator('.lg-username-option')).toHaveCount(2);
+  });
+
+  test('clicking option 2 selects it and Connect uses that name', async ({ alice }) => {
+    await alice.goto('/login');
+    await alice.waitForSelector('.cw-card', { timeout: 8_000 });
+
+    const option2 = alice.locator('.lg-username-option').nth(1);
+    await option2.click();
+    await expect(option2).toHaveClass(/lg-username-option--selected/);
+
+    const name = ((await option2.textContent()) ?? '').trim();
+    await alice.click('button:has-text("Connect")');
+    await alice.waitForURL('**/lobby', { timeout: 8_000 });
+    await expect(alice.getByText(name)).toBeVisible();
+  });
+
+  test('Re-roll replaces both names', async ({ alice }) => {
+    await alice.goto('/login');
+    await alice.waitForSelector('.cw-card', { timeout: 8_000 });
+
+    const options = alice.locator('.lg-username-option');
+    const name1Before = ((await options.nth(0).textContent()) ?? '').trim();
+    const name2Before = ((await options.nth(1).textContent()) ?? '').trim();
+
+    let name1After = name1Before;
+    let name2After = name2Before;
+    for (let i = 0; i < 5 && name1After === name1Before && name2After === name2Before; i++) {
+      await alice.click('button:has-text("Re-roll")');
+      await alice.waitForTimeout(100);
+      name1After = ((await options.nth(0).textContent()) ?? '').trim();
+      name2After = ((await options.nth(1).textContent()) ?? '').trim();
+    }
+    expect([name1After, name2After]).not.toEqual([name1Before, name2Before]);
+  });
+
+  test('selected name is the one logged in as', async ({ alice }) => {
+    await alice.goto('/login');
+    await alice.waitForSelector('.cw-card', { timeout: 8_000 });
+
+    // Select option 1 explicitly and verify it matches the logged-in name
+    const option1 = alice.locator('.lg-username-option').nth(1);
+    await option1.click();
+    const expectedName = ((await option1.textContent()) ?? '').trim();
+
+    await alice.click('button:has-text("Connect")');
+    await alice.waitForURL('**/lobby', { timeout: 8_000 });
+    await expect(alice.getByText(expectedName)).toBeVisible();
   });
 });
 

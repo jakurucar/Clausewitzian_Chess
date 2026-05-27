@@ -3,6 +3,8 @@ import socket from '../socket';
 import { useConnectionStore } from '../store/connectionStore';
 import { useLoginFlow } from '../hooks/useLoginFlow';
 import { randomUsername } from '../lib/usernames.js';
+import GamePreviewLoop from '../components/GamePreviewLoop.jsx';
+import { recordedGames } from '../data/recordedGames.js';
 
 function toggleTheme() {
   const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
@@ -11,7 +13,13 @@ function toggleTheme() {
 }
 
 export default function Login() {
-  const [username, setUsername] = useState(() => randomUsername());
+  const [loginState, setLoginState] = useState(() => ({
+    options: [randomUsername(), randomUsername()],
+    selectedIdx: 0,
+  }));
+  const { options, selectedIdx } = loginState;
+  const username = options[selectedIdx];
+
   const [joining, setJoining] = useState(false);
 
   const { loginError, setLoginError, setPlayerName } = useConnectionStore();
@@ -35,7 +43,10 @@ export default function Login() {
 
   useEffect(() => {
     if (!import.meta.env.VITE_TEST_MODE) return;
-    window.__setTestUsername = (name) => setUsername(name);
+    // Sets option 0 to `name` and forces selection to index 0 — atomic single update.
+    window.__setTestUsername = (name) => {
+      setLoginState((prev) => ({ options: [name, prev.options[1]], selectedIdx: 0 }));
+    };
     return () => { delete window.__setTestUsername; };
   }, []);
 
@@ -52,6 +63,8 @@ export default function Login() {
     <div className="cw-page lg-page">
       <div className="cw-page__aurora" />
       <div className="cw-page__grid" />
+
+      <GamePreviewLoop games={recordedGames} />
 
       <header className="lg-header">
         <span className="cw-mark">
@@ -103,7 +116,7 @@ export default function Login() {
         <div className="cw-card lg-card">
           <div>
             <h2 className="lg-card__title">Take a seat</h2>
-            <p className="lg-card__sub">You've been assigned a name. Re-roll if you hate it.</p>
+            <p className="lg-card__sub">Pick a name. Re-roll for a new pair.</p>
           </div>
 
           {loginError && (
@@ -119,18 +132,25 @@ export default function Login() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div>
               <label className="cw-label">Your name</label>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span
-                  className={`cw-input${loginError ? ' cw-input--error' : ''}`}
-                  style={{ flex: 1, display: 'flex', alignItems: 'center' }}
-                >
-                  {username}
-                </span>
+              <div className="lg-username-options">
+                {options.map((name, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    className={`lg-username-option${selectedIdx === idx ? ' lg-username-option--selected' : ''}${loginError && selectedIdx === idx ? ' lg-username-option--error' : ''}`}
+                    disabled={joining}
+                    onClick={() => setLoginState((prev) => ({ ...prev, selectedIdx: idx }))}
+                  >
+                    {name}
+                  </button>
+                ))}
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 4 }}>
                 <button
                   className="cw-btn cw-btn--ghost cw-btn--sm"
                   type="button"
                   disabled={joining}
-                  onClick={() => setUsername(randomUsername())}
+                  onClick={() => setLoginState({ options: [randomUsername(), randomUsername()], selectedIdx: 0 })}
                 >
                   Re-roll
                 </button>

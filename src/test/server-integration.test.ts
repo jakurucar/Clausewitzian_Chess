@@ -981,11 +981,12 @@ describe('quickmatch', () => {
         // p2 opts in → server matches p2 with p1.
         // The server does: matchedSocket.emit('invitereceived', userId)
         // where matchedSocket is p1's socket (the one already queued) and userId is p2's id.
-        const p1InvitePromise = waitForEvent<string>(p1, 'invitereceived');
+        const p1InvitePromise = waitForEvent<{ inviters: string[]; source: string }>(p1, 'invitereceived');
         p2.emit('quickmatch');
 
-        const inviterId = await p1InvitePromise;
-        expect(inviterId).toBe('QM_Player2');
+        const invitePayload = await p1InvitePromise;
+        expect(invitePayload.inviters).toContain('QM_Player2');
+        expect(invitePayload.source).toBe('quickmatch');
 
         p1.disconnect();
         p2.disconnect();
@@ -1205,11 +1206,12 @@ describe('invitedenied and inviterescinded', () => {
         inviter.emit('sendinvite', 'RescindInvitee1');
         await waitForEvent(invitee, 'invitereceived');
 
-        const rescindPromise = waitForEvent<string>(invitee, 'inviterescinded');
+        const rescindPromise = waitForEvent<{ from: string; remaining: string[] }>(invitee, 'inviterescinded');
         inviter.emit('inviterescinded', 'RescindInvitee1');
 
         const who = await rescindPromise;
-        expect(who).toBe('RescindInviter1');
+        expect(who.from).toBe('RescindInviter1');
+        expect(who.remaining).toEqual([]);
 
         inviter.disconnect();
         invitee.disconnect();
@@ -3260,12 +3262,13 @@ describe('inviterescinded — ownership check', () => {
         inviter.emit('sendinvite', 'Rescind3P_Invitee2');
         await waitForEvent(invitee, 'invitereceived');
 
-        const rescindPromise = waitForEvent<string>(invitee, 'inviterescinded');
+        const rescindPromise = waitForEvent<{ from: string; remaining: string[] }>(invitee, 'inviterescinded');
         inviter.emit('inviterescinded', 'Rescind3P_Invitee2');
 
         const who = await rescindPromise;
-        // Payload is socket.userId of the sender (the inviter).
-        expect(who).toBe('Rescind3P_Inviter2');
+        // Payload is { from: socket.userId, remaining: [...] } since C4 multi-invite migration.
+        expect(who.from).toBe('Rescind3P_Inviter2');
+        expect(who.remaining).toEqual([]);
 
         inviter.disconnect();
         invitee.disconnect();
