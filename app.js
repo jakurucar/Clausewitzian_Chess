@@ -113,6 +113,15 @@ if (process.env.NODE_ENV === 'test') {
         }
     });
 
+    // Seeds stored moves into an active game for score-validation tests.
+    app.post('/__test/injectMoves', express.json(), (req, res) => {
+        const { gameId, moves } = req.body;
+        const game = activeGames[gameId];
+        if (!game) return res.json({ ok: false, error: 'no game' });
+        game.moves = moves;
+        res.json({ ok: true });
+    });
+
     // Expires a player's clock server-side so the next flag claim from that
     // client passes server validation (remaining ≤ 1000ms guard at flag handler).
     // Sets lastMoveAt 2s in the past so server-computed remaining = 0 - 2000 → 0.
@@ -1517,8 +1526,8 @@ io.on('connection', function (socket) {
             }
         }
 
-        // Soft score validation: replay stored moves through ClausewitzianRules and compare.
-        // Mismatches are logged but scores are relayed unchanged — hard rejection deferred.
+        // Score validation: replay stored moves through ClausewitzianRules and compare.
+        // Mismatches are hard-rejected — sender receives autherror, scores are not relayed.
         if (msg.gameId && activeGames[msg.gameId] && msg.scores) {
             const CR = getClausewitzianRules();
             if (CR) {
@@ -1530,10 +1539,14 @@ io.on('connection', function (socket) {
                     const mismatches = detectMismatches(replayed, reported);
                     if (mismatches.length > 0) {
                         console.warn('[scoreReplay] mismatch', msg.gameId, mismatches);
+                        socket.emit('autherror', { event: 'sendscores', message: 'score mismatch', mismatches });
+                        return;
                     }
                 } catch (e) {
                     console.warn('[scoreReplay] replay error:', e.message);
                 }
+            } else {
+                console.warn('[scoreReplay] rules engine unavailable — score validation skipped for game', msg.gameId);
             }
         }
 

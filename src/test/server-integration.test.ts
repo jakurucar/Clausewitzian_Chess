@@ -46,6 +46,20 @@ vi.mock('../../database/mongo', () => {
 // settings-resolve stub: app.js does require('./src/game/settings-resolve').
 // The TypeScript source cannot be required by Node without compilation, so we
 // stub it here. Tests that exercise settings logic live in settings-resolve.test.ts.
+// clausewitzian-rules stub: app.js lazily requires './dist/lib/clausewitzian-rules'
+// inside getClausewitzianRules(). Provide a minimal ClausewitzianRules class so
+// score-validation tests can exercise the mismatch rejection path without a built dist.
+vi.mock('../../dist/lib/clausewitzian-rules', () => {
+    class ClausewitzianRules {
+        _turn = 'w';
+        turn() { return this._turn; }
+        move(_m: unknown) { this._turn = this._turn === 'w' ? 'b' : 'w'; return {}; }
+        inCheck() { return false; }
+        fen() { return 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'; }
+    }
+    return { ClausewitzianRules };
+});
+
 vi.mock('../../src/game/settings-resolve', () => {
     const DEFAULT_MATCH_SETTINGS = { maxTurns: 20, maxBudget: 42, fullFog: false };
     const MATCH_SETTINGS_NUMERIC = new Set(['maxTurns', 'maxBudget']);
@@ -3349,5 +3363,94 @@ describe('GET /api/game/:id', () => {
         expect(body).not.toHaveProperty('clientAsserted');
         expect(body).not.toHaveProperty('createdAt');
         expect(body).not.toHaveProperty('duration');
+    });
+});
+
+// ─── sendscores — score mismatch hard rejection ────────────────────────────────
+// When ClausewitzianRules is available (mocked above), a reported KINGCAPTURE
+// that contradicts the server replay must be hard-rejected: the sender receives
+// autherror and scores are NOT relayed to the opponent.
+describe('sendscores — score mismatch hard rejection', () => {
+    beforeEach(() => { process.env.TEST_COLOR = 'inviter'; });
+    afterEach(() => { delete process.env.TEST_COLOR; });
+
+    it('score mismatch emits autherror to sender with event: sendscores', async () => {
+        const { inviter, invitee, gameId } = await startGame('ScoreMismatch1', 'ScoreMismatch2');
+
+        // Seed the game with no moves so replay produces kingCapture: false.
+        await fetch(`${serverUrl}/__test/injectMoves`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ gameId, moves: [] }),
+        });
+
+        // Report KINGCAPTURE: 1 — contradicts replay (no king capture occurred).
+        const errPromise = waitForEvent<{ event: string; message: string; mismatches: unknown[] }>(
+            inviter,
+            'autherror',
+        );
+        inviter.emit('sendscores', {
+            userId: 'ScoreMismatch1',
+            gameId,
+            scores: { KINGCAPTURE: 1, THREECHECK: 0, MATERIAL: 0, PIECES: 0 },
+        });
+
+        const err = await errPromise;
+        expect(err.event).toBe('sendscores');
+        expect(err.message).toBe('score mismatch');
+        expect(Array.isArray(err.mismatches)).toBe(true);
+
+        inviter.disconnect();
+        invitee.disconnect();
+    });
+
+    it('scores are NOT relayed to opponent when mismatch is detected', async () => {
+        const { inviter, invitee, gameId } = await startGame('ScoreMismatch3', 'ScoreMismatch4');
+
+        await fetch(`${serverUrl}/__test/injectMoves`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ gameId, moves: [] }),
+        });
+
+        let opponentReceived = false;
+        invitee.once('sendscores', () => { opponentReceived = true; });
+
+        inviter.emit('sendscores', {
+            userId: 'ScoreMismatch3',
+            gameId,
+            scores: { KINGCAPTURE: 1, THREECHECK: 0, MATERIAL: 0, PIECES: 0 },
+        });
+
+        await new Promise<void>((res) => setTimeout(res, 400));
+        expect(opponentReceived).toBe(false);
+
+        inviter.disconnect();
+        invitee.disconnect();
+    });
+
+    it('matching scores are still relayed when no mismatch is detected', async () => {
+        const { inviter, invitee, gameId } = await startGame('ScoreMatch1', 'ScoreMatch2');
+
+        await fetch(`${serverUrl}/__test/injectMoves`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ gameId, moves: [] }),
+        });
+
+        const relayPromise = waitForEvent<Record<string, unknown>>(invitee, 'sendscores');
+
+        // Zero scores match the empty-move replay — no mismatch.
+        inviter.emit('sendscores', {
+            userId: 'ScoreMatch1',
+            gameId,
+            scores: { KINGCAPTURE: 0, THREECHECK: 0, MATERIAL: 0, PIECES: 0 },
+        });
+
+        const relayed = await relayPromise;
+        expect(relayed).toBeDefined();
+
+        inviter.disconnect();
+        invitee.disconnect();
     });
 });

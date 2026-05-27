@@ -48,7 +48,7 @@ test('duplicate username — second login as same name is rejected with an error
   );
   await bob.evaluate((n: string) => (window as Record<string, unknown>).__setTestUsername(n), aliceName);
   await bob.waitForFunction(
-    (n: string) => document.querySelector('.lg-card .cw-input')?.textContent === n,
+    (n: string) => document.querySelector('.lg-username-option--selected')?.textContent === n,
     aliceName,
     { timeout: 4_000 },
   );

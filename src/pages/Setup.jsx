@@ -7,6 +7,7 @@ import { useConnectionStore } from '../store/connectionStore';
 import { useGameStore } from '../store/gameStore';
 import { useSetupEvents } from '../hooks/useSetupEvents';
 import { PIECE_VALUES, positionToFEN, mergeFENs } from '../utils/fenUtils';
+import { isMyZone, canPlacePiece, computeBudget } from '../utils/setupUtils';
 import { getVisibleFEN } from '../game/fog';
 import GameSettingsModal from './GameSettingsModal';
 
@@ -123,13 +124,7 @@ export default function Setup({ elementFromPoint = document.elementFromPoint.bin
 
   // S-05/S-15: derive budget and pieceCount from position — no separate useState
   const { budget, pieceCount } = useMemo(() => {
-    let b = 0;
-    let c = 0;
-    for (const code of Object.values(position)) {
-      b += getPieceValueLive(code);
-      c += 1;
-    }
-    return { budget: b, pieceCount: c };
+    return computeBudget(position, getPieceValueLive);
   // pieceCapabilities triggers recompute when caps change
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [position, pieceCapabilities]);
@@ -226,14 +221,9 @@ export default function Setup({ elementFromPoint = document.elementFromPoint.bin
 
   const colorPrefix = playerColor === 'white' ? 'w' : 'b';
 
-  function isMyZone(square) {
-    const rank = parseInt(square[1]);
-    return playerColor === 'white' ? rank <= 2 : rank >= 7;
-  }
-
   function handleSquareClick(square) {
     if (meReady) return;
-    if (!isMyZone(square)) return;
+    if (!isMyZone(square, playerColor)) return;
 
     const occupant = position[square];
     if (occupant) {
@@ -247,19 +237,14 @@ export default function Setup({ elementFromPoint = document.elementFromPoint.bin
 
     if (!selectedPiece) return;
 
-    const typeChar = selectedPiece[1];
-    if (typeChar === 'K') {
-      const kingCode = `${colorPrefix}K`;
-      if (Object.values(position).includes(kingCode)) {
-        setKingCapMessage('Only one King allowed.');
-        return;
-      }
+    // When clicking a new empty square the piece isn't on the board yet, so
+    // existingCost is 0. Pass budget directly — canPlacePiece computes net cost.
+    const check = canPlacePiece(selectedPiece, square, position, playerColor, budget, maxBudget, pieceCount, getPieceValueLive);
+    if (!check.ok) {
+      if (check.reason === 'king') setKingCapMessage('Only one King allowed.');
+      return;
     }
     setKingCapMessage(null);
-
-    const cost = getPieceValueLive(selectedPiece);
-    if (budget + cost > maxBudget) return;
-    if (pieceCount >= 16) return;
 
     setPosition({ ...position, [square]: selectedPiece });
   }
@@ -270,26 +255,13 @@ export default function Setup({ elementFromPoint = document.elementFromPoint.bin
 
   function handleDrop(square, piece) {
     if (meReady) return;
-    if (!isMyZone(square)) return;
 
-    const typeChar = piece[1];
-    if (typeChar === 'K') {
-      const kingCode = `${colorPrefix}K`;
-      const existingKingSquare = Object.keys(position).find((sq) => position[sq] === kingCode);
-      if (existingKingSquare && existingKingSquare !== square) {
-        setKingCapMessage('Only one King allowed.');
-        return;
-      }
+    const check = canPlacePiece(piece, square, position, playerColor, budget, maxBudget, pieceCount, getPieceValueLive);
+    if (!check.ok) {
+      if (check.reason === 'king') setKingCapMessage('Only one King allowed.');
+      return;
     }
     setKingCapMessage(null);
-
-    const cost = getPieceValueLive(piece);
-    const existingCost = position[square] ? getPieceValueLive(position[square]) : 0;
-    const newBudget = budget - existingCost + cost;
-    if (newBudget > maxBudget) return;
-
-    const newCount = position[square] ? pieceCount : pieceCount + 1;
-    if (newCount > 16) return;
 
     setDragOverSquare(null);
     setPosition({ ...position, [square]: piece });
@@ -300,7 +272,7 @@ export default function Setup({ elementFromPoint = document.elementFromPoint.bin
     const el = elementFromPoint(e.clientX, e.clientY);
     const squareEl = el?.closest('[data-square]');
     const sq = squareEl?.getAttribute('data-square') ?? null;
-    if (sq !== dragOverSquare) setDragOverSquare(sq && isMyZone(sq) ? sq : null);
+    if (sq !== dragOverSquare) setDragOverSquare(sq && isMyZone(sq, playerColor) ? sq : null);
   }
 
   function handleBoardDragLeave(e) {
@@ -626,7 +598,7 @@ export default function Setup({ elementFromPoint = document.elementFromPoint.bin
           <div>
             <h3 className="su-side__h">Victory conditions</h3>
             <p style={{ margin: 0, fontSize: 12, color: 'var(--fg-2)', lineHeight: 1.5 }}>
-              Each player draws one secret victory condition when the game begins. These are the four possibilities — plan your placement with all of them in mind.
+              Your secret VC will be revealed when the game begins. Study all four — place your pieces with any in mind.
             </p>
           </div>
           <div className="su-vc">

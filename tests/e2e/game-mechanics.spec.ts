@@ -1276,6 +1276,28 @@ test.describe('Fog visibility: piece enters view range', () => {
     // (fog hides squares outside her view range — even after the rook moved to a7,
     // not all of Bob's pieces are revealed, so the FENs cannot be equal).
     expect(visibleFENAfter).not.toBe(aliceActual);
+
+    // F19: assert a specific known-hidden square is empty in Alice's visibleFEN.
+    // d5 is at Chebyshev distance ≥ 3 from every white piece after a1→a7, so it
+    // must remain hidden (no piece visible there) regardless of what Bob placed.
+    function fenSquareValue(fen: string, file: string, rankNum: number): string | null {
+      const rankIdx = 8 - rankNum; // rank 8 = idx 0
+      const fileIdx = 'abcdefgh'.indexOf(file);
+      const rankStr = fen.split(' ')[0].split('/')[rankIdx] ?? '';
+      const cols: (string | null)[] = [];
+      for (const ch of rankStr) {
+        if (/[1-8]/.test(ch)) {
+          for (let k = 0; k < parseInt(ch, 10); k++) cols.push(null);
+        } else {
+          cols.push(ch);
+        }
+      }
+      return cols[fileIdx] ?? null;
+    }
+    expect(
+      fenSquareValue(visibleFENAfter!, 'd', 5),
+      'd5 must be hidden (null) in Alice\'s visibleFEN — outside all white piece view ranges',
+    ).toBeNull();
   });
 });
 

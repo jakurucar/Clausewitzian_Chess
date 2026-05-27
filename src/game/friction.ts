@@ -163,10 +163,11 @@ export function resolveFriction(
   pieceCapabilities: PieceCapabilities,
   game: GameWithMoves,
   intendedTo?: string,
+  state?: FrictionState,
 ): FrictionResult {
-  const frictionPiece = _default.getCurrentFrictionPiece();
+  const frictionPiece = (state ?? _default).getCurrentFrictionPiece();
 
-  if (!_default.isFrictionBlocked(from, playerColor, pieceCapabilities, game)) {
+  if (!(state ?? _default).isFrictionBlocked(from, playerColor, pieceCapabilities, game)) {
     return { outcome: 'normal', frictionPiece };
   }
 

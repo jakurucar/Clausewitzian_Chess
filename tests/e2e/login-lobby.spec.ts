@@ -20,7 +20,7 @@ async function attemptLogin(page: import('@playwright/test').Page, name: string)
     name,
   );
   await page.waitForFunction(
-    (n: string) => document.querySelector('.lg-username-option--selected')?.textContent?.trim() === n,
+    (n: string) => document.querySelector('.lg-username-option--selected')?.textContent === n,
     name,
     { timeout: 4_000 },
   );

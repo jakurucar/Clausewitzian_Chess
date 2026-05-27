@@ -10,14 +10,11 @@ import { pieceCapabilitiesDefault } from '../game/piece-config';
 import { rectifyIllegalMoves } from '../game/rectify';
 import { checkScores, checkScoresPass } from '../game/victory';
 import {
-  advanceFriction,
-  setCurrentFrictionPiece as fpSetCurrent,
-  setNextFrictionPiece as fpSetNext,
-  getCurrentFrictionPiece as fpGetCurrent,
-  getNextFrictionPiece as fpGetNext,
+  createFrictionState,
   resolveFriction,
   setFrictionRandom,
   resetFrictionRandom,
+  setCurrentFrictionPiece as fpSetCurrent,
 } from '../game/friction';
 import Toast from '../components/Toast';
 import MatchSummaryModal from './MatchSummaryModal';
@@ -141,6 +138,7 @@ export default function Play() {
   } = store;
 
   const rulesRef = useRef(null);
+  const frictionRef = useRef(null);
   const vcInitialized = useRef(false);
   const pendingMoveRef = useRef(null);
   const initialScoresSent = useRef(false);
@@ -226,14 +224,14 @@ export default function Play() {
 
   const caps = pieceCapabilities || pieceCapabilitiesDefault;
 
-  // Unconditional friction reset on mount — guards against singleton carrying
-  // state from a previous game when actualFEN/playerColor don't change between
-  // games (so the conditional effect below wouldn't re-run).
+  // Mount: create a fresh FrictionState instance for this game. Each Play mount
+  // gets its own instance so two games in the same Node process don't share state.
   useEffect(() => {
-    fpSetCurrent(null);
-    fpSetNext(null);
+    frictionRef.current = createFrictionState();
+    frictionRef.current.setCurrentFrictionPiece(null);
+    frictionRef.current.setNextFrictionPiece(undefined);
     setCurrentFrictionPiece(null);
-    setNextFrictionPiece(undefined); // clear Zustand store to match singleton reset above
+    setNextFrictionPiece(undefined); // clear Zustand store to match instance reset above
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -283,10 +281,10 @@ export default function Play() {
 
     setVisibleFEN(getVisibleFEN(fenForFog, playerColor, caps));
 
-    fpSetCurrent(null);
-    fpSetNext(null);
-    setCurrentFrictionPiece(fpGetCurrent());
-    setNextFrictionPiece(fpGetNext());
+    frictionRef.current.setCurrentFrictionPiece(null);
+    frictionRef.current.setNextFrictionPiece(undefined);
+    setCurrentFrictionPiece(frictionRef.current.getCurrentFrictionPiece());
+    setNextFrictionPiece(frictionRef.current.getNextFrictionPiece());
 
     if (!vcInitialized.current) {
       setVictoryConditions(_pickVCs(maxVCs ?? 1));
@@ -318,9 +316,9 @@ export default function Play() {
 
     setActualFEN(fen);
     setVisibleFEN(getVisibleFEN(fen, playerColor, currentCaps));
-    advanceFriction();
-    useGameStore.getState().setCurrentFrictionPiece(fpGetCurrent());
-    useGameStore.getState().setNextFrictionPiece(fpGetNext());
+    frictionRef.current.advanceFriction();
+    useGameStore.getState().setCurrentFrictionPiece(frictionRef.current.getCurrentFrictionPiece());
+    useGameStore.getState().setNextFrictionPiece(frictionRef.current.getNextFrictionPiece());
 
     const newScores = { ...useGameStore.getState().scores };
     const isDual = useGameStore.getState().dualKingCapture;
@@ -398,7 +396,7 @@ export default function Play() {
     const currentCaps = useGameStore.getState().pieceCapabilities || pieceCapabilitiesDefault;
 
     setDeviationSquare(null);
-    const frictionResult = resolveFriction(from, playerColor, currentCaps, rulesRef.current, to);
+    const frictionResult = resolveFriction(from, playerColor, currentCaps, rulesRef.current, to, frictionRef.current);
     const frictionAnnotation = frictionResult.frictionPiece
       ? `f${FP_LETTER_MAP[frictionResult.frictionPiece]}${OUTCOME_LETTER_MAP[frictionResult.outcome]}`
       : undefined;
@@ -456,8 +454,9 @@ export default function Play() {
   useEffect(() => {
     if (!import.meta.env.VITE_TEST_MODE) return;
     window.__frictionOverride = (fp) => {
+      frictionRef.current.setCurrentFrictionPiece(fp ?? null);
       fpSetCurrent(fp ?? null);
-      setCurrentFrictionPiece(fpGetCurrent());
+      setCurrentFrictionPiece(frictionRef.current.getCurrentFrictionPiece());
     };
     window.__setFrictionRandom = (fn) => setFrictionRandom(fn);
     window.__resetFrictionRandom = () => resetFrictionRandom();
@@ -477,14 +476,14 @@ export default function Play() {
     const currentCaps = useGameStore.getState().pieceCapabilities || pieceCapabilitiesDefault;
 
     // Capture friction piece before advancing — annotation records the piece active this turn.
-    const priorFP = fpGetCurrent();
+    const priorFP = frictionRef.current.getCurrentFrictionPiece();
     const passAnnotation = priorFP ? `f${FP_LETTER_MAP[priorFP]}n` : undefined;
 
     setActualFEN(fen);
     setVisibleFEN(getVisibleFEN(fen, playerColor, currentCaps));
-    advanceFriction();
-    useGameStore.getState().setCurrentFrictionPiece(fpGetCurrent());
-    useGameStore.getState().setNextFrictionPiece(fpGetNext());
+    frictionRef.current.advanceFriction();
+    useGameStore.getState().setCurrentFrictionPiece(frictionRef.current.getCurrentFrictionPiece());
+    useGameStore.getState().setNextFrictionPiece(frictionRef.current.getNextFrictionPiece());
 
     const newScores = { ...useGameStore.getState().scores };
     checkScoresPass(newScores, rulesRef.current);
