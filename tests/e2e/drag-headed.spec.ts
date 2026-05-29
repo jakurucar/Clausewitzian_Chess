@@ -33,9 +33,13 @@
  * VITE_TEST_VC=0 → King Capture victory condition.
  */
 import { expect, Page } from '@playwright/test';
+import * as path from 'path';
 import { test, loginAs } from './fixtures';
 import { PgnMove, MOVES as REPLAY_MOVES } from './pgn-helpers';
 import { loginAndSetupFullBoard } from './helpers';
+import { restartServer } from './server-manager';
+
+const PROJECT_ROOT = path.resolve(__dirname, '..', '..');
 
 // ─── Shared setup helpers (copied from king-capture.spec.ts) ─────────────────
 
@@ -232,6 +236,15 @@ async function waitForPieceAt(
 // ─── Tests ───────────────────────────────────────────────────────────────────
 
 test.describe('Drag gesture — headed browser (real pointer events)', () => {
+  // Restart the server before the headed-drag suite so it always starts from
+  // a known-live, clean-state server. The chromium project runs first and the
+  // spectator suite's restartServer() leaves a new process running, but that
+  // process can become unreachable by the time this project initialises (pipe
+  // GC, timing, etc). A fresh restart guarantees connectivity.
+  test.beforeAll(async () => {
+    await restartServer(PROJECT_ROOT);
+  });
+
   // Headed-mode tests share a single in-memory server (lobbyUsers / users /
   // activeGames live in app.js process state; there is no per-test reset).
   // In headless Chromium the context-close path tears down sockets quickly

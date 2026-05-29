@@ -184,6 +184,21 @@ test('spectator deep-linked to game sees "This match has ended." when a player r
   await expect(charlie.getByText('This match has ended.')).toBeVisible({ timeout: 8_000 });
 });
 
+test('spectator reaction appears in feed', async ({ alice, bob, charlie }) => {
+  const { aliceName, bobName } = await startGame(alice, bob);
+  await loginAs(charlie);
+  const namePattern = new RegExp(`${aliceName}|${bobName}`);
+  await expect(charlie.locator('.lb-game').filter({ hasText: namePattern })).toBeVisible({ timeout: 5_000 });
+  await charlie.locator('.lb-game').filter({ hasText: namePattern }).click();
+  await expect(charlie.locator('.sp-featured')).toBeVisible({ timeout: 8_000 });
+  await charlie.waitForFunction(
+    () => typeof (window as Record<string, unknown>).__spectatorState !== 'undefined',
+    { timeout: 8_000 },
+  );
+  await charlie.locator('.sp-react-btn').filter({ hasText: '🔥' }).click();
+  await expect(charlie.locator('.sp-react-feed')).toContainText('🔥', { timeout: 3_000 });
+});
+
 test('navigate away and back — no crash (featuredGameIdRef stale-closure guard)', async ({ alice, bob, charlie }) => {
   await charlie.goto('/spectator');
   const { aliceName, bobName } = await startGame(alice, bob);

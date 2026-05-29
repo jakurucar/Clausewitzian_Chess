@@ -867,6 +867,15 @@
   to   { opacity: 1; transform: scale(1); }
 }
 
+/* ── Spectator Reactions ────────────────────────────────────── */
+.sp-react-feed { position: absolute; top: 8px; right: 8px; display: flex; flex-direction: column; gap: 4px; pointer-events: none; z-index: 10; }
+.sp-react-item { font-size: 13px; color: var(--fg-2); background: rgba(0,0,0,0.55); border-radius: var(--r-sm); padding: 2px 7px; animation: sp-react-in 0.2s ease; }
+@keyframes sp-react-in { from { opacity: 0; transform: translateX(8px); } to { opacity: 1; transform: none; } }
+.sp-react-palette { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.sp-react-btn { font-size: 18px; padding: 4px 6px; border-radius: var(--r-sm); background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1); cursor: pointer; transition: background 0.15s; }
+.sp-react-btn:hover { background: rgba(255,255,255,0.12); }
+.gp-spec-react { position: absolute; bottom: 12px; right: 12px; font-size: 13px; color: var(--fg-3); background: rgba(0,0,0,0.55); border-radius: var(--r-sm); padding: 3px 8px; animation: cw-chat-pop 0.2s ease; pointer-events: none; z-index: 10; }
+
 /* ── Replay Viewer ──────────────────────────────────────────── */
 .rv-root { display: flex; flex-direction: column; gap: 12px; }
 .rv-board-row { display: flex; gap: 16px; align-items: flex-start; }

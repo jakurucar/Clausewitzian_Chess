@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { Chessboard } from 'react-chessboard';
 import socket from '../socket';
+import { useConnectionStore } from '../store/connectionStore';
 
 
 function Stat({ label, value }) {
@@ -64,7 +65,9 @@ function BoardPanel({ fen, label, sublabel, accentColor, boardWidth = '100%' }) 
   );
 }
 
-function FeaturedCard({ game, spectatorState, gameEnded }) {
+const SPECTATOR_EMOJI = ['😮', '👏', '🔥', '😬', '♟', '🤯'];
+
+function FeaturedCard({ game, spectatorState, gameEnded, reactionFeed = [], onReact }) {
   // gameEnded check must come before the !game early-return: when a game ends, it is
   // removed from activeGames (game becomes null) at the same time gameEnded is set.
   // Without this ordering, the empty-state branch fires and "This match has ended." is
@@ -102,7 +105,7 @@ function FeaturedCard({ game, spectatorState, gameEnded }) {
   const moveCount = spectatorState?.moveCount ?? game.moveCount ?? 0;
 
   return (
-    <div style={{
+    <div className="sp-featured" style={{
       background: 'var(--panel)', backdropFilter: 'blur(20px)',
       border: '1px solid var(--line)', borderRadius: 18,
       padding: 20,
@@ -203,6 +206,26 @@ function FeaturedCard({ game, spectatorState, gameEnded }) {
           </div>
         </div>
       )}
+
+      {/* Reaction feed — absolute overlay, top-right of card */}
+      {reactionFeed.length > 0 && (
+        <div className="sp-react-feed">
+          {reactionFeed.map((r) => (
+            <div key={r.id} className="sp-react-item">{r.from} {r.emoji}</div>
+          ))}
+        </div>
+      )}
+
+      {/* Reaction palette — only for logged-in spectators */}
+      {onReact && (
+        <div className="sp-react-palette">
+          {SPECTATOR_EMOJI.map((emoji) => (
+            <button key={emoji} className="sp-react-btn" onClick={() => onReact(emoji)}>
+              {emoji}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -248,7 +271,10 @@ export default function Spectator() {
   const [featuredGameId, setFeaturedGameId] = useState(searchParams.get('gameId') ?? null);
   const [spectatorState, setSpectatorState] = useState(null);
   const [gameEnded, setGameEnded] = useState(false);
+  const [reactionFeed, setReactionFeed] = useState([]);
   const featuredGameIdRef = useRef(featuredGameId);
+  const reactTimeoutsRef = useRef([]);
+  const { playerName } = useConnectionStore();
 
   const featuredGame = activeGames.find((g) => g.id === featuredGameId) ?? null;
 
@@ -315,11 +341,23 @@ export default function Spectator() {
       }
     }
 
+    function onSpectatorReact(msg) {
+      if (msg.gameId !== featuredGameIdRef.current) return;
+      const id = `${msg.from}-${msg.ts}`;
+      setReactionFeed((prev) => [...prev.slice(-4), { id, from: msg.from, emoji: msg.emoji }]);
+      const t = setTimeout(
+        () => setReactionFeed((prev) => prev.filter((r) => r.id !== id)),
+        3000,
+      );
+      reactTimeoutsRef.current.push(t);
+    }
+
     socket.on('activeGamesList', onActiveGamesList);
     socket.on('spectatorState', onSpectatorState);
     socket.on('gameupdate', onGameUpdate);
     socket.on('gameadd', onGameAdd);
     socket.on('gameover', onGameOver);
+    socket.on('spectatorreact', onSpectatorReact);
 
     // Initial join: subscribe to the featured game (if deep-linked) and
     // request the active games list. If gameId is null the server just
@@ -332,6 +370,9 @@ export default function Spectator() {
       socket.off('gameupdate', onGameUpdate);
       socket.off('gameadd', onGameAdd);
       socket.off('gameover', onGameOver);
+      socket.off('spectatorreact', onSpectatorReact);
+      reactTimeoutsRef.current.forEach(clearTimeout);
+      reactTimeoutsRef.current = [];
       if (featuredGameIdRef.current) {
         socket.emit('spectatorLeave', { gameId: featuredGameIdRef.current });
       }
@@ -350,6 +391,11 @@ export default function Spectator() {
 
   const refresh = useCallback(() => {
     socket.emit('spectatorJoin', { gameId: null });
+  }, []);
+
+  const handleReact = useCallback((emoji) => {
+    if (!featuredGameIdRef.current) return;
+    socket.emit('spectatorreact', { gameId: featuredGameIdRef.current, emoji });
   }, []);
 
   const selectGame = useCallback((gameId) => {
@@ -410,7 +456,13 @@ export default function Spectator() {
         flex: 1, minHeight: 0, position: 'relative',
       }}>
         {/* Featured */}
-        <FeaturedCard game={featuredGame} spectatorState={spectatorState} gameEnded={gameEnded} />
+        <FeaturedCard
+          game={featuredGame}
+          spectatorState={spectatorState}
+          gameEnded={gameEnded}
+          reactionFeed={reactionFeed}
+          onReact={playerName ? handleReact : null}
+        />
 
         {/* Right column: match list */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10, minHeight: 0 }}>

@@ -854,6 +854,18 @@ io.on('connection', function (socket) {
         Object.values(lobbyUsers).forEach((s) => s.emit('lobbychat', msg));
     });
 
+    socket.on('spectatorreact', function (msg) {
+        if (isRateLimited(socket, 'spectatorreact', 10, 60000)) return;
+        if (!socket.userId) return;
+        if (typeof msg.gameId !== 'string' || !activeGames[msg.gameId]) return;
+        const VALID_EMOJI = ['😮', '👏', '🔥', '😬', '♟', '🤯'];
+        if (!VALID_EMOJI.includes(msg.emoji)) return;
+        const game = activeGames[msg.gameId];
+        if (game.users.white === socket.userId || game.users.black === socket.userId) return;
+        const payload = { from: socket.userId, emoji: msg.emoji, gameId: msg.gameId, ts: Date.now() };
+        io.to(msg.gameId).to('spectator:' + msg.gameId).emit('spectatorreact', payload);
+    });
+
     socket.on('readyup', function (msg) {
         if (msg.userId !== socket.userId) {
             socket.emit('autherror', { event: 'readyup', message: 'userId mismatch' });

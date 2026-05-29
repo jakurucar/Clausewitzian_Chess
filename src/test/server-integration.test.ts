@@ -30,6 +30,8 @@ vi.mock('../../database/mongo', () => {
     stub.db = () => ({
         collection: (_name: string) => ({
             insertOne: (_doc: unknown) => Promise.resolve({ insertedId: 'stub' }),
+            findOne: (_query: unknown) => Promise.resolve(null),
+            createIndex: (_keys: unknown, _opts?: unknown) => Promise.resolve('stub-index'),
         }),
     });
     return {
@@ -97,6 +99,78 @@ process.env.TEST_USERNAME_DISABLE = 'true';
 // Use createRequire so we can load the CJS app.js from a TypeScript test file.
 import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
+
+// vi.mock intercepts ESM imports but NOT CJS require() calls made inside CJS modules
+// loaded via createRequire. Inject stubs directly into the CJS require cache before
+// app.js is loaded so app.js's internal requires get the stubs.
+{
+    const { EventEmitter: EE } = await import('events');
+
+    // In-memory document store keyed by collection name, then by stringified _id.
+    const store = new Map<string, Map<string, Record<string, unknown>>>();
+    const getCol = (name: string) => {
+        if (!store.has(name)) store.set(name, new Map());
+        return store.get(name)!;
+    };
+
+    const mongoStub = new EE() as InstanceType<typeof EE> & { db: () => unknown };
+    mongoStub.db = () => ({
+        collection: (name: string) => ({
+            insertOne: (doc: Record<string, unknown>) => {
+                const id = String(Math.random());
+                getCol(name).set(id, { ...doc, _id: id });
+                return Promise.resolve({ insertedId: id });
+            },
+            findOne: (query: Record<string, unknown>) => {
+                for (const doc of getCol(name).values()) {
+                    if (Object.entries(query).every(([k, v]) => doc[k] === v)) return Promise.resolve(doc);
+                }
+                return Promise.resolve(null);
+            },
+            deleteMany: (filter: Record<string, unknown>) => {
+                let count = 0;
+                for (const [id, doc] of getCol(name).entries()) {
+                    if (Object.entries(filter).every(([k, v]) => doc[k] === v)) {
+                        getCol(name).delete(id);
+                        count++;
+                    }
+                }
+                return Promise.resolve({ deletedCount: count });
+            },
+            countDocuments: () => Promise.resolve(getCol(name).size),
+            find: () => ({ sort: () => ({ limit: () => ({ toArray: () => Promise.resolve([]) }) }) }),
+            createIndex: (_keys: unknown, _opts?: unknown) => Promise.resolve('stub-index'),
+        }),
+    });
+
+    const makeModule = (resolvedPath: string, exports: unknown) => ({
+        id: resolvedPath, filename: resolvedPath, loaded: true,
+        exports, parent: null, children: [], paths: [],
+    });
+
+    require.cache[require.resolve('../../database/mongo')] = makeModule(
+        require.resolve('../../database/mongo'),
+        { init: (cb: (err: null) => void) => cb(null), getDb: () => mongoStub },
+    ) as NodeJS.Module;
+
+    // clausewitzian-rules: app.js lazily requires './dist/lib/clausewitzian-rules'.
+    // Provide a minimal stub so score-validation tests exercise the rejection path.
+    class ClausewitzianRulesStub {
+        _turn = 'w';
+        turn() { return this._turn; }
+        move(_m: unknown) { this._turn = this._turn === 'w' ? 'b' : 'w'; return {}; }
+        inCheck() { return false; }
+        // Empty board so PIECES score from replayAndValidate is {white:0, black:0},
+        // matching the all-zero scores the test sends with an empty move list.
+        fen() { return '8/8/8/8/8/8/8/8 w - - 0 1'; }
+    }
+    try {
+        require.cache[require.resolve('../../dist/lib/clausewitzian-rules')] = makeModule(
+            require.resolve('../../dist/lib/clausewitzian-rules'),
+            { ClausewitzianRules: ClausewitzianRulesStub },
+        ) as NodeJS.Module;
+    } catch { /* dist not built — stub stays unregistered; test will skip validation */ }
+}
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { startServer, server } = require('../../app.js') as {

@@ -77,7 +77,9 @@
       "Bash(kill 30748)",
       "Bash(kill -9 30748)",
       "Bash(curl -s --connect-timeout 2 http://localhost:3000/)",
-      "Bash(cmd.exe *)"
+      "Bash(cmd.exe *)",
+      "Bash(pkill -f \"node app.js\")",
+      "Bash(awk '{print $5}')"
     ]
   }
 }

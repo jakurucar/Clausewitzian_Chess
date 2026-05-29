@@ -148,6 +148,7 @@ export default function Play() {
   const [showHistory, setShowHistory] = useState(false);
   const [opponentConnected, setOpponentConnected] = useState(true);
   const [lastOpponentChat, setLastOpponentChat] = useState(null);
+  const [spectatorReact, setSpectatorReact] = useState(null);
   const [showChat, setShowChat] = useState(false);
   const [boardFlipped, setBoardFlipped] = useState(false);
   const [turnKey, setTurnKey] = useState(0);
@@ -192,6 +193,17 @@ export default function Play() {
     };
     socket.on('quickchat', onChat);
     return () => socket.off('quickchat', onChat);
+  }, [gameId]);
+
+  // C7: spectator reactions — show incoming emoji badge, auto-clear after 3s.
+  useEffect(() => {
+    const onReact = (msg) => {
+      if (msg.gameId !== gameId) return;
+      setSpectatorReact({ from: msg.from, emoji: msg.emoji });
+      setTimeout(() => setSpectatorReact(null), 3000);
+    };
+    socket.on('spectatorreact', onReact);
+    return () => socket.off('spectatorreact', onReact);
   }, [gameId]);
 
   // Sync display clock from store when server emits clockSync
@@ -685,6 +697,9 @@ export default function Play() {
           }} />
         ) : (
           <div style={{ color: 'var(--fg-3)', fontSize: 14 }}>Setting up board…</div>
+        )}
+        {spectatorReact && (
+          <div className="gp-spec-react">👤 {spectatorReact.emoji}</div>
         )}
       </main>
 

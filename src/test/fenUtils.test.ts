@@ -100,7 +100,7 @@ describe('mergeFENs', () => {
 
   it('throws when myFEN has wrong rank count', () => {
     const badFEN = '8/8/8/8/8/8/8 w - - 0 1'; // only 7 ranks
-    expect(() => mergeFENs(badFEN, blackFEN, 'white')).toThrow(/8.*ranks/);
+    expect(() => mergeFENs(badFEN, blackFEN, 'white')).toThrow(/ranks.*8/);
   });
 
   it('throws when a rank expands to != 8 squares', () => {
