@@ -75,7 +75,7 @@ export default function Login() {
           <span className="cw-pill cw-pill--success">
             <span className="cw-pill__dot" /> Server live
           </span>
-          <button className="cw-btn cw-btn--ghost cw-btn--sm cw-btn--icon" title="Toggle theme" onClick={toggleTheme}>☾</button>
+          <button className="cw-btn cw-btn--ghost cw-btn--sm cw-btn--icon" title="Toggle theme" aria-label="Toggle theme" onClick={toggleTheme}>☾</button>
         </nav>
       </header>
 

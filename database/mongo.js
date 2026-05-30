@@ -81,15 +81,31 @@ module.exports = {
     } catch (err) {
       return callback(err);
     }
-    // TTL index: games auto-expire after 90 days (7,776,000 seconds).
-    // createIndex is idempotent — safe to call on every startup.
+    // TTL indexes: createIndex is idempotent — safe to call on every startup.
+    // games auto-expire after 180 days (15,552,000 seconds).
+    // errors auto-expire after 30 days (2,592,000 seconds) — unbounded otherwise.
+    const ttlIndexes = [
+      { col: 'games', field: 'createdAt', ttl: 15552000 },
+      { col: 'errors', field: 'timestamp', ttl: 2592000 },
+    ];
+    for (const { col, field, ttl } of ttlIndexes) {
+      try {
+        await _client.db(dbName).collection(col).createIndex(
+          { [field]: 1 },
+          { expireAfterSeconds: ttl, background: true }
+        );
+      } catch (e) {
+        console.warn(`[mongo] TTL index on ${col}.${field} failed (non-fatal):`, e.message);
+      }
+    }
+    // Performance index: tournaments queries sort by completedAt.
     try {
-      await _client.db(dbName).collection('games').createIndex(
-        { createdAt: 1 },
-        { expireAfterSeconds: 15552000, background: true }
+      await _client.db(dbName).collection('tournaments').createIndex(
+        { completedAt: -1 },
+        { background: true }
       );
     } catch (e) {
-      console.warn('[mongo] TTL index setup failed (non-fatal):', e.message);
+      console.warn('[mongo] tournaments.completedAt index failed (non-fatal):', e.message);
     }
     callback(null);
   },

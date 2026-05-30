@@ -140,7 +140,7 @@ export default function Lobby() {
           </button>
           <button className="cw-btn cw-btn--ghost cw-btn--sm" onClick={() => navigate('/tournament')}>AI Tournament</button>
           <Link className="cw-btn cw-btn--ghost cw-btn--sm" to="/leaderboard">Leaderboard</Link>
-          <button className="cw-btn cw-btn--ghost cw-btn--sm cw-btn--icon" title="Toggle theme" onClick={toggleTheme}>☾</button>
+          <button className="cw-btn cw-btn--ghost cw-btn--sm cw-btn--icon" title="Toggle theme" aria-label="Toggle theme" onClick={toggleTheme}>☾</button>
           <button className="cw-btn cw-btn--ghost cw-btn--sm" onClick={logout}>Sign out</button>
           <TutorialButton page="lobby" />
         </div>

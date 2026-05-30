@@ -97,6 +97,7 @@ export default function MatchmakingHub({ onClose, players, sentInviteTo, onInvit
                 className="cw-btn cw-btn--ghost mo-hub__emoji-btn"
                 onClick={() => sendEmoji(em)}
                 title={`Send ${em}`}
+                aria-label={`Send ${em}`}
               >
                 {em}
               </button>

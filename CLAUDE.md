@@ -46,7 +46,7 @@ Note: `configupdate` and `adminupdate` are game settings events used during Setu
 
 ### Database (`database/mongo.js`)
 - MongoDB raw driver, no ODM
-- Collections: `moves`, `login`, `disconnect`, `gameover`, `errors`, `initiatinggame`
+- Collections (actively written): `games`, `tournaments`, `errors`
 - Credentials moved to `.env` (done — see `.env.example`)
 - Setup instructions in `database/README.md`
 

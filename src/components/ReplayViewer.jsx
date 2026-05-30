@@ -1,21 +1,10 @@
 import { useState, useMemo, useRef, useEffect } from 'react';
 import { Chessboard } from 'react-chessboard';
-import { ClausewitzianRules } from '../lib/clausewitzian-rules';
 import { getVisibleFEN } from '../game/fog';
 import { pieceCapabilitiesDefault } from '../game/piece-config';
+import { buildFenSequence, computeCaptures } from '../lib/captures';
 
-export function buildFenSequence(moves, initialFEN) {
-  const rules = new ClausewitzianRules();
-  if (initialFEN) {
-    rules.load(initialFEN);
-  }
-  const seq = [rules.fen()];
-  for (const san of moves) {
-    rules.move(san);
-    seq.push(rules.fen());
-  }
-  return seq;
-}
+export { buildFenSequence, computeCaptures };
 
 function countPieces(fen) {
   const board = fen.split(' ')[0];
@@ -26,32 +15,6 @@ function countPieces(fen) {
     }
   }
   return counts;
-}
-
-export function computeCaptures(fenSequence) {
-  const PIECE_UNICODE = {
-    P: '♙', N: '♘', B: '♗', R: '♖', Q: '♕', K: '♔',
-    p: '♟', n: '♞', b: '♝', r: '♜', q: '♛', k: '♚',
-  };
-
-  const initial = countPieces(fenSequence[0]);
-  const current = countPieces(fenSequence[fenSequence.length - 1]);
-
-  const white = [];
-  const black = [];
-
-  for (const [piece, initCount] of Object.entries(initial)) {
-    const lost = initCount - (current[piece] ?? 0);
-    for (let i = 0; i < lost; i++) {
-      if (piece === piece.toUpperCase()) {
-        black.push(PIECE_UNICODE[piece]);
-      } else {
-        white.push(PIECE_UNICODE[piece]);
-      }
-    }
-  }
-
-  return { white, black };
 }
 
 function computeCapturesAt(fenSequence, idx) {

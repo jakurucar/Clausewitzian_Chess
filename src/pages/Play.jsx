@@ -1,4 +1,4 @@
-import { useEffect, useRef, useCallback, useState } from 'react';
+import { useEffect, useRef, useCallback, useState, useMemo } from 'react';
 import { Chessboard } from 'react-chessboard';
 import socket from '../socket';
 import { useConnectionStore } from '../store/connectionStore';
@@ -16,6 +16,8 @@ import {
   resetFrictionRandom,
   setCurrentFrictionPiece as fpSetCurrent,
 } from '../game/friction';
+import { buildFenSequence, computeCaptures } from '../lib/captures';
+import { mergeFENs } from '../utils/fenUtils';
 import Toast from '../components/Toast';
 import TutorialButton from '../components/TutorialButton';
 import TutorialBanner from '../components/TutorialBanner';
@@ -133,6 +135,7 @@ export default function Play() {
     actualFEN, visibleFEN, currentFrictionPiece,
     pieceCapabilities, scores, opponentScores, victoryConditions, gameOver, isMyTurn,
     maxTurns, maxVCs, moveNumber, moveHistory,
+    setupFEN, theirStartFEN,
     clock, clockPreset,
     setActualFEN, setVisibleFEN, setVictoryConditions,
     setCurrentFrictionPiece, setNextFrictionPiece,
@@ -570,6 +573,20 @@ export default function Play() {
     socket.emit('quickchat', { userId: playerName, gameId, emoji });
   }, [gameId, playerName]);
 
+  const initialFENForCaptures = useMemo(() => {
+    if (!setupFEN || !theirStartFEN || !playerColor) return null;
+    try { return mergeFENs(setupFEN, theirStartFEN, playerColor); } catch { return null; }
+  }, [setupFEN, theirStartFEN, playerColor]);
+
+  const captured = useMemo(() => {
+    if (!moveHistory?.length || !initialFENForCaptures) return { white: [], black: [] };
+    try {
+      return computeCaptures(buildFenSequence(moveHistory, initialFENForCaptures));
+    } catch {
+      return { white: [], black: [] };
+    }
+  }, [moveHistory, initialFENForCaptures]);
+
   const fpChar = currentFrictionPiece ? FRICTION_PIECE_CHARS[currentFrictionPiece] ?? '?' : '?';
   const currentMoveNum = rulesRef.current?.get_move_number() ?? moveNumber ?? 1;
   const glowClass = gameOver ? 'cw-glow--idle' : isMyTurn ? 'cw-glow--your' : 'cw-glow--their';
@@ -649,8 +666,8 @@ export default function Play() {
 
         {/* Settings buttons — inside header grid to avoid absolute overlap */}
         <div className="gp-settings">
-          <button className="cw-btn cw-btn--ghost cw-btn--sm cw-btn--icon" title="Toggle theme" onClick={toggleTheme}>☾</button>
-          <button className="cw-btn cw-btn--ghost cw-btn--sm cw-btn--icon" title="Flip board" onClick={() => setBoardFlipped(f => !f)}>⟲</button>
+          <button className="cw-btn cw-btn--ghost cw-btn--sm cw-btn--icon" title="Toggle theme" aria-label="Toggle theme" onClick={toggleTheme}>☾</button>
+          <button className="cw-btn cw-btn--ghost cw-btn--sm cw-btn--icon" title="Flip board" aria-label="Flip board" onClick={() => setBoardFlipped(f => !f)}>⟲</button>
           <button
             className="cw-btn cw-btn--danger cw-btn--sm"
             onClick={handleResign}
@@ -725,7 +742,9 @@ export default function Play() {
           {victoryConditions?.[0] && (
             <VCProgressBar vc={victoryConditions[0]} scores={scores} opponentScores={opponentScores} />
           )}
-          <div className="gp-cap__list">{scores.vcChecks} / 3</div>
+          <div className="gp-cap__list" title="Pieces captured by you">
+            {captured.white.length > 0 ? captured.white.join('') : '—'}
+          </div>
         </div>
         <div className="gp-lastmove">
           <span className="cw-mono cw-fg-3">Victory condition{victoryConditions?.length > 1 ? 's' : ''}:</span>
@@ -735,7 +754,9 @@ export default function Play() {
           {victoryConditions?.[1] && (
             <VCProgressBar vc={victoryConditions[1]} scores={scores} opponentScores={opponentScores} />
           )}
-          <div className="gp-cap__list">{scores.vcMaterial}</div>
+          <div className="gp-cap__list" title="Pieces captured by opponent">
+            {captured.black.length > 0 ? captured.black.join('') : '—'}
+          </div>
         </div>
       </div>
 

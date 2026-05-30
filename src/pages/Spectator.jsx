@@ -444,6 +444,7 @@ export default function Spectator() {
             className="cw-btn cw-btn--ghost cw-btn--sm cw-btn--icon"
             onClick={refresh}
             title="Refresh game list"
+            aria-label="Refresh game list"
             style={{ marginLeft: 8 }}
           >↻</button>
           <button

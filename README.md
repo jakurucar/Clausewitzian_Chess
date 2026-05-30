@@ -297,6 +297,12 @@ The `IMPCATCHER_URL` environment variable (documented in `.env.example`) is rese
 
 A Clausewitzian-native fog-aware engine — one trained on this variant's specific fog rules, friction mechanics, and asymmetric victory conditions — does not exist and would be a meaningful research contribution.
 
+### Custom bot tournament submissions
+
+The tournament system (`POST /admin/tournament/start`) accepts any bot identifier registered with the server. A natural next step is allowing external contributors to submit their own bot implementations for ranked tournament play — a student submits a bot via PR, it gets registered, and the next tournament run includes it alongside the built-in tiers. The bot ELO system in `/api/leaderboard` is already designed to handle new entrants: ELO ratings update transitively from shared opponents, so a new bot does not need to have played every other bot to get a meaningful rating.
+
+If you want to contribute a bot, open an issue describing your approach and we can discuss the integration interface.
+
 ---
 
 ## Contributing

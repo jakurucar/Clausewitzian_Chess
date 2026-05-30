@@ -701,7 +701,64 @@ app.get('/api/leaderboard', async (req, res) => {
             };
         });
 
-        res.json({ topPlayers, vcDistribution, humanVsAi, fastestWins, recentGames });
+        // --- botLeaderboard: ELO + win/loss/draw counts from tournament history ---
+        // ELO is computed by replaying all tournament results in chronological order.
+        // Initial rating: 1000 for all bots. K-factor: 32.
+        // This gives transitivity — a new bot can be compared to others it hasn't
+        // directly played via shared opponents (important for custom bot submissions).
+        const tournaments = await mongo.db().collection('tournaments')
+            .find({})
+            .sort({ startedAt: 1 })
+            .toArray();
+
+        const ELO_K = 32;
+        const ELO_INITIAL = 1000;
+        const botRatings = {};
+        const botRecords = {};
+
+        const getElo = (id) => botRatings[id] ?? ELO_INITIAL;
+        const getRecord = (id) => {
+            if (!botRecords[id]) botRecords[id] = { wins: 0, losses: 0, draws: 0, total: 0 };
+            return botRecords[id];
+        };
+
+        for (const t of tournaments) {
+            for (const r of (t.results || [])) {
+                if (!r.white || !r.black || r.winner === null) continue;
+                const wElo = getElo(r.white);
+                const bElo = getElo(r.black);
+                const expectedW = 1 / (1 + Math.pow(10, (bElo - wElo) / 400));
+                const expectedB = 1 - expectedW;
+                let scoreW, scoreB;
+                if (r.winner === 'white') {
+                    scoreW = 1; scoreB = 0;
+                    getRecord(r.white).wins++;
+                    getRecord(r.black).losses++;
+                } else if (r.winner === 'black') {
+                    scoreW = 0; scoreB = 1;
+                    getRecord(r.black).wins++;
+                    getRecord(r.white).losses++;
+                } else {
+                    scoreW = 0.5; scoreB = 0.5;
+                    getRecord(r.white).draws++;
+                    getRecord(r.black).draws++;
+                }
+                getRecord(r.white).total++;
+                getRecord(r.black).total++;
+                botRatings[r.white] = Math.round(wElo + ELO_K * (scoreW - expectedW));
+                botRatings[r.black] = Math.round(bElo + ELO_K * (scoreB - expectedB));
+            }
+        }
+
+        const botLeaderboard = Object.keys({ ...botRatings, ...botRecords })
+            .map((id) => {
+                const rec = getRecord(id);
+                const winRate = rec.total > 0 ? Math.round((rec.wins / rec.total) * 1000) / 10 : null;
+                return { botId: id, elo: getElo(id), winRate, ...rec };
+            })
+            .sort((a, b) => b.elo - a.elo);
+
+        res.json({ topPlayers, vcDistribution, humanVsAi, fastestWins, recentGames, botLeaderboard });
     } catch (err) {
         console.error('[api/leaderboard] query error:', err.message);
         res.status(500).json({ error: 'Internal server error' });
@@ -1071,7 +1128,7 @@ io.on('connection', function (socket) {
 
     socket.on('error', function (err) {
         console.error('!!! Caught error: ', err);
-        persistToMongoDB('errors', { error: String(err), timestamp: Date.now() });
+        persistToMongoDB('errors', { error: String(err), timestamp: Date.now(), type: 'socket_error' });
     });
 
     // Client OR Server is disconnecting, but can still be leaving rooms
@@ -1697,6 +1754,19 @@ io.on('connection', function (socket) {
             const VALID_END_REASONS = new Set(['king_capture', 'max_turns', 'resign', 'opponent_dropped', 'unknown']);
             const gameEndReason = VALID_END_REASONS.has(msg.reason) ? msg.reason : 'unknown';
             const gameMoves = game.moves || [];
+            const _botTierOf = (name) => {
+                if (!name || !name.startsWith('bot-')) return null;
+                const parts = name.split('-');
+                return parts.length > 1 ? parts[1] : 'unknown';
+            };
+            const _users = game.users || {};
+            const _wt = _botTierOf(_users.white);
+            const _bt = _botTierOf(_users.black);
+            const _serverScores = (() => {
+                const CR = getClausewitzianRules();
+                if (!CR || !gameMoves.length) return null;
+                try { return replayAndValidate(gameMoves, CR); } catch { return null; }
+            })();
             const fullRecord = {
                 gameId: msg.gameId,
                 players: game.users,
@@ -1706,9 +1776,13 @@ io.on('connection', function (socket) {
                     pieceCapabilities: game.settings ? game.settings.pieceCapabilities : null,
                 },
                 initialFEN: game.initialFEN || null,
+                vcAssignment: game.vcAssignment || null,
                 vcMetrics: vcM,
-                clientAsserted: true,
+                clientAsserted: _serverScores === null,
+                serverScores: _serverScores,
                 gameEndReason,
+                context: game.isBotVsBot ? 'bot_vs_bot' : game.isBotGame ? 'human_vs_bot' : 'human_vs_human',
+                botTier: (_wt || _bt) ? { white: _wt, black: _bt } : null,
                 moves: gameMoves,
                 pgn: buildPGN({ players: game.users, vcMetrics: vcM, gameEndReason, startedAt: game.startedAt || endedAt, moves: gameMoves }),
                 finalFEN: game.board || null,
@@ -2138,13 +2212,13 @@ io.on('connection', function (socket) {
             activeGames[msg.gameId].moveCount = (activeGames[msg.gameId].moveCount || 0) + 1;
             if (msg.move && msg.move !== 'pass' && typeof msg.move === 'object') {
                 activeGames[msg.gameId].moves = activeGames[msg.gameId].moves || [];
-                const moveEntry = { from: msg.move.from, to: msg.move.to, san: msg.move.san };
+                const moveEntry = { from: msg.move.from, to: msg.move.to, san: msg.move.san, t: Date.now() };
                 if (msg.move.captured !== undefined) moveEntry.captured = msg.move.captured;
                 if (msg.friction !== undefined) moveEntry.friction = msg.friction;
                 activeGames[msg.gameId].moves.push(moveEntry);
             } else if (msg.move === 'pass') {
                 activeGames[msg.gameId].moves = activeGames[msg.gameId].moves || [];
-                const passEntry = { pass: true };
+                const passEntry = { pass: true, t: Date.now() };
                 if (msg.friction !== undefined) passEntry.friction = msg.friction;
                 activeGames[msg.gameId].moves.push(passEntry);
             }
@@ -2263,6 +2337,16 @@ io.on('connection', function (socket) {
                 }
             } else {
                 console.warn('[scoreReplay] rules engine unavailable — score validation skipped for game', msg.gameId);
+            }
+        }
+
+        // Lock in the player's VC assignment from first sendscores (analytics — not for enforcement).
+        if (msg.scores && Array.isArray(msg.scores.Conditions) && activeGames[msg.gameId]) {
+            const game = activeGames[msg.gameId];
+            if (!game.vcAssignment) game.vcAssignment = {};
+            const senderColor = getPlayerColor(msg.gameId, socket.userId);
+            if (senderColor && !game.vcAssignment[senderColor]) {
+                game.vcAssignment[senderColor] = msg.scores.Conditions;
             }
         }
 
