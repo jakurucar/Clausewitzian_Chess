@@ -95,6 +95,10 @@ process.env.TEST_TOKEN_DISABLE = 'true';
 // Disable vocabulary username check: integration tests use arbitrary names for
 // readability (e.g. 'ResignMismatch1'); vocabulary enforcement is unit-tested separately.
 process.env.TEST_USERNAME_DISABLE = 'true';
+// Trust X-Forwarded-For so injected test IPs reach getClientIp() on the server.
+// startGame() assigns each player a unique 10.x.x.x IP so fingerprint checks work
+// correctly — third-party spectators default to 127.0.0.1 and are never blocked.
+process.env.TRUST_PROXY = 'true';
 
 // Use createRequire so we can load the CJS app.js from a TypeScript test file.
 import { createRequire } from 'module';
@@ -200,20 +204,29 @@ afterAll(() => {
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
+// Monotonic counter for generating distinct per-socket test IPs (10.x.x.x range).
+// startGame() assigns a unique IP to each player so server-side fingerprint checks
+// work correctly in tests. Third-party spectators keep the default 127.0.0.1 and
+// are never blocked (127.0.0.1 ≠ any 10.x.x.x player fingerprint).
+let _ipSeq = 1;
+function nextTestIp(): string {
+    const n = _ipSeq++;
+    return `10.${Math.floor(n / (256 * 256)) % 256}.${Math.floor(n / 256) % 256}.${n % 256}`;
+}
+
 /** Creates a socket.io client connected to the test server. */
-function connect(): Socket {
-    return ioc(serverUrl, { autoConnect: true, transports: ['websocket'] });
+function connect(extraHeaders?: Record<string, string>): Socket {
+    return ioc(serverUrl, { autoConnect: true, transports: ['websocket'], extraHeaders });
 }
 
 /**
  * Creates a client, connects, and logs in with userId.
- * Waits for the sessionToken event before emitting login so the server-side
- * token check (when enabled) receives the correct token.
- * Resolves once the server emits the login acknowledgement.
+ * Pass extraHeaders (e.g. { 'X-Forwarded-For': ip }) to inject a specific IP
+ * for fingerprint tests.
  */
-function connectAndLogin(userId: string): Promise<Socket> {
+function connectAndLogin(userId: string, extraHeaders?: Record<string, string>): Promise<Socket> {
     return new Promise((resolve, reject) => {
-        const socket = connect();
+        const socket = connect(extraHeaders);
         let token: string | null = null;
 
         socket.once('login', () => resolve(socket));
@@ -222,9 +235,6 @@ function connectAndLogin(userId: string): Promise<Socket> {
         );
         socket.once('connect_error', reject);
 
-        // sessionToken is emitted by the server in the connection handler — it arrives
-        // after the client 'connect' event. Register the listener before connecting so
-        // it's in place when the token arrives.
         socket.once('sessionToken', (t: string) => {
             token = t;
             socket.emit('login', { username: userId, token });
@@ -264,9 +274,11 @@ function waitForEvent<T = unknown>(socket: Socket, event: string, timeoutMs = 30
 async function startGame(
     inviterId: string,
     inviteeId: string,
-): Promise<{ inviter: Socket; invitee: Socket; gameId: string }> {
-    const inviter = await connectAndLogin(inviterId);
-    const invitee = await connectAndLogin(inviteeId);
+): Promise<{ inviter: Socket; invitee: Socket; gameId: string; inviterIp: string; inviteeIp: string }> {
+    const inviterIp = nextTestIp();
+    const inviteeIp = nextTestIp();
+    const inviter = await connectAndLogin(inviterId, { 'X-Forwarded-For': inviterIp });
+    const invitee = await connectAndLogin(inviteeId, { 'X-Forwarded-For': inviteeIp });
 
     inviter.emit('sendinvite', inviteeId);
     await waitForEvent(invitee, 'invitereceived');
@@ -283,7 +295,7 @@ async function startGame(
 
     const gameId = inviterJoin.game.id;
     expect(inviteeJoin.game.id).toBe(gameId);
-    return { inviter, invitee, gameId };
+    return { inviter, invitee, gameId, inviterIp, inviteeIp };
 }
 
 // ─── P3: Login validation ──────────────────────────────────────────────────────
@@ -890,39 +902,42 @@ describe('spectator flow — self-spectate guard', () => {
         spectator.disconnect();
     });
 
-    it('fingerprint check blocks same-UA socket spectating own game (flag on)', async () => {
+    it('fingerprint check blocks a different-account socket coming from the same IP as a player', async () => {
+        // Simulates the same-device, different-account attack: attacker creates a second
+        // account to spectate their own game. startGame() gives inviter a unique 10.x.x.x IP;
+        // the attacker socket is given the same IP → fingerprint match → blocked.
+        // Temporarily enable the check — local .env may have SPECTATOR_FINGERPRINT_CHECK=false.
         const original = process.env.SPECTATOR_FINGERPRINT_CHECK;
         delete process.env.SPECTATOR_FINGERPRINT_CHECK; // default = on
         try {
-            const { inviter, invitee, gameId } = await startGame('FPSpec1', 'FPSpec2');
+            const { inviter, invitee, gameId, inviterIp } = await startGame('FPSpec1', 'FPSpec2');
+            const attacker = await connectAndLogin('FPSpec_Attacker', { 'X-Forwarded-For': inviterIp });
 
-            // A new socket with the same handshake characteristics as inviter would be
-            // blocked. In the test environment all sockets share the same loopback IP
-            // and an empty UA — fingerprintMatches returns false on empty UA, so the
-            // fingerprint path doesn't fire. Verify the username path still blocks.
-            const errPromise = waitForEvent<{ event: string }>(inviter, 'autherror');
-            inviter.emit('spectatorJoin', { gameId });
+            const errPromise = waitForEvent<{ event: string; message: string }>(attacker, 'autherror');
+            attacker.emit('spectatorJoin', { gameId });
             const err = await errPromise;
             expect(err.event).toBe('spectatorJoin');
+            expect(err.message).toMatch(/cannot spectate your own game/);
 
             inviter.disconnect();
             invitee.disconnect();
+            attacker.disconnect();
         } finally {
             if (original !== undefined) process.env.SPECTATOR_FINGERPRINT_CHECK = original;
             else delete process.env.SPECTATOR_FINGERPRINT_CHECK;
         }
     });
 
-    it('fingerprint check is skipped when SPECTATOR_FINGERPRINT_CHECK=false', async () => {
+    it('SPECTATOR_FINGERPRINT_CHECK=false allows same-IP socket to spectate', async () => {
+        // With the env flag off, even a socket with the player's exact IP should pass.
         process.env.SPECTATOR_FINGERPRINT_CHECK = 'false';
         try {
-            const { inviter, invitee, gameId } = await startGame('FPSpec3', 'FPSpec4');
-            const spectator = await connectAndLogin('FPSpec_Watcher1');
+            const { inviter, invitee, gameId, inviterIp } = await startGame('FPSpec3', 'FPSpec4');
+            const spectator = await connectAndLogin('FPSpec_Watcher2', { 'X-Forwarded-For': inviterIp });
 
-            // Username check still applies — use a different socket (spectator, not a player)
             const listPromise = waitForEvent(spectator, 'activeGamesList');
             spectator.emit('spectatorJoin', { gameId });
-            await listPromise; // no error expected
+            await listPromise; // resolves normally — no autherror
 
             let gotError = false;
             spectator.once('autherror', () => { gotError = true; });

@@ -40,6 +40,7 @@ const helmet = require('helmet');
 const { isValidUsername } = require('./lib/usernames.js');
 const { validateMoveIntegrity } = require('./lib/integrity.js');
 const { replayAndValidate, detectMismatches } = require('./lib/scoreReplay.js');
+const { matchesAnyPlayerFingerprint } = require('./lib/fingerprint.js');
 let _clausewitzianRulesClass = null;
 function getClausewitzianRules() {
   if (!_clausewitzianRulesClass) {
@@ -501,15 +502,6 @@ function doLogin(socket, userId, token) {
     emitLoginAndJoinLobby(socket, trimmedUserId);
 }
 
-/**
- * Performs actions related to user rejoining the lobby (coming from a game)
- *
- * TODO: recheck usage, it's just doing the same login/joinlobby as when logging in, when
- *  it should only be rejoining lobby?
- *
- * @param socket
- * @param userId
- */
 function doLobbyRejoin(socket, userId) {
     if (socket.userId !== userId) return;
     // Callers are responsible for verifying userId === socket.userId before calling.
@@ -541,8 +533,7 @@ function handleGameCleanupWithDroppedPlayer(gameId, userId, otherUser) {
     // A secondary 'resign' emit would overwrite that with 'resign', breaking the
     // "Opponent disconnected." label in GameOverModal.
 
-    // TODO: store game results as interrupted?
-
+    // Interrupted games are not persisted — in-memory state loss on disconnect is an accepted limitation.
     deleteActiveAndUserGamesSafely(gameId);
 
     try {
@@ -1141,9 +1132,7 @@ io.on('connection', function (socket) {
         persistToMongoDB('errors', { error: String(err), timestamp: Date.now(), type: 'socket_error' });
     });
 
-    // Client OR Server is disconnecting, but can still be leaving rooms
     socket.on('disconnecting', function (_reason) {
-        // TODO: can use this if you want to know the socket is about to be fully disconnected
     });
 
     // Has left rooms, and really disconnected
@@ -1226,8 +1215,7 @@ io.on('connection', function (socket) {
         doLobbyRejoin(socket, userId);
     });
 
-    // TODO: rename to something more appropriate, this is initiated by the inviter receiving an invite accepted
-    //  response from the invitee... so it's really starting a game off, and no longer an "invite"
+    // Event name kept for socket contract stability — fires when inviter receives accept from invitee.
     socket.on('invite', function (opponentId) {
         if (isRateLimited(socket, 'gamecreate_min', 10, 60000)) return;   // 10/minute burst limit
         if (isRateLimited(socket, 'gamecreate_hr', 100, 3600000)) return;  // 100/hour sustained limit
@@ -1311,11 +1299,6 @@ io.on('connection', function (socket) {
         delete lobbyUsers[game.users.white];
         delete lobbyUsers[game.users.black];
 
-        // TODO: with new mode where they place pieces first, can't send this yet, since it's the default
-        //  start state... so either have to pass an empty board, and then update it, or wait and don't
-        //  emit the gameadd until the game actually starts, in which case we'd need our hands on the game
-        //  state... could have a user emit a new event with the game id and state to trigger a gameadd
-        //  for the Dashboard...
         // Notify all connected sockets (lobby users + spectator pages) about the new game.
         // Spectator pages listen for 'gameadd' to update their match rail in real-time.
         io.emit('gameadd', { gameId: game.id, gameState: { id: game.id, users: game.users, moveCount: game.moveCount, startedAt: game.startedAt } });
@@ -2414,11 +2397,7 @@ io.on('connection', function (socket) {
                 // positives on shared networks (e.g. all students behind the same NAT).
                 if (process.env.SPECTATOR_FINGERPRINT_CHECK !== 'false' && game.playerFingerprints) {
                     const ip = buildPlayerFingerprint(socket);
-                    // Skip on loopback — dev/test environments route all sockets through
-                    // 127.0.0.1, so the check would block every spectator locally.
-                    const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
-                    if (ip && !LOOPBACK.has(ip) &&
-                        (ip === game.playerFingerprints.white || ip === game.playerFingerprints.black)) {
+                    if (matchesAnyPlayerFingerprint(ip, game.playerFingerprints)) {
                         socket.emit('autherror', { event: 'spectatorJoin', message: 'cannot spectate your own game' });
                         return;
                     }
@@ -2496,12 +2475,6 @@ io.on('connection', function (socket) {
         console.log('kingcapture: ', msg);
     });
 
-    // TODO: no longer supporting backing out
-    /*
-    socket.on('backedout', function (msg) {
-        console.log("Received backedout in appjs from: ", msg);
-        socket.broadcast.emit('broadcastbackedout', msg);
-    });*/
 
 });
 

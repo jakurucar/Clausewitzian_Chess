@@ -87,3 +87,7 @@ tools/*.exe
 tools/*.bin
 test-results/
 .claude/worktrees/
+.claude/scheduled_tasks.lock
+
+# Stryker mutation testing temp files
+.stryker-tmp/
