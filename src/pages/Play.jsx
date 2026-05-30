@@ -17,6 +17,9 @@ import {
   setCurrentFrictionPiece as fpSetCurrent,
 } from '../game/friction';
 import Toast from '../components/Toast';
+import TutorialButton from '../components/TutorialButton';
+import TutorialBanner from '../components/TutorialBanner';
+import TutorialTooltip from '../components/TutorialTooltip';
 import MatchSummaryModal from './MatchSummaryModal';
 import VCDrawerModal from './VCDrawerModal';
 
@@ -655,6 +658,7 @@ export default function Play() {
           >
             Resign
           </button>
+          <TutorialButton page="play" />
         </div>
       </header>
 
@@ -838,6 +842,8 @@ export default function Play() {
         />
       )}
       {gameOver && <MatchSummaryModal />}
+      <TutorialBanner page="play" />
+      <TutorialTooltip page="play" />
     </div>
   );
 }

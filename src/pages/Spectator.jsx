@@ -3,6 +3,9 @@ import { useSearchParams, useNavigate } from 'react-router-dom';
 import { Chessboard } from 'react-chessboard';
 import socket from '../socket';
 import { useConnectionStore } from '../store/connectionStore';
+import TutorialButton from '../components/TutorialButton';
+import TutorialBanner from '../components/TutorialBanner';
+import TutorialTooltip from '../components/TutorialTooltip';
 
 
 function Stat({ label, value }) {
@@ -447,6 +450,7 @@ export default function Spectator() {
             className="cw-btn cw-btn--ghost cw-btn--sm"
             onClick={() => navigate('/lobby')}
           >← Lobby</button>
+          <TutorialButton page="spectator" />
         </div>
       </div>
 
@@ -508,6 +512,8 @@ export default function Spectator() {
           </div>
         </div>
       </div>
+      <TutorialBanner page="spectator" />
+      <TutorialTooltip page="spectator" />
     </div>
   );
 }

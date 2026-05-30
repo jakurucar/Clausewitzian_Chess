@@ -1302,3 +1302,131 @@
   .ldr-bar-row__label { width: 100px; }
   .ldr-stat__value { font-size: 28px; }
 }
+
+/* ── Tutorial ─────────────────────────────────────────────────────────────── */
+
+.tut-backdrop {
+  position: fixed; inset: 0; z-index: 9000;
+  background: rgba(14,10,28,0.75);
+  cursor: pointer;
+}
+
+.tut-spotlight {
+  position: fixed;
+  border: 2px solid var(--violet);
+  border-radius: var(--r-md);
+  box-shadow: 0 0 0 4px rgba(167,139,250,0.25);
+  pointer-events: none;
+  cursor: default;
+  transition: top var(--t-base) var(--ease-out), left var(--t-base) var(--ease-out),
+              width var(--t-base) var(--ease-out), height var(--t-base) var(--ease-out);
+}
+
+.tut-card {
+  position: fixed;
+  width: 300px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  padding: var(--s-5);
+  cursor: default;
+  backdrop-filter: blur(12px);
+  box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+}
+
+.tut-progress {
+  font-size: var(--t-eyebrow);
+  color: var(--violet);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  margin-bottom: var(--s-2);
+}
+
+.tut-card__title {
+  font-size: var(--t-h3);
+  font-weight: 600;
+  color: var(--fg);
+  margin-bottom: var(--s-3);
+}
+
+.tut-card__body {
+  font-size: var(--t-body);
+  color: var(--fg-2);
+  line-height: 1.55;
+  margin-bottom: var(--s-5);
+}
+
+.tut-card__footer {
+  display: flex;
+  gap: var(--s-2);
+  justify-content: flex-end;
+}
+
+.tut-btn {
+  padding: var(--s-2) var(--s-4);
+  border-radius: var(--r-sm);
+  font-size: var(--t-body);
+  font-weight: 500;
+  cursor: pointer;
+  border: none;
+  background: var(--violet);
+  color: #fff;
+  transition: opacity var(--t-fast);
+}
+.tut-btn:hover { opacity: 0.85; }
+
+.tut-btn--ghost {
+  background: transparent;
+  border: 1px solid var(--line);
+  color: var(--fg-2);
+}
+
+.tut-help-btn {
+  width: 28px; height: 28px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--fg-2);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: border-color var(--t-fast), color var(--t-fast);
+  flex-shrink: 0;
+}
+.tut-help-btn:hover { border-color: var(--violet); color: var(--violet); }
+
+.tut-banner {
+  position: fixed;
+  bottom: var(--s-6);
+  right: var(--s-6);
+  z-index: 8000;
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-3) var(--s-4);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  backdrop-filter: blur(12px);
+  font-size: var(--t-meta);
+  color: var(--fg-2);
+  box-shadow: 0 4px 16px rgba(0,0,0,0.3);
+  animation: tut-banner-in var(--t-slow) var(--ease-out);
+}
+
+.tut-banner button {
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: var(--t-meta);
+  color: var(--violet);
+  font-weight: 500;
+  padding: 0;
+}
+.tut-banner__close { color: var(--fg-3) !important; }
+
+@keyframes tut-banner-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}

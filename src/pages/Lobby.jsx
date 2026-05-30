@@ -14,6 +14,9 @@ import { useLobbyEvents } from '../hooks/useLobbyEvents';
 import MatchmakingHub from './MatchmakingHub';
 import ReplayViewer from '../components/ReplayViewer';
 import BotPickerModal from './BotPickerModal';
+import TutorialButton from '../components/TutorialButton';
+import TutorialBanner from '../components/TutorialBanner';
+import TutorialTooltip from '../components/TutorialTooltip';
 
 const STATUS_LABEL = {
   available: 'Available',
@@ -139,6 +142,7 @@ export default function Lobby() {
           <Link className="cw-btn cw-btn--ghost cw-btn--sm" to="/leaderboard">Leaderboard</Link>
           <button className="cw-btn cw-btn--ghost cw-btn--sm cw-btn--icon" title="Toggle theme" onClick={toggleTheme}>☾</button>
           <button className="cw-btn cw-btn--ghost cw-btn--sm" onClick={logout}>Sign out</button>
+          <TutorialButton page="lobby" />
         </div>
       </header>
 
@@ -365,6 +369,8 @@ export default function Lobby() {
           onRescind={rescind}
         />
       )}
+      <TutorialBanner page="lobby" />
+      <TutorialTooltip page="lobby" />
     </div>
   );
 }

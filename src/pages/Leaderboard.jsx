@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import TutorialButton from '../components/TutorialButton';
+import TutorialBanner from '../components/TutorialBanner';
+import TutorialTooltip from '../components/TutorialTooltip';
 
 function formatDuration(ms) {
   if (ms == null) return '—';
@@ -111,6 +114,7 @@ export default function Leaderboard() {
           </span>
           <nav className="ldr-nav">
             <Link className="cw-btn cw-btn--ghost cw-btn--sm" to="/lobby">Back to lobby</Link>
+            <TutorialButton page="leaderboard" />
           </nav>
         </header>
 
@@ -268,6 +272,8 @@ export default function Leaderboard() {
           )}
         </section>
       </div>
+      <TutorialBanner page="leaderboard" />
+      <TutorialTooltip page="leaderboard" />
     </div>
   );
 }

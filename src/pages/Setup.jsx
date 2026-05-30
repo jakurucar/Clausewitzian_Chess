@@ -10,6 +10,9 @@ import { PIECE_VALUES, positionToFEN, mergeFENs } from '../utils/fenUtils';
 import { isMyZone, canPlacePiece, computeBudget } from '../utils/setupUtils';
 import { getVisibleFEN } from '../game/fog';
 import GameSettingsModal from './GameSettingsModal';
+import TutorialButton from '../components/TutorialButton';
+import TutorialBanner from '../components/TutorialBanner';
+import TutorialTooltip from '../components/TutorialTooltip';
 
 const PIECE_NAMES = { K: 'King', Q: 'Queen', R: 'Rook', B: 'Bishop', N: 'Knight', P: 'Pawn' };
 const PIECE_ORDER = ['K', 'Q', 'R', 'B', 'N', 'P'];
@@ -427,6 +430,7 @@ export default function Setup({ elementFromPoint = document.elementFromPoint.bin
               Opponent is ready
             </span>
           )}
+          <TutorialButton page="setup" />
         </div>
       </header>
 
@@ -648,6 +652,8 @@ export default function Setup({ elementFromPoint = document.elementFromPoint.bin
           </div>
         </div>
       )}
+      <TutorialBanner page="setup" />
+      <TutorialTooltip page="setup" />
     </div>
   );
 }

@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react';
 import ReplayViewer from '../components/ReplayViewer';
+import TutorialButton from '../components/TutorialButton';
+import TutorialBanner from '../components/TutorialBanner';
+import TutorialTooltip from '../components/TutorialTooltip';
 
 function normalizeMove(m) {
   if (typeof m === 'string') return m;
@@ -110,16 +113,19 @@ export default function Tournament() {
       <div className="cw-page__grid" />
 
       <div className="tn-page">
-        <header className="tn-header">
-          <span className="cw-eyebrow">Clausewitzian Chess</span>
-          <h1 className="tn-header__title">AI Tournament</h1>
-          {selected && (
-            <p className="tn-header__sub">
-              {formatDate(
-                tournaments.find((t) => t.tournamentId === selected.tournamentId)?.startedAt
-              )}
-            </p>
-          )}
+        <header className="tn-header" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>
+          <div>
+            <span className="cw-eyebrow">Clausewitzian Chess</span>
+            <h1 className="tn-header__title">AI Tournament</h1>
+            {selected && (
+              <p className="tn-header__sub">
+                {formatDate(
+                  tournaments.find((t) => t.tournamentId === selected.tournamentId)?.startedAt
+                )}
+              </p>
+            )}
+          </div>
+          <TutorialButton page="tournament" />
         </header>
 
         {status === 'loading' && (
@@ -270,6 +276,8 @@ export default function Tournament() {
           </>
         )}
       </div>
+      <TutorialBanner page="tournament" />
+      <TutorialTooltip page="tournament" />
     </div>
   );
 }
