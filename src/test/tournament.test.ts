@@ -15,17 +15,9 @@
  *   GET /api/leaderboard         — shape, seeded aggregation, gameId search
  */
 
-import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { EventEmitter } from 'events';
 import { createRequire } from 'module';
-
-// vi.mock is hoisted by Vitest before any imports — must appear here.
-// Intercepts app.js's require('./src/game/settings-resolve') (TypeScript source, not in dist/).
-vi.mock('../../src/game/settings-resolve', () => ({
-    DEFAULT_MATCH_SETTINGS: { maxTurns: 20, maxBudget: 42, fullFog: false },
-    MATCH_SETTINGS_NUMERIC: new Set(['maxTurns', 'maxBudget']),
-    resolveSettings: () => null,
-}));
 
 const require = createRequire(import.meta.url);
 
