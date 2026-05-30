@@ -6,7 +6,7 @@ import { useLobbyStore } from '../store/lobbyStore';
 
 export function useLobbyEvents() {
   const navigate = useNavigate();
-  const { playerName, setOpponentName, setGameId, setPlayerColor, setPhase } = useConnectionStore();
+  const { playerName, setOpponentName, setGameId, setPlayerColor, setPhase, setIsBot } = useConnectionStore();
   const {
     addPlayer, removePlayer, setPlayers,
     setInviteState, setPendingInviters, setSentInviteTo,
@@ -81,7 +81,7 @@ export function useLobbyEvents() {
     }
 
     function onJoinGame(msg) {
-      const { game, color } = msg;
+      const { game, color, isBot: botFlag } = msg;
       const opponentKey = color === 'white' ? 'black' : 'white';
       const opponentId = game.users[opponentKey];
       setInviteState('none');
@@ -90,6 +90,7 @@ export function useLobbyEvents() {
       setGameId(game.id);
       setPlayerColor(color);
       setOpponentName(opponentId);
+      setIsBot(botFlag === true);
       setPhase('setup');
       navigate('/setup');
     }
@@ -146,7 +147,7 @@ export function useLobbyEvents() {
     addPlayer, removePlayer, setPlayers,
     setInviteState, setPendingInviters, setSentInviteTo,
     setSearching, setPlayerStatuses, addChatMessage,
-    playerName, setOpponentName, setGameId, setPlayerColor, setPhase,
+    playerName, setOpponentName, setGameId, setPlayerColor, setPhase, setIsBot,
     addActiveGame, updateActiveGame, removeActiveGame,
     navigate,
   ]);

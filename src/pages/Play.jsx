@@ -124,7 +124,7 @@ function VCProgressBar({ vc, scores, opponentScores }) {
 }
 
 export default function Play() {
-  const { playerName, gameId, playerColor, opponentName } = useConnectionStore();
+  const { playerName, gameId, playerColor, opponentName, isBot } = useConnectionStore();
   const store = useGameStore();
   const {
     actualFEN, visibleFEN, currentFrictionPiece,
@@ -622,6 +622,7 @@ export default function Play() {
           <div>
             <div className="gp-player__name">
               {opponentName ?? 'Opponent'}
+              {isBot && <span className="bot-badge">Bot</span>}
               <span
                 className={`cw-conn-dot${opponentConnected ? ' cw-conn-dot--on' : ' cw-conn-dot--off'}`}
                 title={opponentConnected ? 'Connected' : 'Disconnected'}

@@ -13,6 +13,7 @@ import { useLastGameStore } from '../store/lastGameStore';
 import { useLobbyEvents } from '../hooks/useLobbyEvents';
 import MatchmakingHub from './MatchmakingHub';
 import ReplayViewer from '../components/ReplayViewer';
+import BotPickerModal from './BotPickerModal';
 
 const STATUS_LABEL = {
   available: 'Available',
@@ -29,7 +30,7 @@ const STATUS_COLOR = {
 
 export default function Lobby() {
   const navigate = useNavigate();
-  const { playerName, setPlayerName, setPhase, setGameId, setPlayerColor, setOpponentName } = useConnectionStore();
+  const { playerName, setPlayerName, setPhase, setGameId, setPlayerColor, setOpponentName, setIsBot } = useConnectionStore();
   const {
     players, activeGames, inviteState, pendingInviters,
     sentInviteTo, setSentInviteTo, setInviteState,
@@ -43,6 +44,7 @@ export default function Lobby() {
   const [search, setSearch] = useState('');
   const [gameFilter, setGameFilter] = useState('all');
   const [chatTicker, setChatTicker] = useState(null);
+  const [showBotPicker, setShowBotPicker] = useState(false);
 
   // Show brief chat ticker when new message arrives — must be before early return
   const lastMsg = chatMessages[chatMessages.length - 1];
@@ -88,6 +90,7 @@ export default function Lobby() {
     setGameId(null);
     setPlayerColor(null);
     setOpponentName(null);
+    setIsBot(false);
     useLobbyStore.setState({
       players: [], activeGames: [], inviteState: 'none',
       pendingInviters: [], sentInviteTo: null, searching: false,
@@ -162,6 +165,13 @@ export default function Lobby() {
                   Find a match
                 </button>
               )}
+              <button
+                className="cw-btn cw-btn--ghost cw-btn--sm"
+                disabled={inviteState !== 'none' || searching}
+                onClick={() => setShowBotPicker(true)}
+              >
+                vs. computer
+              </button>
               <span className="lb-quick__count">
                 {others.length} {others.length === 1 ? 'other' : 'others'} online
               </span>
@@ -341,6 +351,8 @@ export default function Lobby() {
           )}
         </aside>
       </main>
+
+      {showBotPicker && <BotPickerModal onClose={() => setShowBotPicker(false)} />}
 
       {hubOpen && (
         <MatchmakingHub

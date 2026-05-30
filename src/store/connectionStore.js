@@ -4,6 +4,7 @@ export const useConnectionStore = create((set) => ({
   connected: false,
   playerName: null,
   opponentName: null,
+  isBot: false,           // true when the current opponent is a bot
   phase: 'login',         // 'login' | 'lobby' | 'setup' | 'play'
   gameId: null,           // set from joingame; Session 7 reads this
   playerColor: null,      // 'white' | 'black'; set from joingame
@@ -22,6 +23,7 @@ export const useConnectionStore = create((set) => ({
     set({ playerName: name });
   },
   setOpponentName: (name) => set({ opponentName: name }),
+  setIsBot: (v) => set({ isBot: v }),
   setPhase: (phase) => {
     // L-08: clear stored name when returning to login so stale credentials don't linger
     if (phase === 'login') sessionStorage.removeItem('playerName');

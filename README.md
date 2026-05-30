@@ -25,6 +25,9 @@ A fog-of-war and friction chess variant — two players, real-time, in the brows
 - [MIT LL EduCATE Curriculum](#mit-ll-educate-curriculum)
 - [Local Setup](#local-setup)
 - [Watching Games](#watching-games)
+- [Computer Opponents](#computer-opponents)
+- [Adding a Chess Engine](#adding-a-chess-engine)
+- [Future Extensions](#future-extensions)
 - [Contributing](#contributing)
 - [License](#license)
 
@@ -213,6 +216,86 @@ npm run test:e2e:headed   # headed mode (for drag-capture and replay tests)
 Navigate to `/spectator` while the server is running to watch live games. Active games appear as cards — click any card to follow that game in real time. The spectator view updates on every move and cleans up automatically when the game ends.
 
 No login required to spectate.
+
+---
+
+## Computer Opponents
+
+The "vs. computer" button in the lobby launches a game against a bot. Three difficulty tiers are available:
+
+| Tier | Engine | Fog behavior | Notes |
+|------|--------|--------------|-------|
+| Beginner | Random | — | Picks any legal move. Always available. |
+| Intermediate | Minimax | Fog-blind | Negamax depth 3, evaluates visible FEN only. Always available. |
+| Hard | Fairy-Stockfish | Fog-blind | UCI engine, evaluates visible FEN. **Requires binary** — see below. |
+
+**Fairy-Stockfish binary (Hard tier):**
+
+The Hard tier requires the Fairy-Stockfish binary placed at `tools/fairy-stockfish` (or `tools/fairy-stockfish.exe` on Windows). Without it, the card is still selectable but silently falls back to Beginner.
+
+Download from [nickvdyck/fairy-stockfish-prebuilt](https://github.com/nickvdyck/fairy-stockfish-prebuilt) or build from source at [fairy-stockfish/Fairy-Stockfish](https://github.com/fairy-stockfish/Fairy-Stockfish). After placing the binary, set `FAIRY_STOCKFISH_PATH` in `.env` if you put it somewhere other than `tools/`.
+
+All bots are fog-blind — they evaluate only what a player of their color would be able to see. A fog-aware engine (one that reasons over hidden pieces) is an open research problem for this variant; see [Future Extensions](#future-extensions).
+
+---
+
+## Adding a Chess Engine
+
+The bot dispatcher lives in `src/ai/index.ts`. Adding a new engine takes four steps:
+
+**1. Create `src/ai/<name>.ts`** — export a function that returns a move or `null`:
+
+```typescript
+// return { from, to } | 'pass' | null
+// null means "I can't move" — the dispatcher falls back to random
+export async function getMyEngineMove(
+  fen: string,
+  color: 'white' | 'black',
+  timeoutMs: number
+): Promise<{ from: string; to: string } | 'pass' | null> {
+  // UCI binary, HTTP POST, or any other interface
+}
+```
+
+The FEN you receive is the bot's *visible* FEN — fogged squares are already removed. This keeps the bot fog-blind by default. If you want fog-awareness, you will need to pass the full FEN separately and handle hidden state yourself.
+
+**2. Add a case to `src/ai/index.ts`:**
+
+```typescript
+case 'myengine': {
+  try {
+    const { getMyEngineMove } = require('../../dist/ai/myengine');
+    const result = await getMyEngineMove(rules.fen(), _color, 3000);
+    return result ?? fallback();
+  } catch { return fallback(); }
+}
+```
+
+**3. Add a card to `src/pages/BotPickerModal.jsx`:**
+
+```javascript
+{ id: 'myengine', label: 'My Engine', description: 'One sentence.', badge: null, disabled: false }
+```
+
+**4. Add unit tests in `src/test/bot.test.ts`** — at minimum: returns a valid move, returns `'pass'` or falls back gracefully on empty board.
+
+The dispatcher wraps every evaluator in a 5-second timeout and falls back to random on any error, so a broken or absent engine will not crash a running game.
+
+---
+
+## Future Extensions
+
+These are known directions for the engine layer that are not implemented yet.
+
+### Expert tier — fog-aware engine
+
+The three current bot tiers are all fog-blind: they evaluate only the squares their color can see. A genuinely strong bot for this variant would reason over hidden board state — tracking possible opponent piece positions as a probability distribution and factoring that uncertainty into move selection.
+
+[ImpCatcher](https://github.com/anoojpatel/ImpCatcher) is an academic engine for standard Dark Chess (fog-of-war chess) that uses Monte Carlo Tree Search with belief state tracking and Counterfactual Regret decomposition. As of 2026 it is a research prototype: Julia-based, 8 commits, no HTTP API, and no documented compatibility with arbitrary FEN positions or Clausewitzian piece rules. Integrating it would require building an HTTP wrapper around its Julia internals and verifying FEN compatibility — it is not a drop-in.
+
+The `IMPCATCHER_URL` environment variable (documented in `.env.example`) is reserved as the integration point for any external fog-aware engine — not ImpCatcher specifically. If a fog-aware engine with a stable HTTP API becomes available, pointing that variable at it is all the code change required.
+
+A Clausewitzian-native fog-aware engine — one trained on this variant's specific fog rules, friction mechanics, and asymmetric victory conditions — does not exist and would be a meaningful research contribution.
 
 ---
 

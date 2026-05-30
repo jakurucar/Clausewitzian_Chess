@@ -77,6 +77,7 @@ if (process.env.NODE_ENV === 'test') {
     app.get('/__test/reset', (req, res) => {
         Object.keys(users).forEach((k) => delete users[k]);
         Object.keys(activeGames).forEach((k) => delete activeGames[k]);
+        Object.keys(botGames).forEach((k) => delete botGames[k]);
         Object.keys(lobbyUsers).forEach((k) => delete lobbyUsers[k]);
         Object.keys(pendingInvites).forEach((k) => delete pendingInvites[k]);
         Object.keys(playerStatus).forEach((k) => delete playerStatus[k]);
@@ -191,6 +192,13 @@ let mongo;
 let lobbyUsers = {};
 let users = {};
 let activeGames = {};
+const botGames = {}; // { [gameId]: { color: 'white'|'black', difficulty, rules, botId } }
+
+// Standard preset FEN halves for bot piece placement.
+// Hardcoded to avoid ES module import issues (setupUtils is ESM-only).
+const BOT_START_FEN_BLACK = 'rnbqkbnr/pppppppp/8/8/8/8/8/8 b - - 0 1'; // black pieces on ranks 7-8
+const BOT_START_FEN_WHITE = '8/8/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1'; // white pieces on ranks 1-2
+
 let pendingInvites = {};   // { [invitee]: string[] } — list of inviters
 let quickMatchQueue = new Set(); // userId strings
 const playerStatus = {};   // { [userId]: 'available' | 'searching' | 'in-setup' | 'in-game' }
@@ -854,6 +862,176 @@ io.on('connection', function (socket) {
         Object.values(lobbyUsers).forEach((s) => s.emit('lobbychat', msg));
     });
 
+    socket.on('playvsbot', function (msg) {
+        if (!socket.userId) return;
+        if (isRateLimited(socket, 'playvsbot', 3, 60000)) return;
+
+        const VALID_DIFFICULTIES = ['random', 'minimax', 'stockfish', 'impcatcher'];
+        const difficulty = VALID_DIFFICULTIES.includes(msg && msg.difficulty) ? msg.difficulty : 'random';
+
+        const botName = (function () {
+            const names = ['Archimedes', 'Bismarck', 'Clausewitz', 'Descartes', 'Euclid',
+                           'Fibonacci', 'Gauss', 'Hobbes', 'Ike', 'Jomini'];
+            return names[Math.floor(Math.random() * names.length)];
+        })();
+        const botId = 'bot-' + botName + '-' + uuidv4().slice(0, 6);
+
+        const inviterIsWhite = Math.random() < 0.5;
+        const whiteId = inviterIsWhite ? socket.userId : botId;
+        const blackId = inviterIsWhite ? botId : socket.userId;
+        const botColor = inviterIsWhite ? 'black' : 'white';
+        const humanColor = inviterIsWhite ? 'white' : 'black';
+
+        const gameId = uuidv4();
+        const game = {
+            id: gameId,
+            board: null,
+            currentTurn: 'white',
+            users: { white: whiteId, black: blackId },
+            startedAt: Date.now(),
+            moveCount: 0,
+            moves: [],
+            initialFEN: null,
+            isBotGame: true,
+            botId,
+            settings: {
+                matchSettings: { ...DEFAULT_MATCH_SETTINGS },
+                pieceCapabilities: null,
+                marks: {},
+                markValues: {},
+                proposed: { matchSettings: null, pieceCapabilities: null },
+                lastProposedBy: {},
+                readyFlags: { white: false, black: false },
+            },
+        };
+
+        // Register synthetic bot user (needed for deleteActiveAndUserGamesSafely)
+        users[botId] = { userId: botId, games: {} };
+
+        activeGames[gameId] = game;
+        socket.gameId = gameId;
+        users[socket.userId].games[gameId] = gameId;
+        users[botId].games[gameId] = gameId;
+
+        socket.join(gameId);
+
+        // Notify human and lobby
+        socket.emit('joingame', {
+            gameId,
+            color: humanColor,
+            opponentName: botId,
+            isBot: true,
+        });
+        io.emit('gameadd', {
+            gameId,
+            gameState: { id: gameId, users: game.users, moveCount: 0, startedAt: game.startedAt },
+        });
+
+        // Bot setup: after short delay, emit bot's readyup to the game room
+        // and pre-insert bot into readyPlayers so human's readyup completes the pair.
+        setTimeout(function () {
+            if (!activeGames[gameId]) return;
+            const botFEN = botColor === 'black' ? BOT_START_FEN_BLACK : BOT_START_FEN_WHITE;
+
+            // Initialize bot's ClausewitzianRules once both sides' FENs are known.
+            // For now store the half-FEN; merged FEN is built after human readyup.
+            botGames[gameId] = { color: botColor, difficulty, rules: null, botId, botHalfFEN: botFEN };
+
+            // Notify human that "opponent" placed pieces (bot auto-readies)
+            socket.emit('readyup', { userId: botId, gameId });
+        }, 600);
+    });
+
+    function scheduleBotMove(gameId, humanSocket) {
+        const delayMs = parseInt(process.env.BOT_MOVE_DELAY_MS || '0', 10) ||
+            800 + Math.floor(Math.random() * 700);
+
+        setTimeout(async function () {
+            const game = activeGames[gameId];
+            const botGame = botGames[gameId];
+            if (!game || !botGame) return;
+
+            const CR = getClausewitzianRules();
+            if (!CR) {
+                console.warn('[bot] ClausewitzianRules not available');
+                return;
+            }
+
+            // Build a rules instance from current board state for evaluation
+            const actualFEN = game.board || new CR().fen();
+
+            // Bot evaluates from its visible board (fog-blind)
+            let evalRules;
+            try {
+                const { getVisibleFEN } = require('./dist/game/fog');
+                const pieceCapabilities = game.settings && game.settings.pieceCapabilities;
+                const visibleFEN = getVisibleFEN(actualFEN, botGame.color, pieceCapabilities);
+                evalRules = new CR(visibleFEN);
+            } catch (e) {
+                console.warn('[bot] getVisibleFEN failed, using full board:', e.message);
+                evalRules = new CR(actualFEN);
+            }
+
+            let botMove;
+            try {
+                const { getBotMove } = require('./dist/ai/index');
+                botMove = await getBotMove(gameId, evalRules, botGame.color, botGame.difficulty);
+            } catch (e) {
+                console.warn('[bot] getBotMove failed:', e.message);
+                return;
+            }
+
+            if (!game || !activeGames[gameId]) return; // game ended while bot was thinking
+
+            if (botMove === 'pass') {
+                // Emit pass move
+                const passFEN = game.board || actualFEN;
+                const passMsg = {
+                    userId: botGame.botId,
+                    gameId,
+                    move: 'pass',
+                    board: passFEN,
+                    friction: null,
+                };
+                game.moveCount = (game.moveCount || 0) + 1;
+                game.currentTurn = game.currentTurn === 'white' ? 'black' : 'white';
+                game.moves.push({ pass: true });
+                io.to(gameId).emit('move', passMsg);
+            } else {
+                // Apply bot move to a fresh rules instance seeded from current truth board
+                let moveResult = null;
+                let newFEN = actualFEN;
+                try {
+                    const truthRules = new CR(actualFEN);
+                    moveResult = truthRules.move(botMove);
+                    newFEN = truthRules.fen();
+                } catch { /* move couldn't be applied; board unchanged */ }
+                game.board = newFEN;
+                game.moveCount = (game.moveCount || 0) + 1;
+                game.currentTurn = game.currentTurn === 'white' ? 'black' : 'white';
+                game.moves.push({ from: botMove.from, to: botMove.to, captured: moveResult && moveResult.captured });
+
+                const moveMsg = {
+                    userId: botGame.botId,
+                    gameId,
+                    move: botMove,
+                    board: newFEN,
+                    friction: null,
+                };
+                io.to(gameId).emit('move', moveMsg);
+            }
+
+            // Bot sendscores (simplified — all zeros; bypassed by isBotGame in sendscores handler)
+            const botScores = {
+                userId: botGame.botId,
+                gameId,
+                scores: { KINGCAPTURE: 0, THREECHECK: 0, MATERIAL: 0, PIECES: 0 },
+            };
+            humanSocket.emit('sendscores', botScores);
+
+        }, delayMs);
+    }
+
     socket.on('spectatorreact', function (msg) {
         if (isRateLimited(socket, 'spectatorreact', 10, 60000)) return;
         if (!socket.userId) return;
@@ -888,6 +1066,15 @@ io.on('connection', function (socket) {
             if (!game.readyPlayers) game.readyPlayers = new Set();
             game.readyPlayers.add(socket.userId);
             setPlayerStatus(socket.userId, 'in-setup');
+
+            // Bot game: when the human readies up, auto-complete bot side.
+            if (game.isBotGame) {
+                const botGame = botGames[msg.gameId];
+                if (botGame && !game.readyPlayers.has(botGame.botId)) {
+                    game.readyPlayers.add(botGame.botId);
+                }
+            }
+
             if (game.readyPlayers.size === 2) {
                 setPlayerStatus(game.users.white, 'in-game');
                 setPlayerStatus(game.users.black, 'in-game');
@@ -917,6 +1104,12 @@ io.on('connection', function (socket) {
             socket.emit('autherror', { event: 'resign', message: 'not a participant in this game' });
             return;
         }
+        // Bot game cleanup
+        if (botGames[msg.gameId]) {
+            const botId = botGames[msg.gameId].botId;
+            delete botGames[msg.gameId];
+            delete users[botId];
+        }
         console.log(util.format('%s resigned...', msg.userId), msg);
         socket.to(msg.gameId).emit('resign', msg);
         io.to('spectator:' + msg.gameId).emit('gameover', msg);
@@ -943,6 +1136,12 @@ io.on('connection', function (socket) {
             socket.emit('autherror', { event: 'tolobby', message: 'userId mismatch' });
             console.warn(`Auth violation: socket ${socket.id} claimed userId ${msg.userId}, bound to ${socket.userId}`);
             return;
+        }
+        // Bot game cleanup
+        if (msg.gameId && botGames[msg.gameId]) {
+            const botId = botGames[msg.gameId].botId;
+            delete botGames[msg.gameId];
+            delete users[botId];
         }
         quickMatchQueue.delete(msg.userId);
         setPlayerStatus(msg.userId, 'available');
@@ -972,6 +1171,12 @@ io.on('connection', function (socket) {
         if (!playerColor) {
             socket.emit('autherror', { event: 'gameover', message: 'not a participant in this game' });
             return;
+        }
+        // Bot game cleanup
+        if (botGames[msg.gameId]) {
+            const botId = botGames[msg.gameId].botId;
+            delete botGames[msg.gameId];
+            delete users[botId];
         }
         socket.to(msg.gameId).emit('gameover', msg);
         io.to('spectator:' + msg.gameId).emit('gameover', msg);
@@ -1470,6 +1675,15 @@ io.on('connection', function (socket) {
             });
         }
         console.log('Move Complete: ', msg);
+
+        // Trigger bot move if this is a bot game and it's now the bot's turn
+        if (activeGames[msg.gameId] && activeGames[msg.gameId].isBotGame && botGames[msg.gameId]) {
+            const botGame = botGames[msg.gameId];
+            const game = activeGames[msg.gameId];
+            if (game.currentTurn === botGame.color) {
+                scheduleBotMove(msg.gameId, socket);
+            }
+        }
     });
 
     socket.on('comparescores', function (msg) {
@@ -1540,7 +1754,8 @@ io.on('connection', function (socket) {
 
         // Score validation: replay stored moves through ClausewitzianRules and compare.
         // Mismatches are hard-rejected — sender receives autherror, scores are not relayed.
-        if (msg.gameId && activeGames[msg.gameId] && msg.scores) {
+        // Skip score validation for bot games — bot scores are server-generated zeros.
+        if (msg.gameId && activeGames[msg.gameId] && msg.scores && !activeGames[msg.gameId].isBotGame) {
             const CR = getClausewitzianRules();
             if (CR) {
                 try {

@@ -89,7 +89,7 @@ function getPieceValueLive(pieceCode) {
 
 export default function Setup({ elementFromPoint = document.elementFromPoint.bind(document) }) {
   const navigate = useNavigate();
-  const { playerName, gameId, playerColor } = useConnectionStore();
+  const { playerName, gameId, playerColor, isBot } = useConnectionStore();
   const { maxBudget, maxTurns, meReady, setMeReady, setSetupFEN, opponentReady, pieceCapabilities } = useGameStore();
 
   const [position, setPosition] = useState({});
@@ -417,6 +417,11 @@ export default function Setup({ elementFromPoint = document.elementFromPoint.bin
           >
             {meReady ? 'Waiting for opponent…' : 'Start game →'}
           </button>
+          {isBot && (
+            <span className="cw-eyebrow" style={{ fontSize: 11, marginLeft: 8, borderLeft: '1px solid var(--line)', paddingLeft: 12 }}>
+              vs. Bot <span className="bot-badge">Bot</span>
+            </span>
+          )}
           {!meReady && opponentReady && (
             <span className="cw-eyebrow" style={{ color: 'var(--violet)', fontSize: 11, marginLeft: 8, borderLeft: '1px solid var(--line)', paddingLeft: 12 }}>
               Opponent is ready
