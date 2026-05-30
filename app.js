@@ -1422,12 +1422,7 @@ io.on('connection', function (socket) {
         const VALID_DIFFICULTIES = ['random', 'minimax', 'stockfish', 'impcatcher'];
         const difficulty = VALID_DIFFICULTIES.includes(msg && msg.difficulty) ? msg.difficulty : 'random';
 
-        const botName = (function () {
-            const names = ['Archimedes', 'Bismarck', 'Clausewitz', 'Descartes', 'Euclid',
-                           'Fibonacci', 'Gauss', 'Hobbes', 'Ike', 'Jomini'];
-            return names[Math.floor(Math.random() * names.length)];
-        })();
-        const botId = 'bot-' + botName + '-' + uuidv4().slice(0, 6);
+        const botId = 'bot-' + randomBotName() + '-' + uuidv4().slice(0, 6);
 
         const inviterIsWhite = Math.random() < 0.5;
         const whiteId = inviterIsWhite ? socket.userId : botId;
