@@ -595,111 +595,121 @@ app.get('/api/leaderboard', async (req, res) => {
     }
 
     try {
-        const games = await mongo.db().collection('games').find({}).toArray();
+        const gamesCol = mongo.db().collection('games');
 
-        // --- topPlayers ---
-        const playerStats = {};
-        for (const g of games) {
-            const white = g.players && g.players.white;
-            const black = g.players && g.players.black;
-            const whiteWon = g.vcMetrics && g.vcMetrics.white && g.vcMetrics.white.won === true;
-            const blackWon = g.vcMetrics && g.vcMetrics.black && g.vcMetrics.black.won === true;
-
-            for (const name of [white, black]) {
-                if (!name) continue;
-                if (!playerStats[name]) playerStats[name] = { player: name, wins: 0, losses: 0, draws: 0, total: 0 };
-                playerStats[name].total++;
-            }
-
-            if (whiteWon) {
-                if (white) playerStats[white].wins++;
-                if (black) playerStats[black].losses++;
-            } else if (blackWon) {
-                if (black) playerStats[black].wins++;
-                if (white) playerStats[white].losses++;
-            } else {
-                if (white) playerStats[white].draws++;
-                if (black) playerStats[black].draws++;
-            }
+        // --- topPlayers: aggregate per-side then merge in Node ---
+        const [whiteStats, blackStats] = await Promise.all([
+            gamesCol.aggregate([
+                { $match: { 'players.white': { $ne: null } } },
+                { $group: {
+                    _id: '$players.white',
+                    wins:   { $sum: { $cond: [{ $eq: ['$vcMetrics.white.won', true] }, 1, 0] } },
+                    losses: { $sum: { $cond: [{ $eq: ['$vcMetrics.black.won', true] }, 1, 0] } },
+                    draws:  { $sum: { $cond: [{ $and: [{ $ne: ['$vcMetrics.white.won', true] }, { $ne: ['$vcMetrics.black.won', true] }] }, 1, 0] } },
+                    total:  { $sum: 1 },
+                } },
+            ]).toArray(),
+            gamesCol.aggregate([
+                { $match: { 'players.black': { $ne: null } } },
+                { $group: {
+                    _id: '$players.black',
+                    wins:   { $sum: { $cond: [{ $eq: ['$vcMetrics.black.won', true] }, 1, 0] } },
+                    losses: { $sum: { $cond: [{ $eq: ['$vcMetrics.white.won', true] }, 1, 0] } },
+                    draws:  { $sum: { $cond: [{ $and: [{ $ne: ['$vcMetrics.white.won', true] }, { $ne: ['$vcMetrics.black.won', true] }] }, 1, 0] } },
+                    total:  { $sum: 1 },
+                } },
+            ]).toArray(),
+        ]);
+        const playerMap = {};
+        for (const d of [...whiteStats, ...blackStats]) {
+            if (!d._id) continue;
+            if (!playerMap[d._id]) playerMap[d._id] = { player: d._id, wins: 0, losses: 0, draws: 0, total: 0 };
+            playerMap[d._id].wins += d.wins;
+            playerMap[d._id].losses += d.losses;
+            playerMap[d._id].draws += d.draws;
+            playerMap[d._id].total += d.total;
         }
-        const topPlayers = Object.values(playerStats)
+        const topPlayers = Object.values(playerMap)
             .sort((a, b) => b.wins - a.wins || a.losses - b.losses)
             .slice(0, 10);
 
         // --- vcDistribution ---
-        const vcCounts = {};
-        for (const g of games) {
-            const whiteWon = g.vcMetrics && g.vcMetrics.white && g.vcMetrics.white.won === true;
-            const blackWon = g.vcMetrics && g.vcMetrics.black && g.vcMetrics.black.won === true;
-            let condition = null;
-            if (whiteWon) {
-                condition = g.vcMetrics.white.victoryCondition || null;
-            } else if (blackWon) {
-                condition = g.vcMetrics.black.victoryCondition || null;
-            }
-            if (condition) {
-                vcCounts[condition] = (vcCounts[condition] || 0) + 1;
-            }
-        }
-        const vcDistribution = Object.entries(vcCounts)
-            .map(([condition, count]) => ({ condition, count }))
-            .sort((a, b) => b.count - a.count)
-            .slice(0, 20);
+        const vcDistribution = await gamesCol.aggregate([
+            { $addFields: { _winnerVC: { $cond: [
+                { $eq: ['$vcMetrics.white.won', true] },
+                '$vcMetrics.white.victoryCondition',
+                { $cond: [{ $eq: ['$vcMetrics.black.won', true] }, '$vcMetrics.black.victoryCondition', null] },
+            ] } } },
+            { $match: { _winnerVC: { $ne: null } } },
+            { $group: { _id: '$_winnerVC', count: { $sum: 1 } } },
+            { $project: { condition: '$_id', count: 1, _id: 0 } },
+            { $sort: { count: -1 } },
+            { $limit: 20 },
+        ]).toArray();
 
         // --- humanVsAi ---
-        const isBot = (name) => typeof name === 'string' && name.startsWith('bot-');
-        let humanWins = 0, aiWins = 0, hvaDraws = 0, hvaTotal = 0;
-        for (const g of games) {
-            const white = g.players && g.players.white;
-            const black = g.players && g.players.black;
-            if (!isBot(white) && !isBot(black)) continue; // human-vs-human, skip
-            hvaTotal++;
-            const whiteWon = g.vcMetrics && g.vcMetrics.white && g.vcMetrics.white.won === true;
-            const blackWon = g.vcMetrics && g.vcMetrics.black && g.vcMetrics.black.won === true;
-            if (whiteWon) {
-                isBot(white) ? aiWins++ : humanWins++;
-            } else if (blackWon) {
-                isBot(black) ? aiWins++ : humanWins++;
-            } else {
-                hvaDraws++;
-            }
-        }
-        const humanVsAi = { humanWins, aiWins, draws: hvaDraws, total: hvaTotal };
+        const hvaRaw = await gamesCol.aggregate([
+            { $match: { $or: [
+                { 'players.white': { $regex: /^bot-/ } },
+                { 'players.black': { $regex: /^bot-/ } },
+            ] } },
+            { $addFields: {
+                _whiteIsBot: { $regexMatch: { input: { $ifNull: ['$players.white', ''] }, regex: /^bot-/ } },
+                _blackIsBot: { $regexMatch: { input: { $ifNull: ['$players.black', ''] }, regex: /^bot-/ } },
+            } },
+            { $group: {
+                _id: null,
+                total:     { $sum: 1 },
+                aiWins:    { $sum: { $cond: [{ $or: [
+                    { $and: ['$_whiteIsBot', { $eq: ['$vcMetrics.white.won', true] }] },
+                    { $and: ['$_blackIsBot', { $eq: ['$vcMetrics.black.won', true] }] },
+                ] }, 1, 0] } },
+                humanWins: { $sum: { $cond: [{ $or: [
+                    { $and: [{ $not: ['$_whiteIsBot'] }, { $eq: ['$vcMetrics.white.won', true] }] },
+                    { $and: [{ $not: ['$_blackIsBot'] }, { $eq: ['$vcMetrics.black.won', true] }] },
+                ] }, 1, 0] } },
+                draws:     { $sum: { $cond: [
+                    { $and: [{ $ne: ['$vcMetrics.white.won', true] }, { $ne: ['$vcMetrics.black.won', true] }] },
+                    1, 0,
+                ] } },
+            } },
+            { $project: { _id: 0, humanWins: 1, aiWins: 1, draws: 1, total: 1 } },
+        ]).toArray();
+        const humanVsAi = hvaRaw[0] || { humanWins: 0, aiWins: 0, draws: 0, total: 0 };
 
         // --- fastestWins ---
-        const wins = games.filter(g => {
-            const whiteWon = g.vcMetrics && g.vcMetrics.white && g.vcMetrics.white.won === true;
-            const blackWon = g.vcMetrics && g.vcMetrics.black && g.vcMetrics.black.won === true;
-            return (whiteWon || blackWon) && typeof g.duration === 'number';
-        });
-        wins.sort((a, b) => a.duration - b.duration);
-        const fastestWins = wins.slice(0, 5).map(g => {
-            const whiteWon = g.vcMetrics && g.vcMetrics.white && g.vcMetrics.white.won === true;
-            const winner = whiteWon ? (g.players && g.players.white) : (g.players && g.players.black);
-            return { gameId: g.gameId, winner, duration: g.duration };
-        });
+        const fastestWins = await gamesCol.aggregate([
+            { $match: { duration: { $exists: true }, $or: [
+                { 'vcMetrics.white.won': true },
+                { 'vcMetrics.black.won': true },
+            ] } },
+            { $sort: { duration: 1 } },
+            { $limit: 5 },
+            { $addFields: { _winner: { $cond: [{ $eq: ['$vcMetrics.white.won', true] }, '$players.white', '$players.black'] } } },
+            { $project: { gameId: 1, winner: '$_winner', duration: 1, _id: 0 } },
+        ]).toArray();
 
         // --- recentGames ---
-        const sorted = [...games].sort((a, b) => (b.endedAt || 0) - (a.endedAt || 0));
-        const recentGames = sorted.slice(0, 10).map(g => {
-            const whiteWon = g.vcMetrics && g.vcMetrics.white && g.vcMetrics.white.won === true;
-            const blackWon = g.vcMetrics && g.vcMetrics.black && g.vcMetrics.black.won === true;
-            const side = whiteWon ? 'white' : blackWon ? 'black' : 'draw';
-            const winnerName = whiteWon
-                ? (g.players && g.players.white)
-                : blackWon
-                    ? (g.players && g.players.black)
-                    : null;
-            return {
-                gameId: g.gameId,
-                white: g.players && g.players.white,
-                black: g.players && g.players.black,
-                winner: side,
-                winnerName,
-                duration: g.duration || null,
-                endedAt: g.endedAt || null,
-            };
-        });
+        const recentGames = await gamesCol.aggregate([
+            { $sort: { endedAt: -1 } },
+            { $limit: 10 },
+            { $project: {
+                gameId: 1,
+                white: '$players.white',
+                black: '$players.black',
+                winner: { $cond: [
+                    { $eq: ['$vcMetrics.white.won', true] }, 'white',
+                    { $cond: [{ $eq: ['$vcMetrics.black.won', true] }, 'black', 'draw'] },
+                ] },
+                winnerName: { $cond: [
+                    { $eq: ['$vcMetrics.white.won', true] }, '$players.white',
+                    { $cond: [{ $eq: ['$vcMetrics.black.won', true] }, '$players.black', null] },
+                ] },
+                duration: { $ifNull: ['$duration', null] },
+                endedAt: { $ifNull: ['$endedAt', null] },
+                _id: 0,
+            } },
+        ]).toArray();
 
         // --- botLeaderboard: ELO + win/loss/draw counts from tournament history ---
         // ELO is computed by replaying all tournament results in chronological order.

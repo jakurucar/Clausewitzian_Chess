@@ -29,6 +29,179 @@ const getCol = (name: string) => {
     return store.get(name)!;
 };
 
+// ─── Aggregation pipeline interpreter (supports the leaderboard pipelines) ───
+
+function getPath(doc: Record<string, unknown>, path: string): unknown {
+    return path.split('.').reduce(
+        (obj: unknown, key: string) =>
+            obj != null && typeof obj === 'object' ? (obj as Record<string, unknown>)[key] : undefined,
+        doc as unknown,
+    );
+}
+
+function evalExpr(expr: unknown, doc: Record<string, unknown>): unknown {
+    if (expr === null || expr === undefined) return expr;
+    if (typeof expr === 'number' || typeof expr === 'boolean') return expr;
+    if (typeof expr === 'string') return expr.startsWith('$') ? getPath(doc, expr.slice(1)) : expr;
+    if (typeof expr !== 'object') return expr;
+    const e = expr as Record<string, unknown>;
+    if ('$eq' in e) { const [a, b] = e.$eq as unknown[]; return evalExpr(a, doc) === evalExpr(b, doc); }
+    if ('$ne' in e) { const [a, b] = e.$ne as unknown[]; return evalExpr(a, doc) !== evalExpr(b, doc); }
+    if ('$and' in e) return (e.$and as unknown[]).every(x => !!evalExpr(x, doc));
+    if ('$or' in e) return (e.$or as unknown[]).some(x => !!evalExpr(x, doc));
+    if ('$not' in e) {
+        const arg = e.$not;
+        return !evalExpr(Array.isArray(arg) ? arg[0] : arg, doc);
+    }
+    if ('$cond' in e) {
+        const cond = e.$cond as unknown;
+        if (Array.isArray(cond)) {
+            const [test, ifTrue, ifFalse] = cond;
+            return evalExpr(test, doc) ? evalExpr(ifTrue, doc) : evalExpr(ifFalse, doc);
+        }
+        const { if: test, then: ifTrue, else: ifFalse } = cond as Record<string, unknown>;
+        return evalExpr(test, doc) ? evalExpr(ifTrue, doc) : evalExpr(ifFalse, doc);
+    }
+    if ('$ifNull' in e) {
+        const [val, fallback] = e.$ifNull as unknown[];
+        const v = evalExpr(val, doc);
+        return v != null ? v : evalExpr(fallback, doc);
+    }
+    if ('$regexMatch' in e) {
+        const { input, regex } = e.$regexMatch as { input: unknown; regex: RegExp | string };
+        const val = evalExpr(input, doc);
+        if (typeof val !== 'string') return false;
+        return (regex instanceof RegExp ? regex : new RegExp(regex as string)).test(val);
+    }
+    if ('$sum' in e) {
+        const v = evalExpr(e.$sum, doc);
+        return typeof v === 'number' ? v : 0;
+    }
+    return expr;
+}
+
+function matchDoc(doc: Record<string, unknown>, filter: unknown): boolean {
+    if (typeof filter !== 'object' || filter === null) return true;
+    const f = filter as Record<string, unknown>;
+    for (const [key, val] of Object.entries(f)) {
+        if (key === '$or') {
+            if (!(val as unknown[]).some(sf => matchDoc(doc, sf))) return false;
+            continue;
+        }
+        if (key === '$and') {
+            if (!(val as unknown[]).every(sf => matchDoc(doc, sf))) return false;
+            continue;
+        }
+        const docVal = getPath(doc, key);
+        if (val !== null && typeof val === 'object') {
+            const ops = val as Record<string, unknown>;
+            if ('$ne' in ops && docVal === ops.$ne) return false;
+            if ('$exists' in ops) {
+                const present = docVal !== undefined;
+                if (ops.$exists && !present) return false;
+                if (!ops.$exists && present) return false;
+            }
+            if ('$regex' in ops) {
+                if (typeof docVal !== 'string') return false;
+                const r = ops.$regex;
+                if (!(r instanceof RegExp ? r : new RegExp(r as string)).test(docVal)) return false;
+            }
+        } else if (docVal !== val) {
+            return false;
+        }
+    }
+    return true;
+}
+
+function runAggregate(docs: Record<string, unknown>[], pipeline: unknown[]): Record<string, unknown>[] {
+    let result = [...docs];
+    for (const stage of pipeline) {
+        const [op, arg] = Object.entries(stage as Record<string, unknown>)[0];
+        switch (op) {
+            case '$match':
+                result = result.filter(d => matchDoc(d, arg));
+                break;
+            case '$addFields': {
+                const spec = arg as Record<string, unknown>;
+                result = result.map(d => ({
+                    ...d,
+                    ...Object.fromEntries(Object.entries(spec).map(([f, ex]) => [f, evalExpr(ex, d)])),
+                }));
+                break;
+            }
+            case '$group': {
+                const spec = arg as Record<string, unknown>;
+                const groups = new Map<string, Record<string, unknown>>();
+                for (const doc of result) {
+                    const idExpr = spec._id;
+                    const idVal = idExpr === null ? null : evalExpr(idExpr, doc);
+                    const key = JSON.stringify(idVal);
+                    if (!groups.has(key)) {
+                        const init: Record<string, unknown> = { _id: idVal };
+                        for (const [f, acc] of Object.entries(spec)) {
+                            if (f === '_id') continue;
+                            init[f] = '$sum' in (acc as Record<string, unknown>) ? 0 : undefined;
+                        }
+                        groups.set(key, init);
+                    }
+                    const g = groups.get(key)!;
+                    for (const [f, acc] of Object.entries(spec)) {
+                        if (f === '_id') continue;
+                        const a = acc as Record<string, unknown>;
+                        if ('$sum' in a) {
+                            const v = evalExpr(a.$sum, doc);
+                            g[f] = (g[f] as number) + (typeof v === 'number' ? v : 0);
+                        }
+                    }
+                }
+                result = Array.from(groups.values());
+                break;
+            }
+            case '$sort': {
+                const spec = arg as Record<string, number>;
+                result = [...result].sort((a, b) => {
+                    for (const [f, dir] of Object.entries(spec)) {
+                        const av = getPath(a, f);
+                        const bv = getPath(b, f);
+                        if (av === bv) continue;
+                        if (av == null) return 1;
+                        if (bv == null) return -1;
+                        return ((av as number) > (bv as number) ? 1 : -1) * dir;
+                    }
+                    return 0;
+                });
+                break;
+            }
+            case '$limit':
+                result = result.slice(0, arg as number);
+                break;
+            case '$project': {
+                const spec = arg as Record<string, unknown>;
+                const hasIncludes = Object.entries(spec).some(([k, v]) => k !== '_id' && v === 1);
+                result = result.map(doc => {
+                    const out: Record<string, unknown> = {};
+                    if (hasIncludes) {
+                        for (const [f, val] of Object.entries(spec)) {
+                            if (val === 0) continue;
+                            if (val === 1) { const v = getPath(doc, f); if (v !== undefined) out[f] = v; }
+                            else out[f] = evalExpr(val, doc);
+                        }
+                    } else {
+                        Object.assign(out, doc);
+                        for (const [f, val] of Object.entries(spec)) {
+                            if (val === 0) delete out[f];
+                            else if (val !== 1) out[f] = evalExpr(val, doc);
+                        }
+                    }
+                    return out;
+                });
+                break;
+            }
+        }
+    }
+    return result;
+}
+
 function makeMongoStub() {
     const stub = new EventEmitter() as EventEmitter & { db: () => unknown };
     stub.db = () => ({
@@ -71,6 +244,11 @@ function makeMongoStub() {
                     }
                 }
                 return Promise.resolve({ deletedCount: count });
+            },
+            aggregate: (pipeline: unknown[]) => {
+                const docs = Array.from(getCol(name).values());
+                const result = runAggregate(docs, pipeline);
+                return { toArray: () => Promise.resolve(result) };
             },
             createIndex: () => Promise.resolve('stub-index'),
         }),
