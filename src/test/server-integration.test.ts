@@ -169,7 +169,7 @@ const require = createRequire(import.meta.url);
             require.resolve('../../dist/lib/clausewitzian-rules'),
             { ClausewitzianRules: ClausewitzianRulesStub },
         ) as NodeJS.Module;
-    } catch { /* dist not built — stub stays unregistered; test will skip validation */ }
+    } catch { /* dist not built — pretest (tsc) should always build it; this catch is a safety net */ }
 }
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
