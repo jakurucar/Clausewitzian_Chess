@@ -575,6 +575,285 @@ app.get('/api/game/:id', async (req, res) => {
     }
 });
 
+// GET /api/leaderboard — aggregated stats across all completed games
+app.get('/api/leaderboard', async (req, res) => {
+    // ?gameId=xxx — single game lookup, same shape as /api/game/:id
+    if (req.query.gameId) {
+        const id = req.query.gameId;
+        if (!/^[a-zA-Z0-9-]{1,64}$/.test(id)) {
+            return res.status(400).json({ error: 'Invalid game ID' });
+        }
+        try {
+            const doc = await mongo.db().collection('games').findOne({ gameId: id });
+            if (!doc) return res.status(404).json({ error: 'Game not found' });
+            const { gameId, players, moves, initialFEN, finalFEN, pgn, settings, gameEndReason, startedAt, endedAt } = doc;
+            return res.json({ gameId, players, moves, initialFEN, finalFEN, pgn, settings, gameEndReason, startedAt, endedAt });
+        } catch (err) {
+            console.error('[api/leaderboard] single-game query error:', err.message);
+            return res.status(500).json({ error: 'Internal server error' });
+        }
+    }
+
+    try {
+        const games = await mongo.db().collection('games').find({}).toArray();
+
+        // --- topPlayers ---
+        const playerStats = {};
+        for (const g of games) {
+            const white = g.players && g.players.white;
+            const black = g.players && g.players.black;
+            const whiteWon = g.vcMetrics && g.vcMetrics.white && g.vcMetrics.white.won === true;
+            const blackWon = g.vcMetrics && g.vcMetrics.black && g.vcMetrics.black.won === true;
+
+            for (const name of [white, black]) {
+                if (!name) continue;
+                if (!playerStats[name]) playerStats[name] = { player: name, wins: 0, losses: 0, draws: 0, total: 0 };
+                playerStats[name].total++;
+            }
+
+            if (whiteWon) {
+                if (white) playerStats[white].wins++;
+                if (black) playerStats[black].losses++;
+            } else if (blackWon) {
+                if (black) playerStats[black].wins++;
+                if (white) playerStats[white].losses++;
+            } else {
+                if (white) playerStats[white].draws++;
+                if (black) playerStats[black].draws++;
+            }
+        }
+        const topPlayers = Object.values(playerStats)
+            .sort((a, b) => b.wins - a.wins || a.losses - b.losses)
+            .slice(0, 10);
+
+        // --- vcDistribution ---
+        const vcCounts = {};
+        for (const g of games) {
+            const whiteWon = g.vcMetrics && g.vcMetrics.white && g.vcMetrics.white.won === true;
+            const blackWon = g.vcMetrics && g.vcMetrics.black && g.vcMetrics.black.won === true;
+            let condition = null;
+            if (whiteWon) {
+                condition = g.vcMetrics.white.victoryCondition || null;
+            } else if (blackWon) {
+                condition = g.vcMetrics.black.victoryCondition || null;
+            }
+            if (condition) {
+                vcCounts[condition] = (vcCounts[condition] || 0) + 1;
+            }
+        }
+        const vcDistribution = Object.entries(vcCounts)
+            .map(([condition, count]) => ({ condition, count }))
+            .sort((a, b) => b.count - a.count)
+            .slice(0, 20);
+
+        // --- humanVsAi ---
+        const isBot = (name) => typeof name === 'string' && name.startsWith('bot-');
+        let humanWins = 0, aiWins = 0, hvaDraws = 0, hvaTotal = 0;
+        for (const g of games) {
+            const white = g.players && g.players.white;
+            const black = g.players && g.players.black;
+            if (!isBot(white) && !isBot(black)) continue; // human-vs-human, skip
+            hvaTotal++;
+            const whiteWon = g.vcMetrics && g.vcMetrics.white && g.vcMetrics.white.won === true;
+            const blackWon = g.vcMetrics && g.vcMetrics.black && g.vcMetrics.black.won === true;
+            if (whiteWon) {
+                isBot(white) ? aiWins++ : humanWins++;
+            } else if (blackWon) {
+                isBot(black) ? aiWins++ : humanWins++;
+            } else {
+                hvaDraws++;
+            }
+        }
+        const humanVsAi = { humanWins, aiWins, draws: hvaDraws, total: hvaTotal };
+
+        // --- fastestWins ---
+        const wins = games.filter(g => {
+            const whiteWon = g.vcMetrics && g.vcMetrics.white && g.vcMetrics.white.won === true;
+            const blackWon = g.vcMetrics && g.vcMetrics.black && g.vcMetrics.black.won === true;
+            return (whiteWon || blackWon) && typeof g.duration === 'number';
+        });
+        wins.sort((a, b) => a.duration - b.duration);
+        const fastestWins = wins.slice(0, 5).map(g => {
+            const whiteWon = g.vcMetrics && g.vcMetrics.white && g.vcMetrics.white.won === true;
+            const winner = whiteWon ? (g.players && g.players.white) : (g.players && g.players.black);
+            return { gameId: g.gameId, winner, duration: g.duration };
+        });
+
+        // --- recentGames ---
+        const sorted = [...games].sort((a, b) => (b.endedAt || 0) - (a.endedAt || 0));
+        const recentGames = sorted.slice(0, 10).map(g => {
+            const whiteWon = g.vcMetrics && g.vcMetrics.white && g.vcMetrics.white.won === true;
+            const blackWon = g.vcMetrics && g.vcMetrics.black && g.vcMetrics.black.won === true;
+            const side = whiteWon ? 'white' : blackWon ? 'black' : 'draw';
+            const winnerName = whiteWon
+                ? (g.players && g.players.white)
+                : blackWon
+                    ? (g.players && g.players.black)
+                    : null;
+            return {
+                gameId: g.gameId,
+                white: g.players && g.players.white,
+                black: g.players && g.players.black,
+                winner: side,
+                winnerName,
+                duration: g.duration || null,
+                endedAt: g.endedAt || null,
+            };
+        });
+
+        res.json({ topPlayers, vcDistribution, humanVsAi, fastestWins, recentGames });
+    } catch (err) {
+        console.error('[api/leaderboard] query error:', err.message);
+        res.status(500).json({ error: 'Internal server error' });
+    }
+});
+
+// POST /admin/tournament/start — run a round-robin bot tournament synchronously
+const VALID_DIFFICULTIES = new Set(['random', 'minimax', 'stockfish']);
+
+app.post('/admin/tournament/start', express.json(), async (req, res) => {
+    if (!process.env.TOURNAMENT_SECRET) {
+        return res.status(400).json({ error: 'Tournament secret not configured' });
+    }
+    if (req.body.secret !== process.env.TOURNAMENT_SECRET) {
+        return res.status(403).json({ error: 'Forbidden' });
+    }
+
+    const { bots, gamesPerMatchup = 1, settings = {} } = req.body;
+
+    // Validate bots
+    if (!Array.isArray(bots) || bots.length < 2 || bots.length > 4) {
+        return res.status(400).json({ error: 'bots must be an array of 2–4 entries' });
+    }
+    for (const bot of bots) {
+        if (!bot || !VALID_DIFFICULTIES.has(bot.difficulty)) {
+            return res.status(400).json({ error: `Invalid difficulty: ${bot && bot.difficulty}. Must be one of: random, minimax, stockfish` });
+        }
+    }
+    if (!Number.isInteger(gamesPerMatchup) || gamesPerMatchup < 1 || gamesPerMatchup > 10) {
+        return res.status(400).json({ error: 'gamesPerMatchup must be an integer 1–10' });
+    }
+
+    const tournamentId = uuidv4();
+    const startedAt = Date.now();
+    const results = [];
+
+    // Generate all ordered pairs (each bot plays white and black against every other)
+    const matchups = [];
+    for (let i = 0; i < bots.length; i++) {
+        for (let j = 0; j < bots.length; j++) {
+            if (i !== j) matchups.push([bots[i].difficulty, bots[j].difficulty]);
+        }
+    }
+
+    for (const [whiteDiff, blackDiff] of matchups) {
+        for (let g = 0; g < gamesPerMatchup; g++) {
+            const gameId = uuidv4();
+            try {
+                const result = await runBotVsBotGame(gameId, whiteDiff, blackDiff, { matchSettings: { ...DEFAULT_MATCH_SETTINGS }, ...settings });
+                results.push({
+                    gameId: result.gameId,
+                    white: whiteDiff,
+                    black: blackDiff,
+                    winner: result.winner,
+                    endReason: result.endReason,
+                    duration: result.duration,
+                });
+            } catch (err) {
+                console.error(`[tournament] runBotVsBotGame failed (${whiteDiff} vs ${blackDiff} game ${g + 1}):`, err.message);
+                results.push({
+                    gameId,
+                    white: whiteDiff,
+                    black: blackDiff,
+                    winner: null,
+                    endReason: 'error',
+                    duration: 0,
+                });
+            }
+        }
+    }
+
+    // Compute standings across all difficulties that participated
+    const standings = {};
+    for (const bot of bots) {
+        if (!standings[bot.difficulty]) {
+            standings[bot.difficulty] = { wins: 0, losses: 0, draws: 0 };
+        }
+    }
+    for (const r of results) {
+        if (r.winner === null) continue; // error game — skip
+        if (r.winner === 'draw') {
+            standings[r.white].draws++;
+            standings[r.black].draws++;
+        } else if (r.winner === 'white') {
+            standings[r.white].wins++;
+            standings[r.black].losses++;
+        } else if (r.winner === 'black') {
+            standings[r.black].wins++;
+            standings[r.white].losses++;
+        }
+    }
+
+    const completedAt = Date.now();
+    const tournamentDoc = {
+        tournamentId,
+        startedAt,
+        completedAt,
+        config: { bots, gamesPerMatchup },
+        results,
+        standings,
+    };
+
+    try {
+        await persistToMongoDB('tournaments', tournamentDoc);
+    } catch (err) {
+        console.error('[tournament] failed to persist tournament doc:', err.message);
+    }
+
+    res.json({ tournamentId, standings, gameCount: results.length });
+});
+
+// GET /api/tournament — list up to 10 most recent tournaments (summary only)
+app.get('/api/tournament', async (req, res) => {
+    try {
+        const docs = await mongo.db().collection('tournaments')
+            .find({}, { projection: { results: 0 } })
+            .sort({ completedAt: -1 })
+            .limit(10)
+            .toArray();
+        // gameCount is not stored as a top-level field — re-derive from config
+        const out = docs.map(doc => ({
+            tournamentId: doc.tournamentId,
+            startedAt: doc.startedAt,
+            completedAt: doc.completedAt,
+            standings: doc.standings,
+            gameCount: doc.config
+                ? (doc.config.bots ? doc.config.bots.length * (doc.config.bots.length - 1) * doc.config.gamesPerMatchup : 0)
+                : 0,
+        }));
+        res.json(out);
+    } catch (err) {
+        console.error('[api/tournament] list error:', err.message);
+        res.status(500).json({ error: 'Internal server error' });
+    }
+});
+
+// GET /api/tournament/:id — full tournament document including results array
+app.get('/api/tournament/:id', async (req, res) => {
+    const { id } = req.params;
+    if (!/^[a-zA-Z0-9-]{1,64}$/.test(id)) {
+        return res.status(400).json({ error: 'Invalid tournament ID' });
+    }
+    try {
+        const doc = await mongo.db().collection('tournaments').findOne({ tournamentId: id });
+        if (!doc) return res.status(404).json({ error: 'Tournament not found' });
+        res.json(doc);
+    } catch (err) {
+        console.error('[api/tournament/:id] query error:', err.message);
+        res.status(500).json({ error: 'Internal server error' });
+    }
+});
+
 // SPA fallback — let React Router handle all non-asset routes
 app.use(function (req, res) {
     res.sendFile(__dirname + '/dist/index.html');

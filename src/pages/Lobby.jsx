@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 
 function toggleTheme() {
   const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
@@ -135,6 +135,8 @@ export default function Lobby() {
               <span className="lb-hub-badge">{pendingCount}</span>
             )}
           </button>
+          <button className="cw-btn cw-btn--ghost cw-btn--sm" onClick={() => navigate('/tournament')}>AI Tournament</button>
+          <Link className="cw-btn cw-btn--ghost cw-btn--sm" to="/leaderboard">Leaderboard</Link>
           <button className="cw-btn cw-btn--ghost cw-btn--sm cw-btn--icon" title="Toggle theme" onClick={toggleTheme}>☾</button>
           <button className="cw-btn cw-btn--ghost cw-btn--sm" onClick={logout}>Sign out</button>
         </div>

@@ -5,6 +5,8 @@ import Setup from './pages/Setup';
 import Play from './pages/Play';
 import Spectator from './pages/Spectator';
 import ReplayPage from './pages/ReplayPage';
+import Leaderboard from './pages/Leaderboard';
+import Tournament from './pages/Tournament';
 import NotFound from './pages/NotFound';
 import RequireAuth from './components/RequireAuth';
 import ErrorBoundary from './components/ErrorBoundary';
@@ -43,6 +45,8 @@ export default function App() {
           <Route path="/play" element={<RequireAuth><Play /></RequireAuth>} />
           <Route path="/spectator" element={<Spectator />} />
           <Route path="/replay/:gameId" element={<ReplayPage />} />
+          <Route path="/leaderboard" element={<Leaderboard />} />
+          <Route path="/tournament" element={<Tournament />} />
           <Route path="/" element={<Navigate to="/login" replace />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
