@@ -34,6 +34,13 @@
  */
 require('dotenv').config();
 
+// Sentry error monitoring — active only when SENTRY_DSN is set.
+// Configure in .env for production; leave unset in development and test.
+if (process.env.SENTRY_DSN) {
+    const Sentry = require('@sentry/node');
+    Sentry.init({ dsn: process.env.SENTRY_DSN, tracesSampleRate: 0.1 });
+}
+
 // Refuse to start in production if any TEST_* security-disabling env vars are set.
 // These vars bypass auth, rate limiting, and username validation — safe only in test runs.
 if (process.env.NODE_ENV !== 'test') {
