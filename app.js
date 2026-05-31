@@ -413,6 +413,7 @@ function deleteActiveAndUserGamesSafely(gameId) {
     }
 
     try {
+        if (activeGames[gameId]) activeGames[gameId].rules = null;
         delete activeGames[gameId];
     } catch (e) {
         console.warn('Game/user no longer exists to delete');
@@ -1255,6 +1256,7 @@ io.on('connection', function (socket) {
         let game = {
             id: generateGameId(),
             board: null,
+            rules: null,
             currentTurn: 'white',
             users: { white: whiteId, black: blackId },
             startedAt: Date.now(),
@@ -1428,6 +1430,7 @@ io.on('connection', function (socket) {
         const game = {
             id: gameId,
             board: null,
+            rules: null,
             currentTurn: 'white',
             users: { white: whiteId, black: blackId },
             startedAt: Date.now(),
@@ -1622,6 +1625,17 @@ io.on('connection', function (socket) {
             if (game.readyPlayers.size === 2) {
                 setPlayerStatus(game.users.white, 'in-game');
                 setPlayerStatus(game.users.black, 'in-game');
+                // Initialize server-side authoritative rules instance for move validation
+                const CR = getClausewitzianRules();
+                if (CR && !game.rules) {
+                    try {
+                        game.rules = new CR(game.initialFEN || undefined);
+                        const maxTurns = game.settings?.matchSettings?.maxTurns;
+                        if (maxTurns) game.rules.set_max_move_number(maxTurns);
+                    } catch (e) {
+                        console.warn('[readyup] ClausewitzianRules init failed:', e.message);
+                    }
+                }
                 const preset = game.settings?.matchSettings?.clockPreset ?? 'untimed';
                 if (preset !== 'untimed' && CLOCK_PRESET_MS[preset]) {
                     const { time, increment } = CLOCK_PRESET_MS[preset];
@@ -2201,12 +2215,48 @@ io.on('connection', function (socket) {
                 }
             }
         }
-        const boardValid = isValidFenString(msg.board);
-        const outMsg = boardValid ? msg : { ...msg, board: undefined };
+        // Server-side move validation — derive authoritative board state rather than trusting client
+        let serverBoard = null;
+        if (game.rules && msg.move && msg.move !== 'pass' && typeof msg.move === 'object') {
+            // Full authority: validate through persistent rules instance
+            const result = game.rules.move({ from: msg.move.from, to: msg.move.to, promotion: msg.move.promotion });
+            if (!result) {
+                socket.emit('autherror', { event: 'move', message: 'illegal move' });
+                return;
+            }
+            serverBoard = game.rules.fen();
+            // Derive captured from server result — never trust msg.move.captured (fixes score manipulation)
+            if (result.captured) msg.move.captured = result.captured;
+            else delete msg.move.captured;
+        } else if (game.rules && msg.move === 'pass') {
+            serverBoard = game.board;
+        } else {
+            // Stateless fallback: instantiate, validate, discard — used when rules not yet initialized
+            const CR = getClausewitzianRules();
+            if (CR && game.board && msg.move && msg.move !== 'pass' && typeof msg.move === 'object') {
+                try {
+                    const tempRules = new CR(game.board);
+                    const result = tempRules.move({ from: msg.move.from, to: msg.move.to, promotion: msg.move.promotion });
+                    if (!result) {
+                        socket.emit('autherror', { event: 'move', message: 'illegal move' });
+                        return;
+                    }
+                    serverBoard = tempRules.fen();
+                    if (result.captured) msg.move.captured = result.captured;
+                    else delete msg.move.captured;
+                } catch (e) {
+                    console.warn('[move] stateless validation failed, falling back to relay:', e.message);
+                    if (msg.board && isValidFenString(msg.board)) serverBoard = msg.board;
+                }
+            } else if (msg.board && isValidFenString(msg.board)) {
+                serverBoard = msg.board;
+            }
+        }
+        const outMsg = serverBoard ? { ...msg, board: serverBoard } : { ...msg, board: undefined };
         socket.to(msg.gameId).emit('move', outMsg);
         if (activeGames[msg.gameId]) {
-            if (boardValid) {
-                activeGames[msg.gameId].board = msg.board;
+            if (serverBoard) {
+                activeGames[msg.gameId].board = serverBoard;
             }
             // Deduct clock time for the player who just moved, then add any increment.
             if (activeGames[msg.gameId].clock) {
