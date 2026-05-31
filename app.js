@@ -1482,7 +1482,7 @@ io.on('connection', function (socket) {
             botGames[gameId] = { color: botColor, difficulty, rules: null, botId, botHalfFEN: botFEN };
 
             // Notify human that "opponent" placed pieces (bot auto-readies)
-            socket.emit('readyup', { userId: botId, gameId });
+            socket.emit('readyup', { userId: botId, gameId, startFEN: botFEN });
         }, 600);
     });
 
