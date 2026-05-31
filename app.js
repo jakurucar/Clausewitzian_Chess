@@ -74,6 +74,7 @@ if (process.env.NODE_ENV !== 'test') {
 
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 
 // Warn at startup if the client bundle is missing — serves nothing otherwise.
 if (!fs.existsSync(path.join(__dirname, 'dist', 'index.html'))) {
@@ -840,7 +841,20 @@ app.post('/admin/tournament/start', express.json(), async (req, res) => {
     if (!process.env.TOURNAMENT_SECRET) {
         return res.status(400).json({ error: 'Tournament secret not configured' });
     }
-    if (req.body.secret !== process.env.TOURNAMENT_SECRET) {
+    const sig = req.headers['x-tournament-sig'];
+    const ts = req.headers['x-tournament-ts'];
+    if (!sig || !ts) {
+        return res.status(403).json({ error: 'Missing X-Tournament-Sig or X-Tournament-Ts header' });
+    }
+    const tsNum = parseInt(ts, 10);
+    if (isNaN(tsNum) || Math.abs(Date.now() / 1000 - tsNum) > 60) {
+        return res.status(403).json({ error: 'Timestamp expired or invalid (60s window)' });
+    }
+    const body = JSON.stringify(req.body);
+    const expected = crypto.createHmac('sha256', process.env.TOURNAMENT_SECRET)
+        .update(`${ts}:${body}`)
+        .digest('hex');
+    if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) {
         return res.status(403).json({ error: 'Forbidden' });
     }
 

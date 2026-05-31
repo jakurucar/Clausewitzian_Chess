@@ -18,6 +18,7 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { EventEmitter } from 'events';
 import { createRequire } from 'module';
+import { createHmac } from 'crypto';
 
 const require = createRequire(import.meta.url);
 
@@ -360,11 +361,19 @@ beforeEach(() => {
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
-async function postTournament(body: Record<string, unknown>) {
+async function postTournament(body: Record<string, unknown>, secret?: string) {
+    const bodyStr = JSON.stringify(body);
+    const ts = Math.floor(Date.now() / 1000).toString();
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (secret) {
+        const sig = createHmac('sha256', secret).update(`${ts}:${bodyStr}`).digest('hex');
+        headers['X-Tournament-Sig'] = sig;
+        headers['X-Tournament-Ts'] = ts;
+    }
     return fetch(`${serverUrl}/admin/tournament/start`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
+        headers,
+        body: bodyStr,
     });
 }
 
@@ -401,7 +410,7 @@ describe('POST /admin/tournament/start — security guards', () => {
         const saved = process.env.TOURNAMENT_SECRET;
         delete process.env.TOURNAMENT_SECRET;
         try {
-            const res = await postTournament({ secret: 'anything', bots: [{ difficulty: 'random' }, { difficulty: 'random' }] });
+            const res = await postTournament({ bots: [{ difficulty: 'random' }, { difficulty: 'random' }] }, 'anything');
             expect(res.status).toBe(400);
             const body = await res.json() as { error: string };
             expect(body.error).toMatch(/not configured/i);
@@ -410,18 +419,20 @@ describe('POST /admin/tournament/start — security guards', () => {
         }
     });
 
-    it('returns 403 when secret does not match', async () => {
-        process.env.TOURNAMENT_SECRET = 'correct-secret';
-        const res = await postTournament({ secret: 'wrong-secret', bots: [{ difficulty: 'random' }, { difficulty: 'random' }] });
-        expect(res.status).toBe(403);
-        const body = await res.json() as { error: string };
-        expect(body.error).toMatch(/forbidden/i);
-    });
-
-    it('returns 403 when secret field is missing entirely', async () => {
+    it('returns 403 when sig header is missing', async () => {
         process.env.TOURNAMENT_SECRET = 'correct-secret';
         const res = await postTournament({ bots: [{ difficulty: 'random' }, { difficulty: 'random' }] });
         expect(res.status).toBe(403);
+        const body = await res.json() as { error: string };
+        expect(body.error).toMatch(/missing/i);
+    });
+
+    it('returns 403 when signature is wrong', async () => {
+        process.env.TOURNAMENT_SECRET = 'correct-secret';
+        const res = await postTournament({ bots: [{ difficulty: 'random' }, { difficulty: 'random' }] }, 'wrong-secret');
+        expect(res.status).toBe(403);
+        const body = await res.json() as { error: string };
+        expect(body.error).toMatch(/forbidden/i);
     });
 });
 
@@ -429,7 +440,7 @@ describe('POST /admin/tournament/start — input validation', () => {
     beforeEach(() => { process.env.TOURNAMENT_SECRET = 'test-secret'; });
 
     it('returns 400 when bots array has only 1 entry', async () => {
-        const res = await postTournament({ secret: 'test-secret', bots: [{ difficulty: 'random' }] });
+        const res = await postTournament({ bots: [{ difficulty: 'random' }] }, 'test-secret');
         expect(res.status).toBe(400);
         const body = await res.json() as { error: string };
         expect(body.error).toMatch(/2.{0,10}4/); // "2–4"
@@ -437,22 +448,20 @@ describe('POST /admin/tournament/start — input validation', () => {
 
     it('returns 400 when bots array has 5 entries', async () => {
         const res = await postTournament({
-            secret: 'test-secret',
             bots: Array.from({ length: 5 }, () => ({ difficulty: 'random' })),
-        });
+        }, 'test-secret');
         expect(res.status).toBe(400);
     });
 
     it('returns 400 when bots is not an array', async () => {
-        const res = await postTournament({ secret: 'test-secret', bots: 'random' });
+        const res = await postTournament({ bots: 'random' }, 'test-secret');
         expect(res.status).toBe(400);
     });
 
     it('returns 400 when a bot has an invalid difficulty', async () => {
         const res = await postTournament({
-            secret: 'test-secret',
             bots: [{ difficulty: 'random' }, { difficulty: 'godmode' }],
-        });
+        }, 'test-secret');
         expect(res.status).toBe(400);
         const body = await res.json() as { error: string };
         expect(body.error).toMatch(/invalid difficulty/i);
@@ -460,28 +469,25 @@ describe('POST /admin/tournament/start — input validation', () => {
 
     it('returns 400 when gamesPerMatchup is 0', async () => {
         const res = await postTournament({
-            secret: 'test-secret',
             bots: [{ difficulty: 'random' }, { difficulty: 'minimax' }],
             gamesPerMatchup: 0,
-        });
+        }, 'test-secret');
         expect(res.status).toBe(400);
     });
 
     it('returns 400 when gamesPerMatchup exceeds 10', async () => {
         const res = await postTournament({
-            secret: 'test-secret',
             bots: [{ difficulty: 'random' }, { difficulty: 'minimax' }],
             gamesPerMatchup: 11,
-        });
+        }, 'test-secret');
         expect(res.status).toBe(400);
     });
 
     it('returns 400 when gamesPerMatchup is a non-integer float', async () => {
         const res = await postTournament({
-            secret: 'test-secret',
             bots: [{ difficulty: 'random' }, { difficulty: 'minimax' }],
             gamesPerMatchup: 1.5,
-        });
+        }, 'test-secret');
         expect(res.status).toBe(400);
     });
 });
@@ -491,10 +497,9 @@ describe('POST /admin/tournament/start — happy path', () => {
 
     it('runs a 2-bot tournament and returns correct shape', async () => {
         const res = await postTournament({
-            secret: 'test-secret',
             bots: [{ difficulty: 'random' }, { difficulty: 'minimax' }],
             gamesPerMatchup: 1,
-        });
+        }, 'test-secret');
 
         expect(res.status).toBe(200);
         const body = await res.json() as {
@@ -524,10 +529,9 @@ describe('POST /admin/tournament/start — happy path', () => {
 
     it('writes the tournament record to the tournaments collection', async () => {
         const res = await postTournament({
-            secret: 'test-secret',
             bots: [{ difficulty: 'random' }, { difficulty: 'minimax' }],
             gamesPerMatchup: 1,
-        });
+        }, 'test-secret');
         expect(res.status).toBe(200);
         const { tournamentId } = await res.json() as { tournamentId: string };
 
@@ -546,10 +550,9 @@ describe('POST /admin/tournament/start — happy path', () => {
 
     it('each result in the results array has the expected fields', async () => {
         const res = await postTournament({
-            secret: 'test-secret',
             bots: [{ difficulty: 'random' }, { difficulty: 'minimax' }],
             gamesPerMatchup: 1,
-        });
+        }, 'test-secret');
         const { tournamentId } = await res.json() as { tournamentId: string };
         const doc = await (await fetch(`${serverUrl}/api/tournament/${tournamentId}`)).json() as {
             results: Array<{
@@ -570,10 +573,9 @@ describe('POST /admin/tournament/start — happy path', () => {
 
     it('games from the tournament are written to the games collection (leaderboard picks them up)', async () => {
         await postTournament({
-            secret: 'test-secret',
             bots: [{ difficulty: 'random' }, { difficulty: 'minimax' }],
             gamesPerMatchup: 1,
-        });
+        }, 'test-secret');
 
         // The leaderboard endpoint reads from the games collection
         const lbRes = await getLeaderboard();
@@ -585,10 +587,9 @@ describe('POST /admin/tournament/start — happy path', () => {
 
     it('gamesPerMatchup=2 with 2 bots produces 4 games', async () => {
         const res = await postTournament({
-            secret: 'test-secret',
             bots: [{ difficulty: 'random' }, { difficulty: 'minimax' }],
             gamesPerMatchup: 2,
-        });
+        }, 'test-secret');
         expect(res.status).toBe(200);
         const body = await res.json() as { gameCount: number };
         expect(body.gameCount).toBe(4); // 2 matchup pairs × 2 games each
@@ -609,10 +610,9 @@ describe('GET /api/tournament', () => {
     it('returns tournament summary list after a tournament is run', async () => {
         process.env.TOURNAMENT_SECRET = 'test-secret';
         await postTournament({
-            secret: 'test-secret',
             bots: [{ difficulty: 'random' }, { difficulty: 'minimax' }],
             gamesPerMatchup: 1,
-        });
+        }, 'test-secret');
 
         const res = await fetch(`${serverUrl}/api/tournament`);
         expect(res.status).toBe(200);
@@ -646,10 +646,9 @@ describe('GET /api/tournament/:id', () => {
     it('returns the full tournament document for a known ID', async () => {
         process.env.TOURNAMENT_SECRET = 'test-secret';
         const createRes = await postTournament({
-            secret: 'test-secret',
             bots: [{ difficulty: 'random' }, { difficulty: 'minimax' }],
             gamesPerMatchup: 1,
-        });
+        }, 'test-secret');
         const { tournamentId } = await createRes.json() as { tournamentId: string };
 
         const res = await fetch(`${serverUrl}/api/tournament/${tournamentId}`);
