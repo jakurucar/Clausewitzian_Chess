@@ -17,13 +17,14 @@ socket.on('sessionToken', (token) => {
   sessionStorage.setItem('sessionToken', token);
 });
 
-// L-08: on reconnect, re-authenticate if we have a stored playerName and the
-// user is not on the login page (i.e. they refreshed mid-session).
-// sessionStorage is tab-scoped, so this reads the correct player's name (B-10).
-socket.on('reconnect', () => {
+// On reconnect, re-bind to the existing server session via 'rejoin' rather than
+// 'login' — the server's login handler rejects duplicate usernames, so reconnecting
+// players need a separate path. socket.io.on (Manager-level) fires in Socket.io 4.x;
+// socket.on('reconnect') does not.
+socket.io.on('reconnect', () => {
   const storedName = sessionStorage.getItem('playerName');
   if (storedName && window.location.pathname !== '/login') {
-    socket.emit('login', storedName);
+    socket.emit('rejoin', { userId: storedName });
   }
 });
 

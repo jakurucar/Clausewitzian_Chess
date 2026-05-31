@@ -1219,6 +1219,22 @@ io.on('connection', function (socket) {
         // Login audit removed — part of MongoDB consolidation
     });
 
+    // Re-bind a reconnected socket to an existing user session and game room.
+    // Uses a separate event from 'login' so doLogin's duplicate-username guard doesn't
+    // reject the reconnecting player who is already in users[].
+    socket.on('rejoin', function (msg) {
+        if (!msg || typeof msg !== 'object') return;
+        const userId = typeof msg.userId === 'string' ? msg.userId.trim() : '';
+        if (!userId) return;
+        if (!users[userId]) return; // no server-side session to rejoin
+        socket.userId = userId;
+        const activeGameId = Object.keys(users[userId].games || {}).find((gId) => activeGames[gId]);
+        if (activeGameId) {
+            socket.gameId = activeGameId;
+            socket.join(activeGameId);
+        }
+    });
+
     // When user leaves game and joins the lobby
     socket.on('lobby', function (userId) {
         if (isRateLimited(socket, 'lobby', 5, 60000)) return;
