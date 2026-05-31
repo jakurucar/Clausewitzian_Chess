@@ -123,3 +123,7 @@ export async function getStockfishMove(fen: string, timeMs: number): Promise<Mov
 export function closeStockfish(): void {
   killProc();
 }
+
+export function isStockfishAvailable(): boolean {
+  return fs.existsSync(resolveBinaryPath());
+}

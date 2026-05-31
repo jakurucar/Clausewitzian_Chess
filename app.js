@@ -1432,7 +1432,19 @@ io.on('connection', function (socket) {
         if (isRateLimited(socket, 'playvsbot', 3, 60000)) return;
 
         const VALID_DIFFICULTIES = ['random', 'minimax', 'stockfish', 'impcatcher'];
-        const difficulty = VALID_DIFFICULTIES.includes(msg && msg.difficulty) ? msg.difficulty : 'random';
+        let difficulty = VALID_DIFFICULTIES.includes(msg && msg.difficulty) ? msg.difficulty : 'random';
+        if (difficulty === 'stockfish') {
+            try {
+                const { isStockfishAvailable } = require('./dist/ai/stockfish');
+                if (!isStockfishAvailable()) {
+                    difficulty = 'minimax';
+                    socket.emit('botDifficultyDowngraded', { requested: 'stockfish', actual: 'minimax', reason: 'Hard bot unavailable on this server.' });
+                }
+            } catch {
+                difficulty = 'minimax';
+                socket.emit('botDifficultyDowngraded', { requested: 'stockfish', actual: 'minimax', reason: 'Hard bot unavailable on this server.' });
+            }
+        }
 
         const botId = 'bot-' + randomBotName() + '-' + uuidv4().slice(0, 6);
 

@@ -189,6 +189,15 @@ export default function Play() {
     return () => socket.off('opponentdropped', onDrop);
   }, [gameId]);
 
+  useEffect(() => {
+    const onDowngrade = () => {
+      setToastMessage('Hard bot unavailable — playing at Intermediate difficulty instead.');
+      setToastVisible(true);
+    };
+    socket.on('botDifficultyDowngraded', onDowngrade);
+    return () => socket.off('botDifficultyDowngraded', onDowngrade);
+  }, []);
+
   // C6: quick-chat — show incoming emoji, auto-clear after 4s.
   useEffect(() => {
     const onChat = (msg) => {
