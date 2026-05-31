@@ -72,6 +72,14 @@ if (process.env.NODE_ENV !== 'test') {
     }
 }
 
+const fs = require('fs');
+const path = require('path');
+
+// Warn at startup if the client bundle is missing — serves nothing otherwise.
+if (!fs.existsSync(path.join(__dirname, 'dist', 'index.html'))) {
+    console.warn('[startup] WARNING: dist/index.html not found — run "npm run build:client" before starting.');
+}
+
 let express = require('express');
 const util = require('util');
 const { v4: uuidv4 } = require('uuid');
