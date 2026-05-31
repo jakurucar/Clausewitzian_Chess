@@ -3768,6 +3768,9 @@ describe('playvsbot — bot game flow', () => {
 const CK = 'Clk'; // test prefix
 
 describe('clock — initialization', () => {
+    beforeEach(() => { process.env.TEST_COLOR = 'inviter'; });
+    afterEach(() => { delete process.env.TEST_COLOR; });
+
     it('clockSync emitted to both players when timed preset is set before readyup', async () => {
         const { inviter, invitee, gameId } = await startGame(`${CK}_Init1_A`, `${CK}_Init1_B`);
         try {
@@ -3817,6 +3820,9 @@ describe('clock — initialization', () => {
 });
 
 describe('clock — move decrements timer', () => {
+    beforeEach(() => { process.env.TEST_COLOR = 'inviter'; });
+    afterEach(() => { delete process.env.TEST_COLOR; });
+
     it('clockSync emitted after a move in a timed game with updated times', async () => {
         const { inviter, invitee, gameId } = await startGame(`${CK}_Move1_A`, `${CK}_Move1_B`);
         try {
@@ -3865,6 +3871,9 @@ describe('clock — move decrements timer', () => {
 });
 
 describe('clock — flag event', () => {
+    beforeEach(() => { process.env.TEST_COLOR = 'inviter'; });
+    afterEach(() => { delete process.env.TEST_COLOR; });
+
     it('flag ends the game when clock is expired', async () => {
         const { inviter, invitee, gameId } = await startGame(`${CK}_Flag1_A`, `${CK}_Flag1_B`);
         try {

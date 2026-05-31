@@ -3,8 +3,8 @@
  *
  * Spins up its own isolated server with enhanced stubs:
  *   - mongo stub: stores docs in-memory, returns them on find() / findOne()
- *   - ClausewitzianRules stub: game_over() returns true so bot-vs-bot games
- *     terminate after exactly one half-move (fast, deterministic)
+ *   - ClausewitzianRules stub: game_over() honors set_max_move_number; games run
+ *     for maxTurns (20) half-moves then end as draws (fast, deterministic)
  *   - dist/ai/index stub: getBotMove always returns { from:'e2', to:'e4' }
  *   - dist/game/fog stub: getVisibleFEN is identity (no fog transform)
  *
@@ -272,19 +272,24 @@ const makeModule = (resolvedPath: string, exports: unknown) => ({
     ) as NodeJS.Module;
 
     // ClausewitzianRules: enhanced stub with all methods runBotVsBotGame needs.
-    // game_over() returns true → loop terminates after the first move check (fast).
+    // game_over() honors set_max_move_number — games run for maxTurns half-moves
+    // (default 20 from DEFAULT_MATCH_SETTINGS) then end as draws (no king captures
+    // since move() returns {} with no captured field).
     class ClausewitzianRulesStub {
         _turn = 'w';
-        constructor(_fen?: string) { this._turn = 'w'; }
+        _halfMoves = 0;
+        _maxMoves = Infinity;
+        constructor(_fen?: string) { this._turn = 'w'; this._halfMoves = 0; }
         turn() { return this._turn; }
         move(_m: unknown) {
             this._turn = this._turn === 'w' ? 'b' : 'w';
+            this._halfMoves++;
             return {}; // no `captured` field → no king-capture branch
         }
         inCheck() { return false; }
         fen() { return '8/8/8/8/8/8/8/8 w - - 0 1'; }
-        set_max_move_number(_n: number) { /* noop */ }
-        game_over() { return true; } // terminates loop immediately after first move
+        set_max_move_number(n: number) { this._maxMoves = n; }
+        game_over() { return this._halfMoves >= this._maxMoves; }
         moves() { return [{ san: 'e4', from: 'e2', to: 'e4' }]; }
         getKings() { return { w: { square: 'e1' }, b: { square: 'e8' } }; }
     }
@@ -512,7 +517,7 @@ describe('POST /admin/tournament/start — happy path', () => {
             expect(typeof s.wins).toBe('number');
             expect(typeof s.losses).toBe('number');
             expect(typeof s.draws).toBe('number');
-            // with game_over() returning true immediately → all games are draws
+            // stub move() never returns a captured king → all games end as draws
             expect(s.wins + s.losses + s.draws).toBeGreaterThanOrEqual(0);
         }
     });
