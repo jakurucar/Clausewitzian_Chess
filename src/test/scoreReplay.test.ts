@@ -17,8 +17,8 @@ describe('replayAndValidate — empty move list', () => {
     expect(r.kingCapture).toBe(false);
     expect(r.material.white).toBe(0);
     expect(r.material.black).toBe(0);
-    expect(r.pieces.white).toBe(16);
-    expect(r.pieces.black).toBe(16);
+    expect(r.pieces.white).toBe(0);
+    expect(r.pieces.black).toBe(0);
   });
 });
 
@@ -77,21 +77,21 @@ describe('replayAndValidate — king capture', () => {
 });
 
 describe('replayAndValidate — pieces count', () => {
-  it('starting position has 16 pieces per side', () => {
+  it('no captures gives 0 pieces for both sides', () => {
     const r = replayAndValidate([], ClausewitzianRules);
-    expect(r.pieces.white).toBe(16);
-    expect(r.pieces.black).toBe(16);
+    expect(r.pieces.white).toBe(0);
+    expect(r.pieces.black).toBe(0);
   });
 
-  it('after a pawn capture, one side has 15 pieces', () => {
+  it('after a pawn capture, capturing side has 1 piece capture', () => {
     const moves = [
       { from: 'e2', to: 'e4', san: 'e4' },
       { from: 'd7', to: 'd5', san: 'd5' },
       { from: 'e4', to: 'd5', san: 'exd5', captured: 'p' },
     ];
     const r = replayAndValidate(moves, ClausewitzianRules);
-    expect(r.pieces.white).toBe(16);
-    expect(r.pieces.black).toBe(15);
+    expect(r.pieces.white).toBe(1);
+    expect(r.pieces.black).toBe(0);
   });
 });
 
@@ -115,8 +115,8 @@ describe('replayAndValidate — deviated moves', () => {
       { from: 'e7', to: 'e5', san: 'e5', friction: 'fNn' },
     ];
     const r = replayAndValidate(moves, ClausewitzianRules);
-    expect(r.pieces.white).toBe(16);
-    expect(r.pieces.black).toBe(16);
+    expect(r.pieces.white).toBe(0);
+    expect(r.pieces.black).toBe(0);
   });
 });
 
