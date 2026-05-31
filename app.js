@@ -566,6 +566,16 @@ function handleGameCleanupWithDroppedPlayer(gameId, userId, otherUser) {
     }
 }
 
+// GET /health — liveness + DB readiness check for PaaS platforms
+app.get('/health', async (req, res) => {
+    try {
+        await mongo.db().command({ ping: 1 });
+        res.json({ status: 'ok', db: 'connected' });
+    } catch {
+        res.status(503).json({ status: 'error', db: 'disconnected' });
+    }
+});
+
 // GET /api/game/:id — look up a completed game by its ID
 app.get('/api/game/:id', async (req, res) => {
     const { id } = req.params;
