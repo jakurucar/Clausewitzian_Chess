@@ -1729,6 +1729,26 @@ io.on('connection', function (socket) {
             socket.emit('autherror', { event: 'gameover', message: 'not a participant in this game' });
             return;
         }
+        const game = activeGames[msg.gameId];
+        if (!game) return;
+        // Race guard — if another gameover for this game is already being processed, drop this one
+        if (game.ending) return;
+        game.ending = true;
+
+        // Server-side win verification — validate the claimed end condition against authoritative state.
+        // resign and opponent_dropped are voluntary/forced endings that don't assert a board win condition.
+        const UNVERIFIED_REASONS = new Set(['resign', 'opponent_dropped']);
+        if (game.rules && !UNVERIFIED_REASONS.has(msg.reason)) {
+            const isOver = game.rules.game_over();
+            const kings = typeof game.rules.getKings === 'function' ? game.rules.getKings() : null;
+            const kingGone = kings && (kings.w === null || kings.b === null);
+            if (!isOver && !kingGone) {
+                socket.emit('autherror', { event: 'gameover', message: 'game is not over' });
+                game.ending = false;
+                return;
+            }
+        }
+
         // Bot game cleanup
         if (botGames[msg.gameId]) {
             const botId = botGames[msg.gameId].botId;
@@ -1737,13 +1757,8 @@ io.on('connection', function (socket) {
         }
         socket.to(msg.gameId).emit('gameover', msg);
         io.to('spectator:' + msg.gameId).emit('gameover', msg);
-        if (!activeGames[msg.gameId]) return;
-        if (isValidFenString(msg.board)) {
-            activeGames[msg.gameId].board = msg.board;
-        }
         console.log('Game Over: ', msg);
 
-        const game = activeGames[msg.gameId];
         if (game) {
             const endedAt = Date.now();
             // Validate vcMetrics shape — client-supplied, so type-check each field.
