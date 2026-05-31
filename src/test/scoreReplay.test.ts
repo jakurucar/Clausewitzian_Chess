@@ -136,11 +136,32 @@ describe('detectMismatches — clean match', () => {
 });
 
 describe('detectMismatches — king capture mismatch', () => {
-  it('flags when client claims king capture but replay disagrees', () => {
+  it('flags when client claims king capture (number 1) but replay disagrees', () => {
     const replayed = { threeCheck: { white: 0, black: 0 }, kingCapture: false, material: { white: 0, black: 0 }, pieces: { white: 16, black: 16 } };
     const reported = { KINGCAPTURE: 1, THREECHECK: 0, MATERIAL: 0, PIECES: 16, pColor: 'white' };
     const m = detectMismatches(replayed, reported);
     expect(m.some(s => s.includes('KINGCAPTURE'))).toBe(true);
+  });
+
+  it('flags when client claims king capture (boolean true) but replay disagrees', () => {
+    const replayed = { threeCheck: { white: 0, black: 0 }, kingCapture: false, material: { white: 0, black: 0 }, pieces: { white: 16, black: 16 } };
+    const reported = { KINGCAPTURE: true, THREECHECK: 0, MATERIAL: 0, PIECES: 16, pColor: 'white' };
+    const m = detectMismatches(replayed, reported);
+    expect(m.some(s => s.includes('KINGCAPTURE'))).toBe(true);
+  });
+
+  it('does not flag when client boolean false matches replay false', () => {
+    const replayed = { threeCheck: { white: 0, black: 0 }, kingCapture: false, material: { white: 0, black: 0 }, pieces: { white: 16, black: 16 } };
+    const reported = { KINGCAPTURE: false, THREECHECK: 0, MATERIAL: 0, PIECES: 16, pColor: 'white' };
+    const m = detectMismatches(replayed, reported);
+    expect(m.some(s => s.includes('KINGCAPTURE'))).toBe(false);
+  });
+
+  it('does not flag when client boolean true matches replay true', () => {
+    const replayed = { threeCheck: { white: 0, black: 0 }, kingCapture: true, material: { white: 0, black: 0 }, pieces: { white: 16, black: 16 } };
+    const reported = { KINGCAPTURE: true, THREECHECK: 0, MATERIAL: 0, PIECES: 16, pColor: 'white' };
+    const m = detectMismatches(replayed, reported);
+    expect(m.some(s => s.includes('KINGCAPTURE'))).toBe(false);
   });
 });
 

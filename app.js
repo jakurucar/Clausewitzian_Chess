@@ -1446,11 +1446,10 @@ io.on('connection', function (socket) {
 
         socket.join(gameId);
 
-        // Notify human and lobby
+        // Notify human and lobby — same shape as multiplayer joingame so useLobbyEvents.js can read game.id and game.users
         socket.emit('joingame', {
-            gameId,
+            game: { id: gameId, users: game.users },
             color: humanColor,
-            opponentName: botId,
             isBot: true,
         });
         io.emit('gameadd', {
@@ -1693,7 +1692,7 @@ io.on('connection', function (socket) {
     });
 
     // A game ending condition was met
-    socket.on('gameover', function (msg) {
+    socket.on('gameover', async function (msg) {
         if (msg.userId !== socket.userId) {
             socket.emit('autherror', { event: 'gameover', message: 'userId mismatch' });
             console.warn(
@@ -1780,7 +1779,7 @@ io.on('connection', function (socket) {
                 createdAt: new Date(),
                 ...validateMoveIntegrity(game.initialFEN || null, gameMoves),
             };
-            persistToMongoDB('games', fullRecord);
+            await persistToMongoDB('games', fullRecord);
             (async () => {
                 try {
                     const count = await mongo.db().collection('games').countDocuments();
@@ -2016,7 +2015,7 @@ io.on('connection', function (socket) {
         if (path) {
             const topKey = path.split('.')[0];
             if (topKey === 'matchSettings') {
-                settings.matchSettings = { maxTurns: 20, maxBudget: 42, fullFog: false };
+                settings.matchSettings = { ...DEFAULT_MATCH_SETTINGS };
                 settings.proposed.matchSettings = null;
             } else if (topKey === 'pieceCapabilities') {
                 settings.pieceCapabilities = null;
@@ -2026,7 +2025,7 @@ io.on('connection', function (socket) {
             delete settings.markValues[path];
             delete settings.lastProposedBy[path];
         } else {
-            settings.matchSettings = { maxTurns: 20, maxBudget: 42, fullFog: false };
+            settings.matchSettings = { ...DEFAULT_MATCH_SETTINGS };
             settings.pieceCapabilities = null;
             settings.marks = {};
             settings.markValues = {};
@@ -2216,13 +2215,13 @@ io.on('connection', function (socket) {
                 s.emit('gameupdate', {
                     gameId: g.id,
                     moveCount: g.moveCount,
-                    maxTurns: g.settings.matchSettings.maxTurns,
+                    maxTurns: g.settings?.matchSettings?.maxTurns ?? null,
                 });
             });
             io.to('spectator:' + g.id).emit('gameupdate', {
                 gameId: g.id,
                 moveCount: g.moveCount,
-                maxTurns: g.settings.matchSettings.maxTurns,
+                maxTurns: g.settings?.matchSettings?.maxTurns ?? null,
             });
         }
         console.log('Move Complete: ', msg);
@@ -2424,7 +2423,7 @@ io.on('connection', function (socket) {
             id: g.id,
             users: g.users,
             moveCount: g.moveCount,
-            maxTurns: g.settings.matchSettings.maxTurns,
+            maxTurns: g.settings?.matchSettings?.maxTurns ?? null,
             startedAt: g.startedAt,
         }));
         socket.emit('activeGamesList', gameList);

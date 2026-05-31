@@ -3608,21 +3608,20 @@ describe('playvsbot — bot game flow', () => {
         const socket = await connectAndLogin(`${U}_JoinBot1`);
 
         const joinPromise = waitForEvent<{
-            gameId: string;
+            game: { id: string; users: { white: string; black: string } };
             color: string;
             isBot: boolean;
-            opponentName: string;
         }>(socket, 'joingame', 4000);
 
         socket.emit('playvsbot', { difficulty: 'random' });
 
         const joinPayload = await joinPromise;
         expect(joinPayload.isBot).toBe(true);
-        expect(typeof joinPayload.gameId).toBe('string');
-        expect(joinPayload.gameId.length).toBeGreaterThan(0);
+        expect(typeof joinPayload.game.id).toBe('string');
+        expect(joinPayload.game.id.length).toBeGreaterThan(0);
         expect(['white', 'black']).toContain(joinPayload.color);
 
-        socket.emit('tolobby', { userId: `${U}_JoinBot1`, gameId: joinPayload.gameId });
+        socket.emit('tolobby', { userId: `${U}_JoinBot1`, gameId: joinPayload.game.id });
         socket.disconnect();
     });
 
@@ -3657,7 +3656,7 @@ describe('playvsbot — bot game flow', () => {
             // Capture joingame and readyup in parallel — joingame fires immediately,
             // bot readyup fires 600ms later.
             const joinPromise = waitForEvent<{
-                gameId: string;
+                game: { id: string; users: { white: string; black: string } };
                 color: string;
                 isBot: boolean;
             }>(socket, 'joingame', 4000);
@@ -3665,7 +3664,7 @@ describe('playvsbot — bot game flow', () => {
             socket.emit('playvsbot', { difficulty: 'random' });
 
             const joinPayload = await joinPromise;
-            const gameId = joinPayload.gameId;
+            const gameId = joinPayload.game.id;
             const humanColor = joinPayload.color;
 
             if (humanColor !== 'white') {
