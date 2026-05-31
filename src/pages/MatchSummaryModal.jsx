@@ -71,7 +71,7 @@ export default function MatchSummaryModal() {
   }, [opponentName]);
 
   function handleRematch() {
-    socket.emit('sendinvite', { to: opponentName });
+    socket.emit('sendinvite', opponentName);
     rematchTimerRef.current = setTimeout(() => {
       setShowRematchToast(true);
     }, 4000);
