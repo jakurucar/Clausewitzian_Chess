@@ -34,6 +34,26 @@
  */
 require('dotenv').config();
 
+// Startup env var validation — fail fast with a clear message rather than silent misbehavior.
+// Skipped in test environment where minimal config is intentional.
+if (process.env.NODE_ENV !== 'test') {
+    const envErrors = [];
+    const hasMongoDB = process.env.MONGO_URI || (process.env.DB_USER && process.env.DB_PASS);
+    if (!hasMongoDB) {
+        envErrors.push('DB config missing: set MONGO_URI (Atlas) or both DB_USER and DB_PASS (local)');
+    }
+    const port = parseInt(process.env.PORT, 10);
+    if (process.env.PORT && (isNaN(port) || port < 1 || port > 65535)) {
+        envErrors.push(`PORT="${process.env.PORT}" is not a valid port number`);
+    }
+    if (envErrors.length > 0) {
+        console.error('[startup] Cannot start — missing or invalid configuration:');
+        envErrors.forEach((e) => console.error('  -', e));
+        console.error('  See .env.example for required variables.');
+        process.exit(1);
+    }
+}
+
 // Sentry error monitoring — active only when SENTRY_DSN is set.
 // Configure in .env for production; leave unset in development and test.
 if (process.env.SENTRY_DSN) {
