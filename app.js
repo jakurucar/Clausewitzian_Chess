@@ -2365,20 +2365,28 @@ io.on('connection', function (socket) {
         const game = activeGames[msg.gameId];
         if (!game || !game.clock) return;
 
-        // Re-compute remaining time server-side to validate the flag claim.
+        // Determine which color is being flagged.
+        // Explicit msg.color lets either player flag the opponent's expired clock.
+        // Falls back to the sender's own color for backward compatibility with clients
+        // that self-report their own expiry without specifying a color.
+        const VALID_COLORS = new Set(['white', 'black']);
+        const flaggedColor = VALID_COLORS.has(msg.color) ? msg.color : playerColor;
+
+        // Re-compute remaining time server-side for the flagged color.
         const clk = game.clock;
         const now = Date.now();
-        let remaining = clk[playerColor];
+        let remaining = clk[flaggedColor];
         if (clk.lastMoveAt !== null) {
             remaining = Math.max(0, remaining - (now - clk.lastMoveAt));
         }
-        // Allow up to 1s of client/server skew — reject obviously invalid flag claims.
+        // Allow up to 1s of client/server skew — reject flag claims where clock hasn't expired.
         if (remaining > 1000) return;
 
-        io.to(msg.gameId).emit('gameover', { userId: msg.userId, gameId: msg.gameId, reason: 'flag', winner: playerColor === 'white' ? 'black' : 'white' });
+        const winner = flaggedColor === 'white' ? 'black' : 'white';
+        io.to(msg.gameId).emit('gameover', { userId: msg.userId, gameId: msg.gameId, reason: 'flag', winner });
         io.to('spectator:' + msg.gameId).emit('gameover', { gameId: msg.gameId, reason: 'flag' });
         deleteActiveAndUserGamesSafely(msg.gameId);
-        console.log(`flag: ${playerColor} ran out of time in game ${msg.gameId}`);
+        console.log(`flag: ${flaggedColor} ran out of time in game ${msg.gameId}`);
     });
 
     socket.on('sendscores', function (msg) {
