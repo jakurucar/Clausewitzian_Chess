@@ -50,6 +50,10 @@ export class ClausewitzianRules {
     this.maxMoveNumber = max_num === 'Inf' ? INF_MOVES : max_num;
   }
 
+  get_max_move_number(): number {
+    return this.maxMoveNumber;
+  }
+
   get_move_number(): number {
     return this.moveNumber;
   }

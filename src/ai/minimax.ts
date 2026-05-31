@@ -40,9 +40,11 @@ function negamax(
   const moves = legalMoves(rules);
   if (moves.length === 0) return 0;
 
+  const maxMoves = rules.get_max_move_number();
   let best = -Infinity;
   for (const m of moves) {
     const clone = new (rules.constructor as new (fen: string) => ClausewitzianRules)(rules.fen());
+    clone.set_max_move_number(maxMoves);
     clone.move({ from: m.from, to: m.to });
     const score = -negamax(clone, depth - 1, -beta, -alpha, opp);
     if (score > best) best = score;
@@ -67,8 +69,10 @@ export function getBestMove(
   const alpha = -Infinity;
   const beta = Infinity;
 
+  const maxMoves = rules.get_max_move_number();
   for (const m of moves) {
     const clone = new (rules.constructor as new (fen: string) => ClausewitzianRules)(rules.fen());
+    clone.set_max_move_number(maxMoves);
     clone.move({ from: m.from, to: m.to });
     const score = -negamax(clone, depth - 1, -beta, -alpha, opp);
     if (score > bestScore) {
