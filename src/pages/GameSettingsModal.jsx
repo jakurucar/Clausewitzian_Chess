@@ -500,6 +500,7 @@ export default function GameSettingsModal({ onClose }) {
   const [budget, setBudget]           = useState(maxBudget ?? 42);
   const [activePreset, setActivePreset] = useState(() => detectMatchPreset(maxTurns ?? 20, maxBudget ?? 42) ?? 'standard');
   const [fullFog, setFullFog]         = useState(false);
+  const [preFogCaps, setPreFogCaps]   = useState(null);
   const [localMaxVCs, setLocalMaxVCs] = useState(storeMaxVCs ?? 1);
   const [localClockPreset, setLocalClockPreset] = useState(storeClockPreset ?? 'untimed');
 
@@ -629,6 +630,21 @@ export default function GameSettingsModal({ onClose }) {
   function handleFullFogChange(ff) {
     setFullFog(ff);
     emitMatchUpdate(turns, budget, ff, localMaxVCs, localClockPreset);
+    if (ff) {
+      // Save current caps and override all viewRange to 1
+      setPreFogCaps(deepCopy(caps));
+      const fogCaps = deepCopy(caps);
+      Object.keys(fogCaps).forEach((k) => { fogCaps[k].viewRange = 1; });
+      setCaps(fogCaps);
+      setPieceCapabilities(fogCaps);
+      emitPieceUpdate(fogCaps);
+    } else if (preFogCaps) {
+      // Restore caps from before fullFog was applied
+      setCaps(preFogCaps);
+      setPieceCapabilities(preFogCaps);
+      emitPieceUpdate(preFogCaps);
+      setPreFogCaps(null);
+    }
   }
 
   function handleMaxVCsChange(v) {
