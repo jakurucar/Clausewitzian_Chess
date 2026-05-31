@@ -37,6 +37,9 @@ const dbPort = parseInt(process.env.DB_PORT, 10) || 27017;
 const dbUser = process.env.DB_USER;
 const dbPass = process.env.DB_PASS;
 const dbName = process.env.DB_NAME || 'dcchess';
+// MONGO_URI takes precedence — required for Atlas (mongodb+srv://) and other managed hosts.
+// When absent, URI is built from DB_USER/DB_PASS/DB_HOST/DB_PORT/DB_NAME for local dev.
+const MONGO_URI = process.env.MONGO_URI;
 
 // TLS options — enabled when DB_TLS=true.
 // See docs/mongodb-tls.md for cert generation and Docker setup.
@@ -62,12 +65,17 @@ let _client;
 
 module.exports = {
   init: async function (callback) {
-    if (!dbUser || !dbPass) {
-      return callback(new Error(
-        'DB_USER and DB_PASS must be set in .env — unauthenticated MongoDB connections are not permitted'
-      ));
+    let authedUri;
+    if (MONGO_URI) {
+      authedUri = MONGO_URI;
+    } else {
+      if (!dbUser || !dbPass) {
+        return callback(new Error(
+          'Set MONGO_URI (Atlas / managed hosts) or DB_USER + DB_PASS (local dev) in .env'
+        ));
+      }
+      authedUri = `mongodb://${encodeURIComponent(dbUser)}:${encodeURIComponent(dbPass)}@${dbHost}:${dbPort}/${dbName}`;
     }
-    const authedUri = `mongodb://${encodeURIComponent(dbUser)}:${encodeURIComponent(dbPass)}@${dbHost}:${dbPort}/${dbName}`;
     console.log('Initializing Mongo connection... please wait...');
     const hrstart = process.hrtime();
     const tlsOpts = buildTlsOptions();
