@@ -237,6 +237,17 @@ let mongoUtil = require('./database/mongo');
 // This will be the reference to the mongo database connection when initialized below
 let mongo;
 
+// Strip prototype-polluting keys from incoming socket payloads.
+// Full per-handler schema validation is tracked as a future task alongside the app.js → TypeScript migration.
+const PROTO_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+function sanitize(msg) {
+    if (!msg || typeof msg !== 'object') return msg;
+    for (const key of Object.keys(msg)) {
+        if (PROTO_KEYS.has(key)) delete msg[key];
+    }
+    return msg;
+}
+
 let lobbyUsers = {};
 let users = {};
 let activeGames = {};
@@ -1659,6 +1670,7 @@ io.on('connection', function (socket) {
 
     socket.on('readyup', function (msg) {
         if (!msg || typeof msg !== 'object') return;
+        sanitize(msg);
         if (msg.userId !== socket.userId) {
             socket.emit('autherror', { event: 'readyup', message: 'userId mismatch' });
             console.warn(`Auth violation: socket ${socket.id} claimed userId ${msg.userId}, bound to ${socket.userId}`);
@@ -1933,6 +1945,7 @@ io.on('connection', function (socket) {
     // A user submitted a configuration change
     socket.on('configupdate', function (msg) {
         if (!msg || typeof msg !== 'object') return;
+        sanitize(msg);
         if (msg.userId !== socket.userId) {
             socket.emit('autherror', { event: 'configupdate', message: 'userId mismatch' });
             console.warn(
@@ -1952,6 +1965,7 @@ io.on('connection', function (socket) {
     // A user submitted an admin configuration change
     socket.on('adminupdate', function (msg) {
         if (!msg || typeof msg !== 'object') return;
+        sanitize(msg);
         if (msg.userId !== socket.userId) {
             socket.emit('autherror', { event: 'adminupdate', message: 'userId mismatch' });
             console.warn(
@@ -2287,6 +2301,7 @@ io.on('connection', function (socket) {
     // A user moves a piece
     socket.on('move', function (msg) {
         if (!msg || typeof msg !== 'object') return;
+        sanitize(msg);
         if (isRateLimited(socket, 'move', 60, 60000)) return;
         if (msg.userId !== socket.userId) {
             socket.emit('autherror', { event: 'move', message: 'userId mismatch' });
