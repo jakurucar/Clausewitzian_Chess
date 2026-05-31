@@ -3760,3 +3760,189 @@ describe('playvsbot — bot game flow', () => {
         socket.disconnect();
     });
 });
+
+// ─── Clock integration tests ─────────────────────────────────────────────────
+// Covers: clock initialization on readyup, clockSync after move,
+// flag → gameover flow, and guard against spurious flag on untimed games.
+
+const CK = 'Clk'; // test prefix
+
+describe('clock — initialization', () => {
+    it('clockSync emitted to both players when timed preset is set before readyup', async () => {
+        const { inviter, invitee, gameId } = await startGame(`${CK}_Init1_A`, `${CK}_Init1_B`);
+        try {
+            // Propose bullet preset; inviter auto-marks ok.
+            inviter.emit('settingsUpdate', {
+                userId: `${CK}_Init1_A`, gameId,
+                path: 'matchSettings',
+                value: { maxTurns: 20, maxBudget: 42, fullFog: false, maxVCs: 1, clockPreset: 'bullet' },
+            });
+            await Promise.all([waitForEvent(inviter, 'settingsState'), waitForEvent(invitee, 'settingsState')]);
+
+            // Invitee agrees → settings promoted to live.
+            invitee.emit('settingsReadyUp', { userId: `${CK}_Init1_B`, gameId });
+            await Promise.all([waitForEvent(inviter, 'settingsState'), waitForEvent(invitee, 'settingsState')]);
+
+            // Both players do readyup — clock should init and clockSync should fire.
+            const startFEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+            const syncPromise = waitForEvent<{ white: number; black: number }>(inviter, 'clockSync', 4000);
+            inviter.emit('readyup', { userId: `${CK}_Init1_A`, gameId, startFEN });
+            invitee.emit('readyup', { userId: `${CK}_Init1_B`, gameId, startFEN });
+
+            const sync = await syncPromise;
+            const bulletMs = 3 * 60 * 1000;
+            expect(sync.white).toBe(bulletMs);
+            expect(sync.black).toBe(bulletMs);
+        } finally {
+            inviter.disconnect(); invitee.disconnect();
+        }
+    });
+
+    it('no clockSync emitted for untimed games on readyup', async () => {
+        const { inviter, invitee, gameId } = await startGame(`${CK}_Untimed1_A`, `${CK}_Untimed1_B`);
+        try {
+            let syncReceived = false;
+            inviter.once('clockSync', () => { syncReceived = true; });
+
+            const startFEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+            inviter.emit('readyup', { userId: `${CK}_Untimed1_A`, gameId, startFEN });
+            invitee.emit('readyup', { userId: `${CK}_Untimed1_B`, gameId, startFEN });
+
+            await new Promise<void>((r) => setTimeout(r, 300));
+            expect(syncReceived).toBe(false);
+        } finally {
+            inviter.disconnect(); invitee.disconnect();
+        }
+    });
+});
+
+describe('clock — move decrements timer', () => {
+    it('clockSync emitted after a move in a timed game with updated times', async () => {
+        const { inviter, invitee, gameId } = await startGame(`${CK}_Move1_A`, `${CK}_Move1_B`);
+        try {
+            // Set up bullet game.
+            inviter.emit('settingsUpdate', {
+                userId: `${CK}_Move1_A`, gameId,
+                path: 'matchSettings',
+                value: { maxTurns: 20, maxBudget: 42, fullFog: false, maxVCs: 1, clockPreset: 'bullet' },
+            });
+            await Promise.all([waitForEvent(inviter, 'settingsState'), waitForEvent(invitee, 'settingsState')]);
+            invitee.emit('settingsReadyUp', { userId: `${CK}_Move1_B`, gameId });
+            await Promise.all([waitForEvent(inviter, 'settingsState'), waitForEvent(invitee, 'settingsState')]);
+
+            const startFEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+            // Drain initial clockSync from readyup — wait on both players since io.to() broadcasts to all.
+            const [initSyncA, initSyncB] = await Promise.all([
+                waitForEvent(inviter, 'clockSync', 4000),
+                waitForEvent(invitee, 'clockSync', 4000),
+                Promise.resolve().then(() => {
+                    inviter.emit('readyup', { userId: `${CK}_Move1_A`, gameId, startFEN });
+                    invitee.emit('readyup', { userId: `${CK}_Move1_B`, gameId, startFEN });
+                }),
+            ]);
+            expect(initSyncA).toBeDefined();
+            expect(initSyncB).toBeDefined();
+
+            // White (inviter) moves e2→e4; clockSync should follow with white's time decremented.
+            // io.to() broadcasts to all room members including inviter.
+            const moveSync = waitForEvent<{ white: number; black: number }>(inviter, 'clockSync', 4000);
+            inviter.emit('move', {
+                userId: `${CK}_Move1_A`, gameId,
+                move: { from: 'e2', to: 'e4' },
+                board: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1',
+            });
+
+            const sync = await moveSync;
+            const bulletMs = 3 * 60 * 1000;
+            // First move: lastMoveAt was null, so no time deducted yet.
+            // Clock is updated to set lastMoveAt and emits current times.
+            expect(sync.white).toBeLessThanOrEqual(bulletMs);
+            expect(sync.black).toBe(bulletMs);
+        } finally {
+            inviter.disconnect(); invitee.disconnect();
+        }
+    });
+});
+
+describe('clock — flag event', () => {
+    it('flag ends the game when clock is expired', async () => {
+        const { inviter, invitee, gameId } = await startGame(`${CK}_Flag1_A`, `${CK}_Flag1_B`);
+        try {
+            const startFEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+            inviter.emit('readyup', { userId: `${CK}_Flag1_A`, gameId, startFEN });
+            invitee.emit('readyup', { userId: `${CK}_Flag1_B`, gameId, startFEN });
+            await new Promise<void>((r) => setTimeout(r, 200));
+
+            // Force-expire white's clock via test endpoint.
+            const expireRes = await fetch(`${serverUrl}/__test/clockExpire`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ gameId, color: 'white' }),
+            });
+            expect((await expireRes.json() as { ok: boolean }).ok).toBe(true);
+
+            // White (inviter) claims flag — game should end with black as winner.
+            const gameoverPromise = waitForEvent<{ reason: string; winner: string }>(inviter, 'gameover', 4000);
+            inviter.emit('flag', { userId: `${CK}_Flag1_A`, gameId });
+
+            const result = await gameoverPromise;
+            expect(result.reason).toBe('flag');
+            expect(result.winner).toBe('black');
+        } finally {
+            inviter.disconnect(); invitee.disconnect();
+        }
+    });
+
+    it('flag is silently ignored when game has no clock (untimed)', async () => {
+        const { inviter, invitee, gameId } = await startGame(`${CK}_Flag2_A`, `${CK}_Flag2_B`);
+        try {
+            const startFEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+            inviter.emit('readyup', { userId: `${CK}_Flag2_A`, gameId, startFEN });
+            invitee.emit('readyup', { userId: `${CK}_Flag2_B`, gameId, startFEN });
+            await new Promise<void>((r) => setTimeout(r, 200));
+
+            let gameoverReceived = false;
+            inviter.once('gameover', () => { gameoverReceived = true; });
+
+            // Untimed game — no clock object exists; flag should be silently dropped.
+            inviter.emit('flag', { userId: `${CK}_Flag2_A`, gameId });
+
+            await new Promise<void>((r) => setTimeout(r, 300));
+            expect(gameoverReceived).toBe(false);
+        } finally {
+            inviter.disconnect(); invitee.disconnect();
+        }
+    });
+
+    it('flag is rejected if clock has not expired (remaining > 1000ms)', async () => {
+        const { inviter, invitee, gameId } = await startGame(`${CK}_Flag3_A`, `${CK}_Flag3_B`);
+        try {
+            // Set up bullet game.
+            inviter.emit('settingsUpdate', {
+                userId: `${CK}_Flag3_A`, gameId,
+                path: 'matchSettings',
+                value: { maxTurns: 20, maxBudget: 42, fullFog: false, maxVCs: 1, clockPreset: 'bullet' },
+            });
+            await Promise.all([waitForEvent(inviter, 'settingsState'), waitForEvent(invitee, 'settingsState')]);
+            invitee.emit('settingsReadyUp', { userId: `${CK}_Flag3_B`, gameId });
+            await Promise.all([waitForEvent(inviter, 'settingsState'), waitForEvent(invitee, 'settingsState')]);
+
+            const startFEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+            const syncPromise = waitForEvent(inviter, 'clockSync', 4000);
+            inviter.emit('readyup', { userId: `${CK}_Flag3_A`, gameId, startFEN });
+            invitee.emit('readyup', { userId: `${CK}_Flag3_B`, gameId, startFEN });
+            await syncPromise;
+
+            let gameoverReceived = false;
+            inviter.once('gameover', () => { gameoverReceived = true; });
+
+            // Flag with full clock remaining — must be ignored.
+            inviter.emit('flag', { userId: `${CK}_Flag3_A`, gameId });
+
+            await new Promise<void>((r) => setTimeout(r, 300));
+            expect(gameoverReceived).toBe(false);
+        } finally {
+            inviter.disconnect(); invitee.disconnect();
+        }
+    });
+});
