@@ -2712,5 +2712,19 @@ if (require.main === module) {
     startServer();
 }
 
+process.on('SIGTERM', () => {
+    console.log('[shutdown] SIGTERM received — draining active games');
+    // Notify all players in active games so clients show a disconnect message
+    for (const gameId of Object.keys(activeGames)) {
+        io.to(gameId).emit('opponentdropped', { gameId, reason: 'server_shutdown' });
+    }
+    // Stop accepting new connections, then exit after a short drain window
+    http.close(() => {
+        console.log('[shutdown] HTTP server closed');
+        process.exit(0);
+    });
+    setTimeout(() => process.exit(0), 5000);
+});
+
 // Allow tests to import without starting the server automatically.
 module.exports = { app, io, server: http, startServer };
