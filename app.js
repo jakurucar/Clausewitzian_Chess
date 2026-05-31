@@ -1592,6 +1592,7 @@ io.on('connection', function (socket) {
     });
 
     socket.on('readyup', function (msg) {
+        if (!msg || typeof msg !== 'object') return;
         if (msg.userId !== socket.userId) {
             socket.emit('autherror', { event: 'readyup', message: 'userId mismatch' });
             console.warn(`Auth violation: socket ${socket.id} claimed userId ${msg.userId}, bound to ${socket.userId}`);
@@ -1649,6 +1650,7 @@ io.on('connection', function (socket) {
 
     // Fired by an opponent that clicked Resign
     socket.on('resign', function (msg) {
+        if (!msg || typeof msg !== 'object') return;
         if (msg.userId !== socket.userId) {
             socket.emit('autherror', { event: 'resign', message: 'userId mismatch' });
             console.warn(
@@ -1674,6 +1676,7 @@ io.on('connection', function (socket) {
     });
 
     socket.on('quickchat', function (msg) {
+        if (!msg || typeof msg !== 'object') return;
         if (msg.userId !== socket.userId) {
             socket.emit('autherror', { event: 'quickchat', message: 'userId mismatch' });
             return;
@@ -1688,6 +1691,7 @@ io.on('connection', function (socket) {
     });
 
     socket.on('tolobby', function (msg) {
+        if (!msg || typeof msg !== 'object') return;
         if (isRateLimited(socket, 'lobby', 5, 60000)) return;
         if (msg.userId !== socket.userId) {
             socket.emit('autherror', { event: 'tolobby', message: 'userId mismatch' });
@@ -1717,6 +1721,7 @@ io.on('connection', function (socket) {
 
     // A game ending condition was met
     socket.on('gameover', async function (msg) {
+        if (!msg || typeof msg !== 'object') return;
         if (msg.userId !== socket.userId) {
             socket.emit('autherror', { event: 'gameover', message: 'userId mismatch' });
             console.warn(
@@ -1837,6 +1842,7 @@ io.on('connection', function (socket) {
 
     // A user submitted a configuration change
     socket.on('configupdate', function (msg) {
+        if (!msg || typeof msg !== 'object') return;
         if (msg.userId !== socket.userId) {
             socket.emit('autherror', { event: 'configupdate', message: 'userId mismatch' });
             console.warn(
@@ -1855,6 +1861,7 @@ io.on('connection', function (socket) {
 
     // A user submitted an admin configuration change
     socket.on('adminupdate', function (msg) {
+        if (!msg || typeof msg !== 'object') return;
         if (msg.userId !== socket.userId) {
             socket.emit('autherror', { event: 'adminupdate', message: 'userId mismatch' });
             console.warn(
@@ -2189,6 +2196,7 @@ io.on('connection', function (socket) {
 
     // A user moves a piece
     socket.on('move', function (msg) {
+        if (!msg || typeof msg !== 'object') return;
         if (isRateLimited(socket, 'move', 60, 60000)) return;
         if (msg.userId !== socket.userId) {
             socket.emit('autherror', { event: 'move', message: 'userId mismatch' });
@@ -2327,6 +2335,7 @@ io.on('connection', function (socket) {
     });
 
     socket.on('comparescores', function (msg) {
+        if (!msg || typeof msg !== 'object') return;
         if (msg.userId !== socket.userId) {
             socket.emit('autherror', { event: 'comparescores', message: 'userId mismatch' });
             console.warn(
@@ -2343,6 +2352,7 @@ io.on('connection', function (socket) {
 
     // Client reports clock expired for the given color. Server validates and ends the game.
     socket.on('flag', function (msg) {
+        if (!msg || typeof msg !== 'object') return;
         if (msg.userId !== socket.userId) {
             socket.emit('autherror', { event: 'flag', message: 'userId mismatch' });
             return;
@@ -2372,6 +2382,7 @@ io.on('connection', function (socket) {
     });
 
     socket.on('sendscores', function (msg) {
+        if (!msg || typeof msg !== 'object') return;
         if (msg.userId !== socket.userId) {
             socket.emit('autherror', { event: 'sendscores', message: 'userId mismatch' });
             console.warn(
@@ -2527,6 +2538,7 @@ io.on('connection', function (socket) {
     });
 
     socket.on('kingcapture', function (msg) {
+        if (!msg || typeof msg !== 'object') return;
         if (msg.userId !== socket.userId) {
             socket.emit('autherror', { event: 'kingcapture', message: 'userId mismatch' });
             console.warn(
