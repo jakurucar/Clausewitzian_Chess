@@ -525,7 +525,6 @@ function doLobbyRejoin(socket, userId) {
         return;
     }
 
-    console.log(util.format('User %s rejoining lobby', userId));
     emitLoginAndJoinLobby(socket, userId);
 }
 
@@ -554,7 +553,6 @@ function handleGameCleanupWithDroppedPlayer(gameId, userId, otherUser) {
                 lobbyUsers[otherUser].emit('updategames', { userId: otherUser, games: Object.keys(users[otherUser].games) });
             }
         }
-        console.log(util.format('\tGame deleted from active games: %s', gameId));
     } catch (e) {
         console.error('Error after game cleanup: ' + e.message, e);
     }
@@ -1133,8 +1131,6 @@ async function runBotVsBotGame(gameId, whiteDifficulty, blackDifficulty, setting
 io.on('connection', function (socket) {
     socket.sessionToken = uuidv4();
     socket.emit('sessionToken', socket.sessionToken);
-    console.log('new connection ' + socket.id);
-
     //////////////////////////
     // Socket event handling
     //////////////////////////
@@ -1152,7 +1148,6 @@ io.on('connection', function (socket) {
         if (!socket.userId) return;
         let userId = socket.userId;
 
-        console.log(util.format('Got disconnect on user %s: %s', userId, reason));
         // ADV-A8: clean up EVERY active game the user is in, not just the first
         // or last one. The previous implementation used forEach with `return`,
         // which only skips a single iteration — so when a user was in multiple
@@ -1166,7 +1161,6 @@ io.on('connection', function (socket) {
 
         for (const gameId of gameIds) {
             if (!activeGames[gameId]) continue;
-            console.log(util.format('\tThey were in active game %s', gameId));
 
             const otherUser =
                 activeGames[gameId].users.black === userId
@@ -1285,8 +1279,6 @@ io.on('connection', function (socket) {
 
         users[game.users.white].games[game.id] = game.id;
         users[game.users.black].games[game.id] = game.id;
-
-        console.log('starting game: ' + game.id);
 
         const whiteSocket = lobbyUsers[game.users.white];
         const blackSocket = lobbyUsers[game.users.black];
@@ -1632,7 +1624,6 @@ io.on('connection', function (socket) {
             }
         }
         socket.to(msg.gameId).emit('readyup', msg);
-        console.log('Player is Ready: ', msg);
     });
 
     // Fired by an opponent that clicked Resign
@@ -1823,7 +1814,6 @@ io.on('connection', function (socket) {
             return;
         }
         if (JSON.stringify(msg).length > 10000) return;
-        console.log('configupdate: ', msg);
         socket.to(msg.gameId).emit('configupdate', msg);
     });
 
@@ -1842,7 +1832,6 @@ io.on('connection', function (socket) {
             return;
         }
         if (JSON.stringify(msg).length > 10000) return;
-        console.log('adminupdate: ', msg);
         socket.to(msg.gameId).emit('adminupdate', msg);
     });
 
@@ -2254,7 +2243,6 @@ io.on('connection', function (socket) {
                 maxTurns: g.settings?.matchSettings?.maxTurns ?? null,
             });
         }
-        console.log('Move Complete: ', msg);
 
         // Trigger bot move if this is a bot game and it's now the bot's turn
         if (activeGames[msg.gameId] && activeGames[msg.gameId].isBotGame && botGames[msg.gameId]) {
@@ -2279,7 +2267,6 @@ io.on('connection', function (socket) {
         // second sender. The userId auth above is sufficient; room-scoped emit ensures
         // only other room members receive it.
         socket.to(msg.gameId).emit('comparescores', msg);
-        console.log('comparescores: ', msg);
     });
 
     // Client reports clock expired for the given color. Server validates and ends the game.
@@ -2457,7 +2444,6 @@ io.on('connection', function (socket) {
             startedAt: g.startedAt,
         }));
         socket.emit('activeGamesList', gameList);
-        console.log('spectatorJoin: ' + (gameId || 'all'));
     });
 
     // Spectator unsubscribes from a game room.
@@ -2465,7 +2451,6 @@ io.on('connection', function (socket) {
         const gameId = msg && msg.gameId;
         if (gameId) {
             socket.leave('spectator:' + gameId);
-            console.log('spectatorLeave: ' + gameId);
         }
     });
 
