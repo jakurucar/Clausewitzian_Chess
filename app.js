@@ -33,6 +33,18 @@
  * handling, and connection to Mongo Database
  */
 require('dotenv').config();
+
+// Refuse to start in production if any TEST_* security-disabling env vars are set.
+// These vars bypass auth, rate limiting, and username validation — safe only in test runs.
+if (process.env.NODE_ENV !== 'test') {
+    const dangerousVars = ['TEST_TOKEN_DISABLE', 'TEST_USERNAME_DISABLE', 'TEST_RATE_LIMIT_DISABLE', 'TEST_COLOR'];
+    const set = dangerousVars.filter((v) => process.env[v] !== undefined);
+    if (set.length > 0) {
+        console.error(`[SECURITY] Cannot start: TEST_* vars set outside test environment: ${set.join(', ')}`);
+        process.exit(1);
+    }
+}
+
 let express = require('express');
 const util = require('util');
 const { v4: uuidv4 } = require('uuid');
@@ -1917,6 +1929,24 @@ io.on('connection', function (socket) {
             if (typeof value !== 'object' || value === null || Array.isArray(value)) {
                 socket.emit('autherror', { event: 'settingsUpdate', message: 'invalid pieceCapabilities value' });
                 return;
+            }
+            const VALID_PC_PIECES = new Set(['P', 'N', 'B', 'R', 'Q', 'K', 'p', 'n', 'b', 'r', 'q', 'k']);
+            const VALID_PC_FIELDS = new Set(['viewRange', 'sightStrength', 'jammingValue', 'showThreatening', 'showThreatened', 'friction', 'value']);
+            for (const [piece, cap] of Object.entries(value)) {
+                if (!VALID_PC_PIECES.has(piece)) {
+                    socket.emit('autherror', { event: 'settingsUpdate', message: 'invalid pieceCapabilities key' });
+                    return;
+                }
+                if (typeof cap !== 'object' || cap === null || Array.isArray(cap)) {
+                    socket.emit('autherror', { event: 'settingsUpdate', message: 'invalid pieceCapabilities value' });
+                    return;
+                }
+                for (const field of Object.keys(cap)) {
+                    if (!VALID_PC_FIELDS.has(field)) {
+                        socket.emit('autherror', { event: 'settingsUpdate', message: 'invalid pieceCapabilities field' });
+                        return;
+                    }
+                }
             }
             if (!settings.proposed) settings.proposed = { matchSettings: null, pieceCapabilities: null };
             settings.proposed.pieceCapabilities = value;
