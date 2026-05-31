@@ -3946,3 +3946,88 @@ describe('clock — flag event', () => {
         }
     });
 });
+
+// ─── fog-of-war — spectator fog view distribution ─────────────────────────────
+//
+// The server collects each player's fog-filtered board view (myVisibleFEN) from
+// sendscores and distributes them to spectators as whiteView / blackView.
+// Color is derived from socket auth — msg.pColor cannot be used to forge the
+// view slot.
+
+const FW = 'Fog'; // test prefix
+
+describe('fog-of-war — spectator receives both player fog views', () => {
+    beforeEach(() => { process.env.TEST_COLOR = 'inviter'; });
+    afterEach(() => { delete process.env.TEST_COLOR; });
+
+    it('both players submit myVisibleFEN → spectator spectatorState has whiteView and blackView', async () => {
+        const { inviter, invitee, gameId } = await startGame(`${FW}_Both_A`, `${FW}_Both_B`);
+        process.env.TEST_COLOR = 'inviter';
+
+        const spectator = connect();
+        await new Promise<void>((res) => spectator.once('connect', res));
+        spectator.emit('spectatorJoin', { gameId });
+        await waitForEvent(spectator, 'activeGamesList');
+
+        const actualFEN = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1';
+        const whiteFogFEN = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1';
+        // Black's fog view — opponent pieces hidden (simplified: same FEN for test purposes)
+        const blackFogFEN = '8/8/8/8/4P3/8/PPPP1PPP/RNBQKBNR b - - 0 1';
+
+        // White (inviter) sends fog view.
+        const firstStatePromise = waitForEvent<{ whiteView: string | null; blackView: string | null }>(
+            spectator, 'spectatorState',
+        );
+        inviter.emit('sendscores', {
+            userId: `${FW}_Both_A`, gameId,
+            actualFEN, myVisibleFEN: whiteFogFEN,
+        });
+        const stateAfterWhite = await firstStatePromise;
+        expect(stateAfterWhite.whiteView).toBe(whiteFogFEN);
+        expect(stateAfterWhite.blackView).toBeNull();
+
+        // Black (invitee) sends fog view.
+        const secondStatePromise = waitForEvent<{ whiteView: string | null; blackView: string | null }>(
+            spectator, 'spectatorState',
+        );
+        invitee.emit('sendscores', {
+            userId: `${FW}_Both_B`, gameId,
+            actualFEN, myVisibleFEN: blackFogFEN,
+        });
+        const stateAfterBoth = await secondStatePromise;
+        expect(stateAfterBoth.whiteView).toBe(whiteFogFEN);
+        expect(stateAfterBoth.blackView).toBe(blackFogFEN);
+
+        inviter.disconnect(); invitee.disconnect(); spectator.disconnect();
+    });
+
+    it('server derives view slot from socket auth — pColor forgery has no effect', async () => {
+        // White (inviter) sends pColor: 'black' in sendscores. Server must still file the
+        // view as whiteView because getPlayerColor uses socket.userId, not msg.pColor.
+        const { inviter, invitee, gameId } = await startGame(`${FW}_Forge_A`, `${FW}_Forge_B`);
+
+        const spectator = connect();
+        await new Promise<void>((res) => spectator.once('connect', res));
+        spectator.emit('spectatorJoin', { gameId });
+        await waitForEvent(spectator, 'activeGamesList');
+
+        const actualFEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+        const myFogFEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+
+        const statePromise = waitForEvent<{ whiteView: string | null; blackView: string | null }>(
+            spectator, 'spectatorState',
+        );
+        // White claims to be black — server ignores this.
+        inviter.emit('sendscores', {
+            userId: `${FW}_Forge_A`, gameId,
+            pColor: 'black',
+            actualFEN, myVisibleFEN: myFogFEN,
+        });
+        const state = await statePromise;
+        // Must be stored as whiteView regardless of the forged pColor.
+        expect(state.whiteView).toBe(myFogFEN);
+        expect(state.blackView).toBeNull();
+
+        inviter.disconnect(); invitee.disconnect(); spectator.disconnect();
+    });
+});
