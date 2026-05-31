@@ -2429,6 +2429,11 @@ io.on('connection', function (socket) {
             createdAt: new Date(),
             context: game.isBotGame ? 'human_vs_bot' : 'human_vs_human',
         });
+        if (botGames[msg.gameId]) {
+            const botId = botGames[msg.gameId].botId;
+            delete botGames[msg.gameId];
+            delete users[botId];
+        }
         deleteActiveAndUserGamesSafely(msg.gameId);
         console.log(`flag: ${flaggedColor} ran out of time in game ${msg.gameId}`);
     });
