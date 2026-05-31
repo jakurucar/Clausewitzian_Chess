@@ -1649,7 +1649,7 @@ io.on('connection', function (socket) {
     });
 
     // Fired by an opponent that clicked Resign
-    socket.on('resign', function (msg) {
+    socket.on('resign', async function (msg) {
         if (!msg || typeof msg !== 'object') return;
         if (msg.userId !== socket.userId) {
             socket.emit('autherror', { event: 'resign', message: 'userId mismatch' });
@@ -1663,6 +1663,7 @@ io.on('connection', function (socket) {
             socket.emit('autherror', { event: 'resign', message: 'not a participant in this game' });
             return;
         }
+        const game = activeGames[msg.gameId];
         // Bot game cleanup
         if (botGames[msg.gameId]) {
             const botId = botGames[msg.gameId].botId;
@@ -1672,6 +1673,29 @@ io.on('connection', function (socket) {
         console.log(util.format('%s resigned...', msg.userId), msg);
         socket.to(msg.gameId).emit('resign', msg);
         io.to('spectator:' + msg.gameId).emit('gameover', msg);
+        if (game) {
+            const endedAt = Date.now();
+            const winner = playerColor === 'white' ? 'black' : 'white';
+            await persistToMongoDB('games', {
+                gameId: msg.gameId,
+                players: game.users,
+                settings: {
+                    maxTurns: game.settings?.matchSettings?.maxTurns ?? null,
+                    maxBudget: game.settings?.matchSettings?.maxBudget ?? null,
+                    pieceCapabilities: game.settings?.pieceCapabilities ?? null,
+                },
+                initialFEN: game.initialFEN || null,
+                gameEndReason: 'resign',
+                winner,
+                moves: game.moves || [],
+                finalFEN: game.board || null,
+                startedAt: game.startedAt || endedAt,
+                endedAt,
+                duration: endedAt - (game.startedAt || endedAt),
+                createdAt: new Date(),
+                context: game.isBotGame ? 'human_vs_bot' : 'human_vs_human',
+            });
+        }
         deleteActiveAndUserGamesSafely(msg.gameId);
     });
 
@@ -2351,7 +2375,7 @@ io.on('connection', function (socket) {
     });
 
     // Client reports clock expired for the given color. Server validates and ends the game.
-    socket.on('flag', function (msg) {
+    socket.on('flag', async function (msg) {
         if (!msg || typeof msg !== 'object') return;
         if (msg.userId !== socket.userId) {
             socket.emit('autherror', { event: 'flag', message: 'userId mismatch' });
@@ -2385,6 +2409,26 @@ io.on('connection', function (socket) {
         const winner = flaggedColor === 'white' ? 'black' : 'white';
         io.to(msg.gameId).emit('gameover', { userId: msg.userId, gameId: msg.gameId, reason: 'flag', winner });
         io.to('spectator:' + msg.gameId).emit('gameover', { gameId: msg.gameId, reason: 'flag' });
+        const endedAt = Date.now();
+        await persistToMongoDB('games', {
+            gameId: msg.gameId,
+            players: game.users,
+            settings: {
+                maxTurns: game.settings?.matchSettings?.maxTurns ?? null,
+                maxBudget: game.settings?.matchSettings?.maxBudget ?? null,
+                pieceCapabilities: game.settings?.pieceCapabilities ?? null,
+            },
+            initialFEN: game.initialFEN || null,
+            gameEndReason: 'flag',
+            winner,
+            moves: game.moves || [],
+            finalFEN: game.board || null,
+            startedAt: game.startedAt || endedAt,
+            endedAt,
+            duration: endedAt - (game.startedAt || endedAt),
+            createdAt: new Date(),
+            context: game.isBotGame ? 'human_vs_bot' : 'human_vs_human',
+        });
         deleteActiveAndUserGamesSafely(msg.gameId);
         console.log(`flag: ${flaggedColor} ran out of time in game ${msg.gameId}`);
     });
