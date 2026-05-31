@@ -2543,14 +2543,23 @@ io.on('connection', function (socket) {
             return;
         }
         if (JSON.stringify(msg).length > 10000) return;
-        // Verify the opponent's king is actually absent from the server-maintained board.
-        // game.board is updated from move coordinates so fabricating it requires lying
-        // consistently across every move. If the board isn't set yet, allow the claim
-        // (game hasn't started — king capture before the first move is nonsensical but
-        // harmless, the client UI will handle it).
         const kcGame = activeGames[msg.gameId];
-        if (kcGame && kcGame.board) {
-            const opponentColor = playerColor === 'white' ? 'black' : 'white';
+        if (!kcGame) return;
+        // Drop if gameover is already being processed for this game
+        if (kcGame.ending) return;
+        const opponentColor = playerColor === 'white' ? 'black' : 'white';
+        // Verify opponent's king is actually absent from server-authoritative board state
+        if (kcGame.rules) {
+            const kings = typeof kcGame.rules.getKings === 'function' ? kcGame.rules.getKings() : null;
+            if (kings) {
+                const opponentKingSquare = kings[opponentColor === 'white' ? 'w' : 'b'];
+                if (opponentKingSquare !== null) {
+                    socket.emit('autherror', { event: 'kingcapture', message: 'opponent king still present' });
+                    return;
+                }
+            }
+        } else if (kcGame.board) {
+            // Fallback: FEN string check when rules instance not available
             const opponentKing = opponentColor === 'white' ? 'K' : 'k';
             if (kcGame.board.split(' ')[0].includes(opponentKing)) {
                 socket.emit('autherror', { event: 'kingcapture', message: 'opponent king still present' });
