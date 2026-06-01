@@ -1,14 +1,22 @@
+// @ts-check
 import io from 'socket.io-client';
+
+/**
+ * @typedef {import('socket.io-client').Socket<
+ *   import('./types/socket-events').ServerToClientEvents,
+ *   import('./types/socket-events').ClientToServerEvents
+ * >} AppSocket
+ */
 
 // Single connection shared across the entire app.
 // Created once at module load — importing this file multiple times returns the same instance.
-const socket = io({
+const socket = /** @type {AppSocket} */ (io({
   path: '/socket.io',
   autoConnect: false,   // caller controls when to connect (avoids connecting before login)
   reconnection: true,
   reconnectionAttempts: 5,
   reconnectionDelay: 1000,
-});
+}));
 
 // Store the session token so Login.jsx can include it in the login emit.
 // The server emits this immediately on connect; storing it here ensures it's

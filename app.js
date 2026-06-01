@@ -194,8 +194,15 @@ if (process.env.NODE_ENV === 'test') {
 
 let http = require('http').Server(app);
 const { Server } = require('socket.io');
+
+/**
+ * @typedef {import('./src/types/socket-events').ClientToServerEvents} ClientToServerEvents
+ * @typedef {import('./src/types/socket-events').ServerToClientEvents} ServerToClientEvents
+ */
+
 // CORS_ORIGIN must be set in production (e.g. "https://your-domain.com").
 // Unset → '*' so dev/test environments work without config.
+/** @type {import('socket.io').Server<ClientToServerEvents, ServerToClientEvents>} */
 let io = new Server(http, {
     cors: {
         origin: process.env.CORS_ORIGIN || '*',
@@ -854,7 +861,9 @@ app.post('/admin/tournament/start', express.json(), async (req, res) => {
     const expected = crypto.createHmac('sha256', process.env.TOURNAMENT_SECRET)
         .update(`${ts}:${body}`)
         .digest('hex');
-    if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) {
+    const sigBuf = Buffer.from(sig);
+    const expectedBuf = Buffer.from(expected);
+    if (sigBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(sigBuf, expectedBuf)) {
         return res.status(403).json({ error: 'Forbidden' });
     }
 
@@ -1287,6 +1296,7 @@ io.on('connection', function (socket) {
     // reject the reconnecting player who is already in users[].
     socket.on('rejoin', function (msg) {
         if (!msg || typeof msg !== 'object') return;
+        sanitize(msg);
         const userId = typeof msg.userId === 'string' ? msg.userId.trim() : '';
         if (!userId) return;
         if (!users[userId]) return; // no server-side session to rejoin
@@ -1492,6 +1502,7 @@ io.on('connection', function (socket) {
 
     socket.on('playvsbot', function (msg) {
         if (!socket.userId) return;
+        if (msg && typeof msg === 'object') sanitize(msg);
         if (isRateLimited(socket, 'playvsbot', 3, 60000)) return;
 
         const VALID_DIFFICULTIES = ['random', 'minimax', 'stockfish', 'impcatcher'];
@@ -1562,19 +1573,12 @@ io.on('connection', function (socket) {
             gameState: { id: gameId, users: game.users, moveCount: 0, startedAt: game.startedAt },
         });
 
-        // Bot setup: after short delay, emit bot's readyup to the game room
-        // and pre-insert bot into readyPlayers so human's readyup completes the pair.
-        setTimeout(function () {
-            if (!activeGames[gameId]) return;
-            const botFEN = botColor === 'black' ? BOT_START_FEN_BLACK : BOT_START_FEN_WHITE;
-
-            // Initialize bot's ClausewitzianRules once both sides' FENs are known.
-            // For now store the half-FEN; merged FEN is built after human readyup.
-            botGames[gameId] = { color: botColor, difficulty, rules: null, botId, botHalfFEN: botFEN };
-
-            // Notify human that "opponent" placed pieces (bot auto-readies)
-            socket.emit('readyup', { userId: botId, gameId, startFEN: botFEN });
-        }, 600);
+        // Register bot and notify human synchronously — deferring this into a
+        // setTimeout caused a race where human's readyup could arrive before the
+        // bot was registered, permanently blocking game initialization.
+        const botFEN = botColor === 'black' ? BOT_START_FEN_BLACK : BOT_START_FEN_WHITE;
+        botGames[gameId] = { color: botColor, difficulty, rules: null, botId, botHalfFEN: botFEN };
+        socket.emit('readyup', { userId: botId, gameId, startFEN: botFEN });
     });
 
     function scheduleBotMove(gameId, humanSocket) {
@@ -1743,6 +1747,7 @@ io.on('connection', function (socket) {
     // Fired by an opponent that clicked Resign
     socket.on('resign', async function (msg) {
         if (!msg || typeof msg !== 'object') return;
+        sanitize(msg);
         if (msg.userId !== socket.userId) {
             socket.emit('autherror', { event: 'resign', message: 'userId mismatch' });
             console.warn(
@@ -1808,6 +1813,7 @@ io.on('connection', function (socket) {
 
     socket.on('tolobby', function (msg) {
         if (!msg || typeof msg !== 'object') return;
+        sanitize(msg);
         if (isRateLimited(socket, 'lobby', 5, 60000)) return;
         if (msg.userId !== socket.userId) {
             socket.emit('autherror', { event: 'tolobby', message: 'userId mismatch' });
@@ -1838,6 +1844,7 @@ io.on('connection', function (socket) {
     // A game ending condition was met
     socket.on('gameover', async function (msg) {
         if (!msg || typeof msg !== 'object') return;
+        sanitize(msg);
         if (msg.userId !== socket.userId) {
             socket.emit('autherror', { event: 'gameover', message: 'userId mismatch' });
             console.warn(
@@ -1998,6 +2005,8 @@ io.on('connection', function (socket) {
 
     // A player changed a settings value — mark sender ok, mark other neutral, clear ready flags.
     socket.on('settingsUpdate', function (msg) {
+        if (!msg || typeof msg !== 'object') return;
+        sanitize(msg);
         const { userId, gameId, path, value } = msg;
         if (userId !== socket.userId) {
             socket.emit('autherror', { event: 'settingsUpdate', message: 'userId mismatch' });
@@ -2130,6 +2139,8 @@ io.on('connection', function (socket) {
 
     // A player indicated they accept all current settings.
     socket.on('settingsReadyUp', function (msg) {
+        if (!msg || typeof msg !== 'object') return;
+        sanitize(msg);
         const { userId, gameId } = msg;
         if (userId !== socket.userId) {
             socket.emit('autherror', { event: 'settingsReadyUp', message: 'userId mismatch' });
@@ -2174,6 +2185,8 @@ io.on('connection', function (socket) {
 
     // A player resets one setting (path provided) or all settings (no path).
     socket.on('settingsReset', function (msg) {
+        if (!msg || typeof msg !== 'object') return;
+        sanitize(msg);
         const { userId, gameId, path } = msg;
         if (userId !== socket.userId) {
             socket.emit('autherror', { event: 'settingsReset', message: 'userId mismatch' });
@@ -2219,6 +2232,8 @@ io.on('connection', function (socket) {
 
     // A player resolves a contested setting via "use theirs", "split", or "use standard".
     socket.on('settingsResolve', function (msg) {
+        if (!msg || typeof msg !== 'object') return;
+        sanitize(msg);
         const { userId, gameId, path, action } = msg;
         if (userId !== socket.userId) {
             socket.emit('autherror', { event: 'settingsResolve', message: 'userId mismatch' });
@@ -2360,8 +2375,18 @@ io.on('connection', function (socket) {
         // Server-side move validation — derive authoritative board state rather than trusting client
         let serverBoard = null;
         if (game.rules && msg.move && msg.move !== 'pass' && typeof msg.move === 'object') {
-            // Full authority: validate through persistent rules instance
-            const result = game.rules.move({ from: msg.move.from, to: msg.move.to, promotion: msg.move.promotion });
+            // Full authority: validate through persistent rules instance.
+            // Snapshot before mutating so we can roll back if rules.move() throws.
+            const prevFEN = game.rules.fen();
+            let result;
+            try {
+                result = game.rules.move({ from: msg.move.from, to: msg.move.to, promotion: msg.move.promotion });
+            } catch (e) {
+                game.rules.load(prevFEN);
+                console.warn('[move] rules.move() threw, state rolled back:', e.message);
+                socket.emit('autherror', { event: 'move', message: 'illegal move' });
+                return;
+            }
             if (!result) {
                 socket.emit('autherror', { event: 'move', message: 'illegal move' });
                 return;
@@ -2462,16 +2487,20 @@ io.on('connection', function (socket) {
             );
             return;
         }
-        // No getPlayerColor check here — game is deleted from activeGames before the
-        // responding player's comparescores arrives, so the check always fails for the
-        // second sender. The userId auth above is sufficient; room-scoped emit ensures
-        // only other room members receive it.
+        // getPlayerColor fails for the second sender because the game is deleted from
+        // activeGames before their comparescores arrives. Use socket.rooms membership
+        // instead — only legitimate participants joined that room.
+        if (!socket.rooms.has(msg.gameId)) {
+            socket.emit('autherror', { event: 'comparescores', message: 'not a participant in this game' });
+            return;
+        }
         socket.to(msg.gameId).emit('comparescores', msg);
     });
 
     // Client reports clock expired for the given color. Server validates and ends the game.
     socket.on('flag', async function (msg) {
         if (!msg || typeof msg !== 'object') return;
+        sanitize(msg);
         if (msg.userId !== socket.userId) {
             socket.emit('autherror', { event: 'flag', message: 'userId mismatch' });
             return;
@@ -2483,6 +2512,8 @@ io.on('connection', function (socket) {
         }
         const game = activeGames[msg.gameId];
         if (!game || !game.clock) return;
+        if (game.ending) return;
+        game.ending = true;
 
         // Determine which color is being flagged.
         // Explicit msg.color lets either player flag the opponent's expired clock.
@@ -2535,6 +2566,7 @@ io.on('connection', function (socket) {
 
     socket.on('sendscores', function (msg) {
         if (!msg || typeof msg !== 'object') return;
+        sanitize(msg);
         if (msg.userId !== socket.userId) {
             socket.emit('autherror', { event: 'sendscores', message: 'userId mismatch' });
             console.warn(
@@ -2691,6 +2723,7 @@ io.on('connection', function (socket) {
 
     socket.on('kingcapture', function (msg) {
         if (!msg || typeof msg !== 'object') return;
+        sanitize(msg);
         if (msg.userId !== socket.userId) {
             socket.emit('autherror', { event: 'kingcapture', message: 'userId mismatch' });
             console.warn(

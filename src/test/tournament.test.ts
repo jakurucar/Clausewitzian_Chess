@@ -4,7 +4,7 @@
  * Spins up its own isolated server with enhanced stubs:
  *   - mongo stub: stores docs in-memory, returns them on find() / findOne()
  *   - ClausewitzianRules stub: game_over() honors set_max_move_number; games run
- *     for maxTurns (20) half-moves then end as draws (fast, deterministic)
+ *     for maxTurns (20) full moves then end as draws (fast, deterministic)
  *   - dist/ai/index stub: getBotMove always returns { from:'e2', to:'e4' }
  *   - dist/game/fog stub: getVisibleFEN is identity (no fog transform)
  *
@@ -273,24 +273,25 @@ const makeModule = (resolvedPath: string, exports: unknown) => ({
     ) as NodeJS.Module;
 
     // ClausewitzianRules: enhanced stub with all methods runBotVsBotGame needs.
-    // game_over() honors set_max_move_number — games run for maxTurns half-moves
-    // (default 20 from DEFAULT_MATCH_SETTINGS) then end as draws (no king captures
+    // game_over() mirrors production: moveNumber starts at 1, increments after each
+    // black move, fires when moveNumber > maxMoves (same as clausewitzian-rules.ts).
+    // Games run for maxTurns (20) full moves then end as draws (no king captures
     // since move() returns {} with no captured field).
     class ClausewitzianRulesStub {
         _turn = 'w';
-        _halfMoves = 0;
+        _moveNumber = 1;
         _maxMoves = Infinity;
-        constructor(_fen?: string) { this._turn = 'w'; this._halfMoves = 0; }
+        constructor(_fen?: string) { this._turn = 'w'; this._moveNumber = 1; }
         turn() { return this._turn; }
         move(_m: unknown) {
+            if (this._turn === 'b') this._moveNumber++;
             this._turn = this._turn === 'w' ? 'b' : 'w';
-            this._halfMoves++;
             return {}; // no `captured` field → no king-capture branch
         }
         inCheck() { return false; }
         fen() { return '8/8/8/8/8/8/8/8 w - - 0 1'; }
         set_max_move_number(n: number) { this._maxMoves = n; }
-        game_over() { return this._halfMoves >= this._maxMoves; }
+        game_over() { return this._moveNumber > this._maxMoves; }
         moves() { return [{ san: 'e4', from: 'e2', to: 'e4' }]; }
         getKings() { return { w: { square: 'e1' }, b: { square: 'e8' } }; }
     }

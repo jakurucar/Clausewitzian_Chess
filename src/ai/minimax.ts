@@ -66,7 +66,7 @@ export function getBestMove(
   const opp = internalColor === 'w' ? 'b' : 'w';
   let bestMove = moves[0];
   let bestScore = -Infinity;
-  const alpha = -Infinity;
+  let alpha = -Infinity;
   const beta = Infinity;
 
   const maxMoves = rules.get_max_move_number();
@@ -79,6 +79,8 @@ export function getBestMove(
       bestScore = score;
       bestMove = m;
     }
+    if (bestScore > alpha) alpha = bestScore;
+    if (alpha >= beta) break;
   }
 
   return { from: bestMove.from, to: bestMove.to };
