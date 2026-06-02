@@ -40,7 +40,7 @@
 
 - ~~**[src/pages/Play.jsx, src/pages/Spectator.jsx]** — Multiple `setTimeout` IDs not stored and not cleared on component unmount~~ — **FIXED (2026-06-02):** Added `chatTimeoutRef` and `reactTimeoutRef` in Play.jsx. Both C6 (quickchat) and C7 (spectatorreact) `useEffect` cleanups now call `clearTimeout` on their respective refs. Spectator.jsx already used `reactTimeoutsRef` correctly; no change needed there.
 
-- **[src/test/]** — Only ~8 of 33 socket events have integration test coverage; no test for `game_over()` pass asymmetry, bot game lifecycle (init race, timeout), reconnect-after-disconnect, or spectator joining a live game — the highest-risk behaviors are the least tested. *(Facet 2)*
+- ~~**[src/test/]** — Only ~8 of 33 socket events have integration test coverage; no test for `game_over()` pass asymmetry, bot game lifecycle (init race, timeout), reconnect-after-disconnect, or spectator joining a live game — the highest-risk behaviors are the least tested.~~ — **FIXED (2026-06-02):** Added 32 new integration tests covering rejoin, lobbychat, quickchat, spectatorreact, invite edge cases, concurrent gameover+flag guard, spectator mid-game join depth, and bot lifecycle depth. 223 tests total, all passing. *(Facet 2)*
 
 - **[app.js]** — `runBotVsBotGame` is synchronous and runs a full sequential move loop on the event loop — blocks all other socket events for the game duration; should be refactored to async with `await`/`setImmediate` yielding. *(Facet 1)*
 
