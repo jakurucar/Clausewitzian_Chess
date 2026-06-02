@@ -1071,6 +1071,10 @@ async function runBotVsBotGame(gameId, whiteDifficulty, blackDifficulty, setting
 
     try {
         while (halfMoves < MAX_HALF_MOVES) {
+            // Yield to the event loop so other socket events (from human games,
+            // disconnects, chat) can be processed between bot moves.
+            await new Promise((resolve) => setImmediate(resolve));
+
             const color = game.currentTurn; // 'white' | 'black'
 
             // Fog-blind evaluation board for this side
