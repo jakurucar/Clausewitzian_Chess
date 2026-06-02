@@ -35,6 +35,15 @@
       "settings": {
         "react": { "version": "detect" }
       }
+    },
+    {
+      "files": ["src/server/*.js"],
+      "env": {
+        "node": true,
+        "commonjs": true,
+        "es2020": true,
+        "browser": false
+      }
     }
   ]
 }
