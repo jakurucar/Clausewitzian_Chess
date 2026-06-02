@@ -529,7 +529,8 @@ export default function GameSettingsModal({ onClose }) {
   const opReady     = readyFlags[opColor]  ?? false;
   const bothReady   = myReady && opReady;
 
-  // settingsState subscription — single listener at top level
+  // settingsState subscription — single listener at top level.
+  // Fallbacks use static defaults, not component state, to avoid stale closures.
   useEffect(() => {
     function onSettingsState(payload) {
       const { matchSettings, pieceCapabilities: pc, proposed, marks: m, readyFlags: rf, markValues: mv } = payload;
@@ -539,8 +540,8 @@ export default function GameSettingsModal({ onClose }) {
       const displayMs = proposed?.matchSettings || matchSettings;
       const displayPc = proposed?.pieceCapabilities ?? pc;
       if (displayMs) {
-        const t   = displayMs.maxTurns    ?? turns;
-        const b   = displayMs.maxBudget   ?? budget;
+        const t   = displayMs.maxTurns    ?? 20;
+        const b   = displayMs.maxBudget   ?? 42;
         const ff  = displayMs.fullFog     ?? false;
         const mvc = displayMs.maxVCs      ?? 1;
         const cp  = displayMs.clockPreset ?? 'untimed';
@@ -562,7 +563,7 @@ export default function GameSettingsModal({ onClose }) {
     }
     socket.on('settingsState', onSettingsState);
     return () => socket.off('settingsState', onSettingsState);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
 
   // Auto-close for both players when both agree
   useEffect(() => {
