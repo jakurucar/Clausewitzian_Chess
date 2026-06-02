@@ -13,6 +13,11 @@ const PROTO_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const BOT_NAMES = ['Archimedes', 'Bismarck', 'Clausewitz', 'Descartes', 'Euclid',
                    'Fibonacci', 'Gauss', 'Hobbes', 'Ike', 'Jomini'];
 
+const BOT_START_FEN_BLACK = 'rnbqkbnr/pppppppp/8/8/8/8/8/8 b - - 0 1';
+const BOT_START_FEN_WHITE = '8/8/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1';
+
+const DEFAULT_MATCH_SETTINGS = { maxTurns: 20, maxBudget: 42, fullFog: false, maxVCs: 1, clockPreset: 'untimed' };
+
 let _clausewitzianRulesClass = null;
 
 function sanitize(msg) {
@@ -157,6 +162,9 @@ module.exports = {
     pieceAtSquare,
     generateGameId,
     randomBotName,
+    BOT_START_FEN_BLACK,
+    BOT_START_FEN_WHITE,
+    DEFAULT_MATCH_SETTINGS,
     buildSettingsState,
     getClausewitzianRules,
 };
