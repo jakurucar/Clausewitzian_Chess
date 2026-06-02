@@ -6,6 +6,7 @@
  * gets the SAME object references, so mutations in one module are immediately
  * visible to all others without any explicit passing.
  */
+const { getClientIp } = require('./utils');
 
 const users = {};
 const lobbyUsers = {};
@@ -26,16 +27,6 @@ setInterval(() => {
     }
 }, 5 * 60 * 1000).unref();
 
-// Private copy of getClientIp used only by isRateLimited.
-// Will import from utils.js once Phase 2 extracts that module.
-function _getClientIp(socket) {
-    if (process.env.TRUST_PROXY === 'true') {
-        const xff = socket.handshake.headers['x-forwarded-for'];
-        if (xff) return xff.split(',')[0].trim();
-    }
-    return socket.handshake.address;
-}
-
 function setPlayerStatus(userId, status) {
     if (!userId) return;
     if (status === null) delete playerStatus[userId];
@@ -47,7 +38,7 @@ function setPlayerStatus(userId, status) {
 function isRateLimited(socket, key, maxCalls, windowMs) {
     if (process.env.TEST_RATE_LIMIT_DISABLE === 'true') return false;
     const now = Date.now();
-    const mapKey = `${_getClientIp(socket)}:${key}`;
+    const mapKey = `${getClientIp(socket)}:${key}`;
     const history = (_ipRateLimits.get(mapKey) || []).filter((t) => now - t < windowMs);
     history.push(now);
     _ipRateLimits.set(mapKey, history);

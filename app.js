@@ -89,17 +89,6 @@ const { isValidUsername } = require('./lib/usernames.js');
 const { validateMoveIntegrity } = require('./lib/integrity.js');
 const { replayAndValidate, detectMismatches } = require('./lib/scoreReplay.js');
 const { matchesAnyPlayerFingerprint } = require('./lib/fingerprint.js');
-let _clausewitzianRulesClass = null;
-function getClausewitzianRules() {
-  if (!_clausewitzianRulesClass) {
-    try {
-      _clausewitzianRulesClass = require('./dist/lib/clausewitzian-rules').ClausewitzianRules;
-    } catch (e) {
-      console.warn('[scoreReplay] dist/lib/clausewitzian-rules not available — score validation skipped:', e.message);
-    }
-  }
-  return _clausewitzianRulesClass;
-}
 let app = express();
 app.use(
     helmet({
@@ -228,6 +217,14 @@ const {
     setPlayerStatus, isRateLimited, getPlayerColor, deleteActiveAndUserGamesSafely,
 } = state;
 
+// ─── Pure helpers and I/O helpers ──────────────────────────────────────────────
+const utils = require('./src/server/utils');
+const {
+    sanitize, persistToMongoDB, buildPGN, getClientIp,
+    buildPlayerFingerprint, isValidFenString, pieceAtSquare,
+    generateGameId, randomBotName, buildSettingsState, getClausewitzianRules,
+} = utils;
+
 io.use((socket, next) => {
     if (process.env.TEST_RATE_LIMIT_DISABLE === 'true') return next();
     const ip = getClientIp(socket);
@@ -253,17 +250,6 @@ let mongoUtil = require('./database/mongo');
 // This will be the reference to the mongo database connection when initialized below
 let mongo;
 
-// Strip prototype-polluting keys from incoming socket payloads.
-// Full per-handler schema validation is tracked as a future task alongside the app.js → TypeScript migration.
-const PROTO_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
-function sanitize(msg) {
-    if (!msg || typeof msg !== 'object') return msg;
-    for (const key of Object.keys(msg)) {
-        if (PROTO_KEYS.has(key)) delete msg[key];
-    }
-    return msg;
-}
-
 // Standard preset FEN halves for bot piece placement.
 // Hardcoded to avoid ES module import issues (setupUtils is ESM-only).
 const BOT_START_FEN_BLACK = 'rnbqkbnr/pppppppp/8/8/8/8/8/8 b - - 0 1'; // black pieces on ranks 7-8
@@ -285,138 +271,6 @@ const CLOCK_PRESET_MS = {
     rapid:     { time: 10 * 60 * 1000, increment: 0 },
     classical: { time: 15 * 60 * 1000, increment: 10 * 1000 },
 };
-
-function getClientIp(socket) {
-    if (process.env.TRUST_PROXY === 'true') {
-        const xff = socket.handshake.headers['x-forwarded-for'];
-        // Leftmost entry is the original client IP — rightmost entries are added by
-        // intermediate proxies and can be spoofed by the client in multi-hop setups.
-        if (xff) return xff.split(',')[0].trim();
-    }
-    return socket.handshake.address;
-}
-
-// Returns the IP used to identify a player's connection for the spectator self-join guard.
-// Only used when SPECTATOR_FINGERPRINT_CHECK is not set to 'false'.
-function buildPlayerFingerprint(socket) {
-    return getClientIp(socket);
-}
-
-function isValidFenString(value) {
-    if (typeof value !== 'string') return false;
-    if (value.length === 0 || value.length > 100) return false;
-    const parts = value.split(' ');
-    if (parts.length < 2) return false;
-    const ranks = parts[0].split('/');
-    if (ranks.length !== 8) return false;
-    for (const rank of ranks) {
-        if (!/^[1-8pPnNbBrRqQkK]+$/.test(rank)) return false;
-        const squares = rank.split('').reduce((sum, c) => sum + (/[1-8]/.test(c) ? parseInt(c, 10) : 1), 0);
-        if (squares !== 8) return false;
-    }
-    if (!/^[wb]$/.test(parts[1])) return false;
-    // King presence is NOT required — king capture is a valid Clausewitzian end state.
-    // The server never feeds these FENs to chess.js so there's no throw risk here.
-    return true;
-}
-
-// Returns the piece character at a square (e.g. 'P', 'k') from a FEN board string,
-// or null if the square is empty or the FEN/square is malformed.
-function pieceAtSquare(fen, square) {
-    if (!fen || !square) return null;
-    const file = square.charCodeAt(0) - 97; // 'a'=0 … 'h'=7
-    const rank = 8 - parseInt(square[1], 10); // '1'=7 … '8'=0
-    if (file < 0 || file > 7 || rank < 0 || rank > 7) return null;
-    const ranks = fen.split(' ')[0].split('/');
-    if (ranks.length !== 8) return null;
-    let col = 0;
-    for (const ch of ranks[rank]) {
-        if (/[1-8]/.test(ch)) {
-            col += parseInt(ch, 10);
-        } else {
-            if (col === file) return ch;
-            col++;
-        }
-    }
-    return null;
-}
-
-function buildPGN({ players, vcMetrics, gameEndReason, startedAt, moves }) {
-    const whiteWon = vcMetrics && vcMetrics.white && vcMetrics.white.won ? '1' : '0';
-    const blackWon = vcMetrics && vcMetrics.black && vcMetrics.black.won ? '1' : '0';
-    const date = new Date(startedAt || Date.now()).toISOString().split('T')[0];
-    const vc = (vcMetrics && vcMetrics.white && vcMetrics.white.victoryCondition) || 'unknown';
-    const header = [
-        `[White "${(players && players.white) || 'unknown'}"]`,
-        `[Black "${(players && players.black) || 'unknown'}"]`,
-        `[Date "${date}"]`,
-        `[Result "*"]`,
-        `[SetUp "1"]`,
-        `[VictoryCondition "${vc}"]`,
-        `[WhiteWon "${whiteWon}"]`,
-        `[BlackWon "${blackWon}"]`,
-        `[GameEndReason "${gameEndReason || 'unknown'}"]`,
-    ].join('\n');
-
-    let moveText = '';
-    let moveNum = 1;
-    (moves || []).forEach((m, i) => {
-        const san = typeof m === 'string' ? m : (m.san || `${m.from}${m.to}`);
-        if (i % 2 === 0) moveText += `${moveNum}. `;
-        moveText += `${san} `;
-        if (i % 2 === 1) moveNum++;
-    });
-
-    return `${header}\n\n${moveText.trim()}`;
-}
-
-// Builds and returns the settingsState broadcast payload for a game.
-function buildSettingsState(gameId) {
-    const s = activeGames[gameId].settings;
-    if (!s.markValues) s.markValues = {};
-    if (!s.proposed) s.proposed = { matchSettings: null, pieceCapabilities: null };
-    if (!s.lastProposedBy) s.lastProposedBy = {};
-    const { matchSettings, pieceCapabilities, marks, markValues, proposed, readyFlags } = s;
-    return {
-        matchSettings,
-        pieceCapabilities,
-        proposed,
-        marks,
-        markValues,
-        readyFlags,
-        contested: {},
-    };
-}
-
-/**
- * Generates a version 4 UUID for game IDs
- *
- * @returns a uuid
- */
-function generateGameId() {
-    return uuidv4();
-}
-
-// Bot name pool — shared between playvsbot and runBotVsBotGame.
-const BOT_NAMES = ['Archimedes', 'Bismarck', 'Clausewitz', 'Descartes', 'Euclid',
-                   'Fibonacci', 'Gauss', 'Hobbes', 'Ike', 'Jomini'];
-function randomBotName() {
-    return BOT_NAMES[Math.floor(Math.random() * BOT_NAMES.length)];
-}
-
-/**
- * Utility function for persisting json into the specified collection
- *
- * @param {string} col - the named collection to persist data to
- * @param {Object} msg - the data to persist
- */
-async function persistToMongoDB(col, msg) {
-    try {
-        await mongo.db().collection(col).insertOne(msg);
-    } catch (err) {
-        console.error(util.format('Error inserting into %s', col), err);
-    }
-}
 
 /**
  * Utility function for emitting login and join lobby events
@@ -2059,7 +1913,7 @@ io.on('connection', function (socket) {
         settings.readyFlags.white = false;
         settings.readyFlags.black = false;
 
-        io.to(gameId).emit('settingsState', buildSettingsState(gameId));
+        io.to(gameId).emit('settingsState', buildSettingsState(gameId, activeGames));
     });
 
     // A player indicated they accept all current settings.
@@ -2105,7 +1959,7 @@ io.on('connection', function (socket) {
         settings.readyFlags[senderColor] = true;
 
         // Both ready: broadcast state only — existing readyup event still starts the game
-        io.to(gameId).emit('settingsState', buildSettingsState(gameId));
+        io.to(gameId).emit('settingsState', buildSettingsState(gameId, activeGames));
     });
 
     // A player resets one setting (path provided) or all settings (no path).
@@ -2152,7 +2006,7 @@ io.on('connection', function (socket) {
             settings.readyFlags = { white: false, black: false };
         }
 
-        io.to(gameId).emit('settingsState', buildSettingsState(gameId));
+        io.to(gameId).emit('settingsState', buildSettingsState(gameId, activeGames));
     });
 
     // A player resolves a contested setting via "use theirs", "split", or "use standard".
@@ -2249,7 +2103,7 @@ io.on('connection', function (socket) {
         settings.readyFlags.white = false;
         settings.readyFlags.black = false;
 
-        io.to(gameId).emit('settingsState', buildSettingsState(gameId));
+        io.to(gameId).emit('settingsState', buildSettingsState(gameId, activeGames));
     });
 
     // A user moves a piece
