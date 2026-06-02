@@ -4733,3 +4733,310 @@ describe('bot lifecycle — depth', () => {
         s.disconnect();
     });
 });
+
+// ─── Pre-refactor module boundary guards ────────────────────────────────────
+//
+// These 8 tests target the specific state-mutation boundaries that will be split
+// across modules during the app.js extraction (state.js, utils.js, botRunner.js,
+// tournamentHandler.js, gameLifecycle.js). Each test would break silently if the
+// shared state object is not correctly threaded through the module interfaces.
+
+describe('boundary T1 — move writes game.board; sendscores reads it as truth FEN', () => {
+    beforeEach(() => { process.env.TEST_COLOR = 'inviter'; });
+    afterEach(() => { delete process.env.TEST_COLOR; });
+
+    it('spectator truth FEN after a move is the server board from that move, not client-supplied FEN', async () => {
+        // The move handler writes game.board; the sendscores handler reads it as the spectator truth.
+        // If state is not shared correctly after module extraction, game.board would be null/stub
+        // and sendscores would fall back to client-supplied actualFEN (forgeable).
+        // game.board is only set on the FIRST move (when game.board === null → stateless fallback path
+        // → uses msg.board). Subsequent moves go through the game.rules path → game.rules.fen()
+        // from the stub returns empty board. So we test with one move, same as the existing
+        // "spectator truth uses server game.board" test but from the inviter perspective.
+        const { inviter, invitee, gameId } = await startGame('BT1_A', 'BT1_B');
+        const spectator = await connectAndLogin('BT1_Spec');
+        try {
+            spectator.emit('spectatorJoin', { gameId });
+            await waitForEvent(spectator, 'activeGamesList');
+
+            // Single move — game.board is null before this, so stateless fallback uses msg.board
+            const serverBoard = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1';
+            const moveRelay = waitForEvent(invitee, 'move');
+            inviter.emit('move', { userId: 'BT1_A', gameId, move: { from: 'e2', to: 'e4', san: 'e4' }, board: serverBoard });
+            await moveRelay;
+            // Small buffer so server finishes writing game.board before sendscores arrives
+            await new Promise<void>((r) => setTimeout(r, 50));
+
+            // Send sendscores with a different FEN — spectator must get serverBoard, not fabrication
+            const fabricated = '8/8/8/8/8/8/8/4K3 w - - 0 99';
+            const stateP = waitForEvent<{ truth: string }>(spectator, 'spectatorState');
+            inviter.emit('sendscores', {
+                userId: 'BT1_A', gameId,
+                pColor: 'white',
+                actualFEN: fabricated,
+                myVisibleFEN: fabricated,
+            });
+
+            const state = await stateP;
+            // game.board (serverBoard) must be used, not the fabricated FEN
+            expect(state.truth).toBe(serverBoard);
+            expect(state.truth).not.toBe(fabricated);
+        } finally {
+            inviter.disconnect(); invitee.disconnect(); spectator.disconnect();
+        }
+    });
+});
+
+describe('boundary T2 — settings update flows through readyup to confirmed game.settings', () => {
+    beforeEach(() => { process.env.TEST_COLOR = 'inviter'; });
+    afterEach(() => { delete process.env.TEST_COLOR; });
+
+    it('matchSettings proposed by inviter is confirmed after both players readyUp', async () => {
+        const { inviter, invitee, gameId } = await startGame('BT2_A', 'BT2_B');
+        try {
+            // Inviter proposes matchSettings change
+            inviter.emit('settingsUpdate', {
+                userId: 'BT2_A', gameId,
+                path: 'matchSettings',
+                value: { maxTurns: 30, maxBudget: 50, fullFog: true },
+            });
+            await Promise.all([waitForEvent(inviter, 'settingsState'), waitForEvent(invitee, 'settingsState')]);
+
+            // Both ready up
+            inviter.emit('settingsReadyUp', { userId: 'BT2_A', gameId });
+            await Promise.all([waitForEvent(inviter, 'settingsState'), waitForEvent(invitee, 'settingsState')]);
+
+            const finalStateP = waitForEvent<{ matchSettings: Record<string, unknown> }>(invitee, 'settingsState');
+            invitee.emit('settingsReadyUp', { userId: 'BT2_B', gameId });
+            const finalState = await finalStateP;
+
+            // After both readyUp, matchSettings is confirmed (live) — module extraction must
+            // preserve the shared game object reference so readyUp can read what settingsUpdate wrote.
+            expect(finalState.matchSettings).toMatchObject({ maxTurns: 30, maxBudget: 50, fullFog: true });
+        } finally {
+            inviter.disconnect(); invitee.disconnect();
+        }
+    });
+});
+
+describe('boundary T3 — gameover → tolobby → second gameover is no-op (deleteActiveAndUserGamesSafely idempotency)', () => {
+    it('invitee gameover after inviter has gameover+tolobby gets autherror (game already deleted)', async () => {
+        process.env.TEST_COLOR = 'inviter';
+        const { inviter, invitee, gameId } = await startGame('BT3_A', 'BT3_B');
+        delete process.env.TEST_COLOR;
+        try {
+            // Inviter ends the game
+            const inviteeGO = waitForEvent(invitee, 'gameover');
+            inviter.emit('gameover', { userId: 'BT3_A', gameId, board: 'final' });
+            await inviteeGO;
+
+            // Inviter immediately goes back to lobby — this calls deleteActiveAndUserGamesSafely again
+            const loginBack = waitForEvent(inviter, 'login');
+            inviter.emit('tolobby', { userId: 'BT3_A', gameId });
+            await loginBack;
+
+            // Invitee also tries gameover — game is already deleted, should get autherror
+            const errP = waitForEvent<{ event: string }>(invitee, 'autherror');
+            invitee.emit('gameover', { userId: 'BT3_B', gameId, board: 'final2' });
+            const err = await errP;
+            expect(err.event).toBe('gameover');
+            // No crash: invitee socket is still connected
+            expect(invitee.connected).toBe(true);
+        } finally {
+            inviter.disconnect(); invitee.disconnect();
+        }
+    });
+});
+
+describe('boundary T4 — bot game sendscores with impossible scores is not validated', () => {
+    let savedAiT4: unknown;
+
+    beforeAll(() => {
+        // Stub the AI module so playvsbot games can start (scheduleBotMove needs getBotMove).
+        // Without this, the bot game never emits readyup and the test times out.
+        const aiKey = require.resolve('../../dist/ai/index');
+        savedAiT4 = require.cache[aiKey];
+        const makeModule = (p: string, e: unknown) => ({ id: p, filename: p, loaded: true, exports: e, parent: null, children: [], paths: [] });
+        require.cache[aiKey] = makeModule(aiKey, { getBotMove: async () => 'pass' }) as NodeJS.Module;
+        process.env.BOT_MOVE_DELAY_MS = '1';
+    });
+
+    afterAll(() => {
+        const aiKey = require.resolve('../../dist/ai/index');
+        if (savedAiT4 !== undefined) require.cache[aiKey] = savedAiT4 as NodeJS.Module;
+        else delete require.cache[aiKey];
+        delete process.env.BOT_MOVE_DELAY_MS;
+    });
+
+    it('wildly incorrect scores on a bot game with injected moves produce no autherror', async () => {
+        const userId = 'BT4_User1';
+        const s = await connectAndLogin(userId);
+        try {
+            s.emit('playvsbot', { difficulty: 'random' });
+            const botReady = await waitForEvent<{ userId: string; gameId: string }>(s, 'readyup', 4000);
+            const gameId = botReady.gameId;
+            s.emit('readyup', { userId, gameId });
+
+            // Inject moves so the replay would normally have non-trivial state
+            await fetch(`${serverUrl}/__test/injectMoves`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ gameId, moves: ['e4', 'e5'] }),
+            });
+
+            await new Promise<void>((r) => setTimeout(r, 100));
+
+            let gotError = false;
+            s.once('autherror', () => { gotError = true; });
+            // Send impossible scores — in a bot game, validation is skipped entirely
+            s.emit('sendscores', {
+                userId,
+                gameId,
+                scores: { KINGCAPTURE: 999, THREECHECK: 999, MATERIAL: 999, PIECES: 999 },
+            });
+
+            await new Promise<void>((r) => setTimeout(r, 500));
+            expect(gotError).toBe(false);
+            s.emit('tolobby', { userId, gameId });
+        } finally {
+            s.disconnect();
+        }
+    });
+});
+
+describe('boundary T5 — score mismatch: autherror fires AND scores are not relayed (combined)', () => {
+    beforeEach(() => { process.env.TEST_COLOR = 'inviter'; });
+    afterEach(() => { delete process.env.TEST_COLOR; });
+
+    it('score mismatch produces autherror to sender and zero relay to opponent in a single test', async () => {
+        const { inviter, invitee, gameId } = await startGame('BT5_A', 'BT5_B');
+        try {
+            await fetch(`${serverUrl}/__test/injectMoves`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ gameId, moves: [] }),
+            });
+
+            let opponentGotScores = false;
+            invitee.once('sendscores', () => { opponentGotScores = true; });
+
+            const errP = waitForEvent<{ event: string; message: string }>(inviter, 'autherror');
+            // Claim KINGCAPTURE:1 on a game with zero moves — replay says 0 → mismatch
+            inviter.emit('sendscores', {
+                userId: 'BT5_A', gameId,
+                scores: { KINGCAPTURE: 1, THREECHECK: 0, MATERIAL: 0, PIECES: 0 },
+            });
+
+            const err = await errP;
+            expect(err.event).toBe('sendscores');
+            expect(err.message).toBe('score mismatch');
+
+            // Wait to confirm no relay reached the opponent
+            await new Promise<void>((r) => setTimeout(r, 300));
+            expect(opponentGotScores).toBe(false);
+        } finally {
+            inviter.disconnect(); invitee.disconnect();
+        }
+    });
+});
+
+describe('boundary T6 — sendscores pColor spoofing: server color overrides client claim', () => {
+    beforeEach(() => { process.env.TEST_COLOR = 'inviter'; });
+    afterEach(() => { delete process.env.TEST_COLOR; });
+
+    it('black player claiming pColor:"white" → spectator still gets blackView, not whiteView', async () => {
+        // invitee is black (inviter=white per TEST_COLOR). invitee sends pColor:'white'.
+        // Server uses getPlayerColor(gameId, socket.userId) which returns 'black', so
+        // myVisibleFEN is stored in blackView, not whiteView.
+        const { inviter, invitee, gameId } = await startGame('BT6_A', 'BT6_B');
+        const spectator = await connectAndLogin('BT6_Spec');
+        try {
+            spectator.emit('spectatorJoin', { gameId });
+            await waitForEvent(spectator, 'activeGamesList');
+
+            const blackFogFEN = 'rnbqkbnr/pppppppp/8/8/8/8/8/8 b - - 0 1';
+            const stateP = waitForEvent<{ whiteView: string | null; blackView: string | null }>(spectator, 'spectatorState');
+            invitee.emit('sendscores', {
+                userId: 'BT6_B',
+                gameId,
+                pColor: 'white', // WRONG — invitee is black
+                actualFEN: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+                myVisibleFEN: blackFogFEN,
+            });
+
+            const state = await stateP;
+            // Server overrides pColor — view filed under blackView
+            expect(state.blackView).toBe(blackFogFEN);
+            expect(state.whiteView).toBeNull();
+        } finally {
+            inviter.disconnect(); invitee.disconnect(); spectator.disconnect();
+        }
+    });
+});
+
+describe('boundary T7 — disconnect mid-settings: inviter socket survives invitee disconnect', () => {
+    it('inviter stays connected and can return to lobby after invitee disconnects during settings', async () => {
+        // After invitee disconnects, deleteActiveAndUserGamesSafely removes the game from activeGames.
+        // The module boundary concern: disconnect cleanup must not crash or corrupt the server process,
+        // and the remaining player must still be able to interact with the system.
+        process.env.TEST_COLOR = 'inviter';
+        const { inviter, invitee, gameId } = await startGame('BT7_A', 'BT7_B');
+        delete process.env.TEST_COLOR;
+        try {
+            // Inviter proposes settings (writes to game.settings.proposed)
+            inviter.emit('settingsUpdate', {
+                userId: 'BT7_A', gameId,
+                path: 'pieceCapabilities',
+                value: { P: { viewRange: 6 } },
+            });
+            await Promise.all([waitForEvent(inviter, 'settingsState'), waitForEvent(invitee, 'settingsState')]);
+
+            // Invitee disconnects mid-negotiation — triggers disconnect cleanup
+            invitee.disconnect();
+            await new Promise<void>((r) => setTimeout(r, 200));
+
+            // Inviter must still be connected — disconnect cleanup must not cascade
+            expect(inviter.connected).toBe(true);
+
+            // Inviter must be able to go back to lobby (tolobby calls deleteActiveAndUserGamesSafely
+            // again — idempotency test for the game-already-deleted case)
+            const loginP = waitForEvent(inviter, 'login');
+            inviter.emit('tolobby', { userId: 'BT7_A', gameId });
+            await loginP;
+            // emitLoginAndJoinLobby fires 'login' — confirms no crash and normal flow
+        } finally {
+            inviter.disconnect();
+        }
+    });
+});
+
+describe('boundary T8 — quickmatch: queued player disconnects; new joiner is queued (not matched with ghost)', () => {
+    it('after queued player disconnects, new quickmatch opt-in is queued rather than matched', async () => {
+        // P1 queues, then disconnects. P2 opts in. P2 should receive quickmatchQueued
+        // (the ghost entry for P1 was purged from the queue on disconnect).
+        const p1 = await connectAndLogin('BT8_P1');
+        const p2 = await connectAndLogin('BT8_P2');
+        try {
+            const p1Queued = waitForEvent(p1, 'quickmatchQueued');
+            p1.emit('quickmatch');
+            await p1Queued;
+
+            // P1 disconnects — server purges them from quickMatchQueue on disconnect
+            p1.disconnect();
+            await new Promise<void>((r) => setTimeout(r, 200));
+
+            // P2 opts in — queue should be empty, so P2 is queued (not matched with a ghost)
+            const p2Queued = waitForEvent<{ source?: string }>(p2, 'quickmatchQueued');
+            p2.emit('quickmatch');
+
+            await p2Queued; // resolves only if P2 was queued, not errored or matched with ghost
+            // No joingame should arrive — P2 is waiting, not in a game
+            let gotJoingame = false;
+            p2.once('joingame', () => { gotJoingame = true; });
+            await new Promise<void>((r) => setTimeout(r, 200));
+            expect(gotJoingame).toBe(false);
+        } finally {
+            p2.disconnect();
+        }
+    });
+});
