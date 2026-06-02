@@ -18,6 +18,17 @@ const BOT_START_FEN_WHITE = '8/8/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1';
 
 const DEFAULT_MATCH_SETTINGS = { maxTurns: 20, maxBudget: 42, fullFog: false, maxVCs: 1, clockPreset: 'untimed' };
 
+const MATCH_SETTINGS_NUMERIC = new Set(['maxTurns', 'maxBudget', 'maxVCs']);
+
+const VALID_CLOCK_PRESETS = new Set(['untimed', 'bullet', 'blitz', 'rapid', 'classical']);
+
+const CLOCK_PRESET_MS = {
+    bullet:    { time: 3 * 60 * 1000,  increment: 0 },
+    blitz:     { time: 5 * 60 * 1000,  increment: 0 },
+    rapid:     { time: 10 * 60 * 1000, increment: 0 },
+    classical: { time: 15 * 60 * 1000, increment: 10 * 1000 },
+};
+
 let _clausewitzianRulesClass = null;
 
 function sanitize(msg) {
@@ -165,6 +176,9 @@ module.exports = {
     BOT_START_FEN_BLACK,
     BOT_START_FEN_WHITE,
     DEFAULT_MATCH_SETTINGS,
+    MATCH_SETTINGS_NUMERIC,
+    VALID_CLOCK_PRESETS,
+    CLOCK_PRESET_MS,
     buildSettingsState,
     getClausewitzianRules,
 };
