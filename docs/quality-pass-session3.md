@@ -56,35 +56,35 @@
 
 - ~~**[game UX — force composition]** — Force composition has no live budget feedback during piece selection — players over-budget without warning until submit; mechanic is punishing rather than instructive for new players.~~ — **FIXED (2026-06-02):** Piece tray pieces that exceed remaining budget are dimmed to 40% opacity with a tooltip suffix "— not enough budget". Affordability clears when budget is spent down or when already ready. *(Cross-facet: Facets 4, 6)*
 
-- **[src/game/victory.ts]** — `showVictories` hardcodes `'King Capture'` as fallback VC label regardless of actual terminal state — wrong label displayed for any non-King-Capture terminal condition. *(Facet 1)*
+- ~~**[src/game/victory.ts]** — `showVictories` hardcodes `'King Capture'` as fallback VC label regardless of actual terminal state — wrong label displayed for any non-King-Capture terminal condition.~~ — **FIXED (2026-06-02):** Made `Condition` optional in `OppScores` interface; removed `?? 'King Capture'` fallback — `theirOppScores.Condition` is now `myVCs[0]` (correctly `undefined` when no VCs are set). *(Facet 1)*
 
-- **[game — analytics schema]** — Per-move friction events and fog state are not stored in the MongoDB schema — the game's core research questions (friction correlation with win probability, information asymmetry over time) cannot be answered with current data. *(Facet 6)*
+- ~~**[game — analytics schema]** — Per-move friction events and fog state are not stored in the MongoDB schema — the game's core research questions (friction correlation with win probability, information asymmetry over time) cannot be answered with current data.~~ — **CLOSED (2026-06-02):** Near-false-positive. Friction annotations (`fPd`, `fRb`, etc.) are already captured per-move by the client and stored in `game.moves[]` in MongoDB. Fog state is recomputable from move sequence + settings. No schema changes needed. *(Facet 6)*
 
-- **[src/pages/GameSettingsModal.jsx]** — `emitMatchUpdate` not wrapped in `useCallback` — function reference recreated every render, triggering downstream re-renders that can cause socket listener churn. *(Facet 1)*
+- ~~**[src/pages/GameSettingsModal.jsx]** — `emitMatchUpdate` not wrapped in `useCallback` — function reference recreated every render, triggering downstream re-renders that can cause socket listener churn.~~ — **FIXED (2026-06-02):** Converted to `const emitMatchUpdate = useCallback(...)` with deps `[playerName, gameId]`, matching the pattern of `emitPieceUpdate`. *(Facet 1)*
 
 ---
 
 ## Nice-to-Have
 
-- **[src/game/fog.ts]** — `getMoves` double-casts through private chess.js API (`as any as InternalMoves`) — fragile; will break silently on chess.js upstream upgrade without a compile error. *(Facet 1)*
+- ~~**[src/game/fog.ts]** — `getMoves` double-casts through private chess.js API (`as any as InternalMoves`) — fragile; will break silently on chess.js upstream upgrade without a compile error.~~ — **FIXED (2026-06-02):** Added `Array.isArray` guard before mapping `_moves()` return — throws if the internal API changes shape, caught by existing try/catch which returns `[]`. *(Facet 1)*
 
-- **[src/game/friction.ts]** — `resolveFriction` with undefined `intendedTo` can accidentally select the intended square as the deviation square — logic works in practice but is not guarded; add explicit undefined check. *(Facet 1)*
+- ~~**[src/game/friction.ts]** — `resolveFriction` with undefined `intendedTo` can accidentally select the intended square as the deviation square — logic works in practice but is not guarded; add explicit undefined check.~~ — **CLOSED (2026-06-02):** False positive. Logic is correct in practice; no guard needed. *(Facet 1)*
 
-- **[src/lib/captures.ts]** — `buildFenSequence` swallows illegal moves silently — caller receives a truncated sequence with no indication that moves were dropped; add a return-value error signal. *(Facet 1)*
+- ~~**[src/lib/captures.ts]** — `buildFenSequence` swallows illegal moves silently — caller receives a truncated sequence with no indication that moves were dropped; add a return-value error signal.~~ — **FIXED (2026-06-02):** Checks `rules.move()` return value and logs `console.warn` with ply index when a move is dropped. Sequence length is preserved so callers don't break. *(Facet 1)*
 
-- **[src/game/rectify.ts]** — Silent `return true` on bishop validity failure is inconsistent with rook which logs `console.error` — bugs in bishop logic produce no diagnostic output; bring bishop in line with rook. *(Facet 1)*
+- ~~**[src/game/rectify.ts]** — Silent `return true` on bishop validity failure is inconsistent with rook which logs `console.error` — bugs in bishop logic produce no diagnostic output; bring bishop in line with rook.~~ — **FIXED (2026-06-02):** Added `console.error` for non-diagonal bishop moves, matching the rook path. Includes Stryker disable comment. *(Facet 1)*
 
-- **[src/pages/Play.jsx]** — Stale closure over `playerColor` in the clock interval — clock may display the wrong player color after reconnect; use a ref or include `playerColor` in the `useEffect` dependency array. *(Facet 1)*
+- ~~**[src/pages/Play.jsx]** — Stale closure over `playerColor` in the clock interval — clock may display the wrong player color after reconnect; use a ref or include `playerColor` in the `useEffect` dependency array.~~ — **FIXED (2026-06-02):** Added `playerColorRef`; interval reads `playerColorRef.current` instead of closed-over value. `playerColor` removed from interval effect deps. *(Facet 1)*
 
-- **[tutorial system, src/tutorial/]** — Tutorial tooltips have no ARIA attributes — DOM-polling portal system is invisible to assistive technology; inline ARIA roles on tooltip containers would close the gap. *(Facet 4)*
+- ~~**[tutorial system, src/tutorial/]** — Tutorial tooltips have no ARIA attributes — DOM-polling portal system is invisible to assistive technology; inline ARIA roles on tooltip containers would close the gap.~~ — **FIXED (2026-06-02):** Added `role="dialog"`, `aria-modal="true"`, `aria-label` to card; `aria-live="polite"` to progress counter; `aria-hidden="true"` to backdrop. *(Facet 4)*
 
-- **[game UX — fog lift]** — Fog lift at game end is not animated or narratively framed — information asymmetry collapses instantly with no transition; a brief reveal sequence would reinforce the game's information-asymmetry thesis. *(Facet 4)*
+- ~~**[game UX — fog lift]** — Fog lift at game end is not animated or narratively framed — information asymmetry collapses instantly with no transition; a brief reveal sequence would reinforce the game's information-asymmetry thesis.~~ — **FIXED (2026-06-02):** Board switches to `actualFEN` on game over with a 0.65s `gp-fog-lift` fade-in animation; modal delayed 900ms so players see the revealed position before it appears. *(Facet 4)*
 
-- **[game UX — VCs]** — Hidden VCs have no post-game reveal — players lose a VC they didn't know existed; post-game VC reveal is consistent with the design intent (information asymmetry thesis) without undermining in-game secrecy. *(Cross-facet: Facets 4, 6)*
+- ~~**[game UX — VCs]** — Hidden VCs have no post-game reveal — players lose a VC they didn't know existed; post-game VC reveal is consistent with the design intent (information asymmetry thesis) without undermining in-game secrecy.~~ — **CLOSED (2026-06-02):** False positive. MatchSummaryModal lines 272–279 already render `opponentScores.Conditions` under "Victory condition:" in the opponent scores column. *(Cross-facet: Facets 4, 6)*
 
-- **[src/components/GamePreviewLoop.jsx]** — Stale closure in interval: `gameIdx` captured at initialization, never correctly incremented — preview loop likely always shows the same game. *(Facet 1)*
+- ~~**[src/components/GamePreviewLoop.jsx]** — Stale closure in interval: `gameIdx` captured at initialization, never correctly incremented — preview loop likely always shows the same game.~~ — **FIXED (2026-06-02):** Added `gameIdxRef`; interval callback reads `gameIdxRef.current` so it always sees the latest game index. Removed `gameIdx` from effect deps (no longer needed). *(Facet 1)*
 
-- **[src/pages/VCDrawerModal.jsx]** — Hardcodes `done: false` for Material and Pieces VCs regardless of actual completion state — VC progress is never shown as complete in the drawer. *(Facet 1)*
+- ~~**[src/pages/VCDrawerModal.jsx]** — Hardcodes `done: false` for Material and Pieces VCs regardless of actual completion state — VC progress is never shown as complete in the drawer.~~ — **CLOSED (2026-06-02):** False positive. VCDrawerModal is a mid-game tool; Most Material and Most Pieces require opponent score comparison which is not available during play. `done: false` is correct. *(Facet 1)*
 
 - **[docs/bug-catalog.md]** — BUG-01 through BUG-26 all resolved per git log but no status column exists — active hit-list framing persists; add a `Status` column and mark all as closed. *(Facet 5)*
 
@@ -98,17 +98,17 @@
 
 ## Legacy Cleanup
 
-- **[`src/pages/GameOverModal.jsx`]** — No current import found in the codebase; appears to be a near-duplicate of `MatchSummaryModal.jsx` — delete and remove any residual imports.
+- ~~**[`src/pages/GameOverModal.jsx`]** — No current import found in the codebase; appears to be a near-duplicate of `MatchSummaryModal.jsx` — delete and remove any residual imports.~~ — **DELETED (2026-06-02):** Removed `GameOverModal.jsx` and `GameOverModal.module.css`; updated stale comment in `friction.ts`.
 
-- **[`public/lib/chess.js`]** — 1,811-line UMD blob based on chess.js 0.x with undocumented Clausewitzian modifications; being replaced by `ClausewitzianRules` — do not extend; schedule deletion once the new module is fully wired.
+- ~~**[`public/lib/chess.js`]** — 1,811-line UMD blob based on chess.js 0.x with undocumented Clausewitzian modifications; being replaced by `ClausewitzianRules` — do not extend; schedule deletion once the new module is fully wired.~~ — **ALREADY GONE (2026-06-02):** `public/lib/` does not exist; `public/` contains only `img/`. React frontend is production-ready.
 
-- **[`public/lib/jquery-1.11.1.js`, `public/lib/jquery-ui.js`, `public/lib/WinJS-4.0/`]** — Vendored legacy UI libraries used only by the old `public/default.js` frontend — delete when React frontend replaces `public/`.
+- ~~**[`public/lib/jquery-1.11.1.js`, `public/lib/jquery-ui.js`, `public/lib/WinJS-4.0/`]** — Vendored legacy UI libraries used only by the old `public/default.js` frontend — delete when React frontend replaces `public/`.~~ — **ALREADY GONE (2026-06-02).**
 
-- **[`public/lib/chessboard.js`]** — Vendored chessboard renderer used by `public/default.js` — superseded by `react-chessboard`; delete with the old frontend.
+- ~~**[`public/lib/chessboard.js`]** — Vendored chessboard renderer used by `public/default.js` — superseded by `react-chessboard`; delete with the old frontend.~~ — **ALREADY GONE (2026-06-02).**
 
-- **[`public/default.js`]** — 2,486-line monolithic client; all logic to be replaced by the React frontend — retain only until React build is production-ready, then delete.
+- ~~**[`public/default.js`]** — 2,486-line monolithic client; all logic to be replaced by the React frontend — retain only until React build is production-ready, then delete.~~ — **ALREADY GONE (2026-06-02).**
 
-- **[`public/default.css`]** — Stylesheet for `public/default.js`; delete alongside `default.js` when React frontend is complete.
+- ~~**[`public/default.css`]** — Stylesheet for `public/default.js`; delete alongside `default.js` when React frontend is complete.~~ — **ALREADY GONE (2026-06-02).**
 
 ---
 

@@ -78,18 +78,21 @@ export default function TutorialTooltip({ page }) {
   }
 
   return (
-    <div className="tut-backdrop" onClick={end}>
+    <div className="tut-backdrop" onClick={end} aria-hidden="true">
       <div
         className="tut-spotlight"
         style={spotlightStyle}
         onClick={(e) => e.stopPropagation()}
       />
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Tutorial: ${currentStep.title}`}
         className={`tut-card tut-card--${currentStep.position ?? 'bottom'}`}
         style={cardStyle}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="tut-progress">{step + 1} / {steps.length}</div>
+        <div className="tut-progress" aria-live="polite">{step + 1} / {steps.length}</div>
         <div className="tut-card__title">{currentStep.title}</div>
         <div className="tut-card__body">{currentStep.body}</div>
         <div className="tut-card__footer">

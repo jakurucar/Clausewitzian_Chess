@@ -162,6 +162,7 @@ export default function Play() {
   const [toastVisible, setToastVisible] = useState(false);
   const [deviationSquare, setDeviationSquare] = useState(null);
   const [displayClock, setDisplayClock] = useState({ white: null, black: null });
+  const [fogRevealDone, setFogRevealDone] = useState(false);
   const flaggedRef = useRef(false);
   const historyScrollRef = useRef(null);
   const chatTimeoutRef = useRef(null);
@@ -183,6 +184,12 @@ export default function Play() {
   }, [isMyTurn, gameOver]);
 
   useGameEvents(rulesRef, pendingMoveRef);
+
+  useEffect(() => {
+    if (!gameOver) { setFogRevealDone(false); return; }
+    const t = setTimeout(() => setFogRevealDone(true), 900);
+    return () => clearTimeout(t);
+  }, [gameOver]);
 
   // C22: opponent connection indicator — mark disconnected on opponentdropped.
   useEffect(() => {
@@ -235,13 +242,16 @@ export default function Play() {
     if (clock) setDisplayClock({ white: clock.white, black: clock.black });
   }, [clock]);
 
+  const playerColorRef = useRef(playerColor);
+  useEffect(() => { playerColorRef.current = playerColor; }, [playerColor]);
+
   // Client countdown interval — ticks every 100ms on active player's turn
   useEffect(() => {
     if (clockPreset === 'untimed' || clockPreset == null) return;
     if (!isMyTurn || gameOver) return;
     const start = Date.now();
-    const myColor = playerColor;
     const id = setInterval(() => {
+      const myColor = playerColorRef.current;
       const elapsed = Date.now() - start;
       setDisplayClock(prev => {
         if (!prev[myColor] && prev[myColor] !== 0) return prev;
@@ -256,7 +266,7 @@ export default function Play() {
     }, 100);
     return () => clearInterval(id);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isMyTurn, gameOver, clockPreset, playerColor]);
+  }, [isMyTurn, gameOver, clockPreset]);
 
   const caps = pieceCapabilities || pieceCapabilitiesDefault;
 
@@ -747,9 +757,10 @@ export default function Play() {
       {/* Board */}
       <main className="gp-main">
         <Toast message={toastMessage} visible={toastVisible} onDismiss={dismissToast} />
-        {visibleFEN ? (
+        {(visibleFEN || (gameOver && actualFEN)) ? (
+          <div className={gameOver && !fogRevealDone ? 'gp-fog-reveal' : undefined}>
           <Chessboard options={{
-            position: visibleFEN,
+            position: gameOver ? (actualFEN ?? visibleFEN) : visibleFEN,
             boardOrientation: boardFlipped
               ? (playerColor === 'white' ? 'black' : 'white')
               : (playerColor || 'white'),
@@ -762,6 +773,7 @@ export default function Play() {
             },
             boardStyle: { width: 'min(520px, calc(100vh - 300px))', height: 'auto' },
           }} />
+          </div>
         ) : (
           <div style={{ color: 'var(--fg-3)', fontSize: 14 }}>Setting up board…</div>
         )}
@@ -907,7 +919,7 @@ export default function Play() {
           onClose={() => setShowVC(false)}
         />
       )}
-      {gameOver && <MatchSummaryModal />}
+      {gameOver && fogRevealDone && <MatchSummaryModal />}
       <TutorialBanner page="play" />
       <TutorialTooltip page="play" />
     </div>

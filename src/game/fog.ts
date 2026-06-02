@@ -101,8 +101,9 @@ export function getMoves(fen: string, color: 'w' | 'b'): InstanceType<typeof Mov
 
   try {
     const tempGame = new Chess(modifiedFen);
-    const rawMoves: unknown[] = (tempGame as any)._moves({ legal: false });
-    return rawMoves.map((raw) => new Move(tempGame, raw as any));
+    const rawMoves: unknown = (tempGame as any)._moves({ legal: false });
+    if (!Array.isArray(rawMoves)) throw new Error('_moves() did not return an array — chess.js internal API changed');
+    return (rawMoves as unknown[]).map((raw) => new Move(tempGame, raw as any));
   } catch (err) {
     console.warn(`getMoves: Chess() threw for FEN "${modifiedFen}":`, err);
     return [];

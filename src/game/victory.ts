@@ -18,7 +18,7 @@ export interface OppScores {
   THREECHECK: number;
   MATERIAL: number;
   PIECES: number;
-  Condition: VictoryCondition;
+  Condition?: VictoryCondition;
   Conditions?: VictoryCondition[];
 }
 
@@ -150,7 +150,7 @@ export function showVictories(
     THREECHECK: myScores.vcChecks,
     MATERIAL: myScores.vcMaterial,
     PIECES: myScores.vcPieces,
-    Condition: myVCs[0] ?? 'King Capture',
+    Condition: myVCs[0],
   };
 
   const allTheirMet = theirVCs.length > 0 && theirVCs.every((vc) => isVCMet(vc, oppMyScores, theirOppScores));

@@ -112,8 +112,7 @@ export function createFrictionState(): FrictionState {
   return new FrictionState();
 }
 
-// Module-level default instance. All existing callers (Play.jsx, useGameEvents.js,
-// GameOverModal.jsx) use these forwarding exports unchanged.
+// Module-level default instance. Callers (Play.jsx, useGameEvents.js) use these forwarding exports.
 const _default = new FrictionState();
 
 export function setCurrentFrictionPiece(fp?: FrictionPieceValue | null): void {

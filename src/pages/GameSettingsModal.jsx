@@ -579,7 +579,7 @@ export default function GameSettingsModal({ onClose }) {
 
   // ── Emit helpers ────────────────────────────────────────────────────────────
 
-  function emitMatchUpdate(t, b, ff, mvc, cp) {
+  const emitMatchUpdate = useCallback((t, b, ff, mvc, cp) => {
     socket.emit('settingsUpdate', {
       userId: playerName, gameId,
       path: 'matchSettings',
@@ -589,7 +589,7 @@ export default function GameSettingsModal({ onClose }) {
     setMaxBudget(b);
     setMaxVCs(mvc);
     setClockPreset(cp);
-  }
+  }, [playerName, gameId]);
 
   const emitPieceUpdate = useCallback((newCaps) => {
     socket.emit('settingsUpdate', { userId: playerName, gameId, path: 'pieceCapabilities', value: newCaps });

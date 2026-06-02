@@ -183,7 +183,12 @@ export function rectifyIllegalMoves(
   }
 
   if (pt === 'b') {
-    if (rowDiff === 0 || colDiff === 0 || Math.abs(rowDiff) !== Math.abs(colDiff)) return true;
+    if (rowDiff === 0 || colDiff === 0 || Math.abs(rowDiff) !== Math.abs(colDiff)) {
+      // Stryker equivalent: string literal mutation (error message → '') does not affect return value.
+      /* Stryker disable next-line StringLiteral -- message content irrelevant to return value */
+      console.error(`rectifyIllegalMoves: bishop move ${source}→${target} is not diagonal`);
+      return true;
+    }
     const direction = diagonalDirection(rowDiff, colDiff);
     return relaxIllegalDiagonalMove(source, target, direction, game, executeMove);
   }

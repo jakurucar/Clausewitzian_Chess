@@ -1,14 +1,17 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Chessboard } from 'react-chessboard';
 
 export default function GamePreviewLoop({ games }) {
   const [gameIdx, setGameIdx] = useState(0);
   const [moveIdx, setMoveIdx] = useState(0);
+  const gameIdxRef = useRef(gameIdx);
+  useEffect(() => { gameIdxRef.current = gameIdx; }, [gameIdx]);
 
   useEffect(() => {
     const id = setInterval(() => {
       setMoveIdx((prev) => {
-        const game = games[gameIdx];
+        const idx = gameIdxRef.current;
+        const game = games[idx];
         if (prev + 1 >= game.length) {
           setGameIdx((g) => (g + 1) % games.length);
           return 0;
@@ -17,7 +20,7 @@ export default function GamePreviewLoop({ games }) {
       });
     }, 800);
     return () => clearInterval(id);
-  }, [games, gameIdx]);
+  }, [games]);
 
   const fen = games[gameIdx][moveIdx];
 
