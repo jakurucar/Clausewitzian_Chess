@@ -34,11 +34,11 @@
 
 - ~~**[app.js, src/**/*.jsx]** — 35 socket events, zero shared types~~ — **FIXED (2026-06-01):** Created `src/types/socket-events.ts` — `ClientToServerEvents`, `ServerToClientEvents`, and all shared payload types for all 35 events. Wired into `src/socket.js` (`@type {AppSocket}` JSDoc cast) and `app.js` (`@typedef` imports + typed `io` instance). Compiles clean (`tsc --noEmit` produces no output).
 
-- **[src/ai/stockfish.ts]** — `waitForLine` does not deregister its `data` listener on timeout — listeners accumulate across calls producing a memory leak proportional to bot game count. *(Facet 1)*
+- ~~**[src/ai/stockfish.ts]** — `waitForLine` does not deregister its `data` listener on timeout~~ — **FIXED (2026-06-02):** Added `current.stdout.off('data', onData)` to the timeout callback before `killProc()`. Success path already cleaned up correctly; now timeout path does too.
 
-- **[src/store/gameStore.js]** — No full reset action — `moveNumber`, `clockPreset`, and `clock` are not cleared after a game ends; stale state bleeds into the next game's initial render. *(Facet 1)*
+- ~~**[src/store/gameStore.js]** — No full reset action~~ — **FIXED (2026-06-02):** Added `resetGame()` action that resets all play-phase and setup-phase fields to initial values. Callers (tolobby flow) can now call `useGameStore.getState().resetGame()` for a clean slate between games.
 
-- **[src/pages/Play.jsx, src/pages/Spectator.jsx]** — Multiple `setTimeout` IDs not stored and not cleared on component unmount (quickchat handler, `reactionFeed`) — memory leak on rapid interactions; worse under React StrictMode's double-invoke. *(Facet 1)*
+- ~~**[src/pages/Play.jsx, src/pages/Spectator.jsx]** — Multiple `setTimeout` IDs not stored and not cleared on component unmount~~ — **FIXED (2026-06-02):** Added `chatTimeoutRef` and `reactTimeoutRef` in Play.jsx. Both C6 (quickchat) and C7 (spectatorreact) `useEffect` cleanups now call `clearTimeout` on their respective refs. Spectator.jsx already used `reactTimeoutsRef` correctly; no change needed there.
 
 - **[src/test/]** — Only ~8 of 33 socket events have integration test coverage; no test for `game_over()` pass asymmetry, bot game lifecycle (init race, timeout), reconnect-after-disconnect, or spectator joining a live game — the highest-risk behaviors are the least tested. *(Facet 2)*
 

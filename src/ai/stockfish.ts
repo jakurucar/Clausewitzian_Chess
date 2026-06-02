@@ -39,6 +39,7 @@ function waitForLine(keyword: string, timeoutMs: number): Promise<string> {
     if (!current) { reject(new Error('no process')); return; }
 
     const timer = setTimeout(() => {
+      current.stdout.off('data', onData);
       killProc();
       reject(new Error(`timeout waiting for "${keyword}"`));
     }, timeoutMs);

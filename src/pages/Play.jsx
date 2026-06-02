@@ -164,6 +164,8 @@ export default function Play() {
   const [displayClock, setDisplayClock] = useState({ white: null, black: null });
   const flaggedRef = useRef(false);
   const historyScrollRef = useRef(null);
+  const chatTimeoutRef = useRef(null);
+  const reactTimeoutRef = useRef(null);
 
   const dismissToast = useCallback(() => setToastVisible(false), []);
   const prevIsMyTurnRef = useRef(false);
@@ -203,11 +205,14 @@ export default function Play() {
     const onChat = (msg) => {
       if (msg.gameId !== gameId) return;
       setLastOpponentChat(msg.emoji);
-      const t = setTimeout(() => setLastOpponentChat(null), 4000);
-      return () => clearTimeout(t);
+      clearTimeout(chatTimeoutRef.current);
+      chatTimeoutRef.current = setTimeout(() => setLastOpponentChat(null), 4000);
     };
     socket.on('quickchat', onChat);
-    return () => socket.off('quickchat', onChat);
+    return () => {
+      socket.off('quickchat', onChat);
+      clearTimeout(chatTimeoutRef.current);
+    };
   }, [gameId]);
 
   // C7: spectator reactions — show incoming emoji badge, auto-clear after 3s.
@@ -215,10 +220,14 @@ export default function Play() {
     const onReact = (msg) => {
       if (msg.gameId !== gameId) return;
       setSpectatorReact({ from: msg.from, emoji: msg.emoji });
-      setTimeout(() => setSpectatorReact(null), 3000);
+      clearTimeout(reactTimeoutRef.current);
+      reactTimeoutRef.current = setTimeout(() => setSpectatorReact(null), 3000);
     };
     socket.on('spectatorreact', onReact);
-    return () => socket.off('spectatorreact', onReact);
+    return () => {
+      socket.off('spectatorreact', onReact);
+      clearTimeout(reactTimeoutRef.current);
+    };
   }, [gameId]);
 
   // Sync display clock from store when server emits clockSync
