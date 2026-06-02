@@ -113,4 +113,16 @@ describe('mergeFENs', () => {
     const merged = mergeFENs(empty, empty, 'white');
     expect(merged).toBe('8/8/8/8/8/8/8/8 w - - 0 1');
   });
+
+  it('throws when theirFEN rank contains invalid characters', () => {
+    const bad = '8/8/8/8/8/8/8/rnbqXbnr w - - 0 1'; // 'X' is not a valid FEN piece
+    const good = '8/8/8/8/8/8/8/4K3 w - - 0 1';
+    expect(() => mergeFENs(good, bad, 'white')).toThrow(/invalid characters/);
+  });
+
+  it('throws when myFEN rank contains invalid characters', () => {
+    const bad = '8/8/8/8/8/8/8/rnbq!bnr w - - 0 1';
+    const good = '4k3/8/8/8/8/8/8/8 b - - 0 1';
+    expect(() => mergeFENs(bad, good, 'white')).toThrow(/invalid characters/);
+  });
 });

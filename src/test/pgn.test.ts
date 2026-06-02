@@ -91,6 +91,21 @@ describe('toPgn', () => {
     expect(pgn).not.toContain('[White "Ali"ce"]');
   });
 
+  it('replaces newlines in tag values with a space', () => {
+    const pgn = toPgn(basicMoves, { ...baseMeta, playerName: 'Ali\nce' });
+    expect(pgn).toContain('[White "Ali ce"]');
+    expect(pgn).not.toContain('[White "Ali\nce"]');
+  });
+
+  it('replaces [ and ] in tag values with parens', () => {
+    const pgn = toPgn(basicMoves, {
+      ...baseMeta,
+      victoryConditions: ['King Capture [variant]'],
+    });
+    expect(pgn).toContain('(variant)');
+    expect(pgn).not.toMatch(/\[King Capture/);
+  });
+
   it('formats the Date header as YYYY.MM.DD using UTC', () => {
     const utcMidnight = Date.UTC(2026, 4, 26);
     const pgn = toPgn(basicMoves, { ...baseMeta, startedAt: utcMidnight });

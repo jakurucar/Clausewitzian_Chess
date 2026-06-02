@@ -46,9 +46,9 @@
 
 - **[src/pages/GameSettingsModal.jsx]** — `settingsState` socket listener registered with empty dep array — stale closure means settings changes from the opponent are never reflected in the local UI. *(Facet 1)*
 
-- **[src/utils/fenUtils.js]** — `theirFEN` from socket message is not sanitized before `mergeFENs` — unvalidated FEN strings pass straight into board-state construction; `mergeFENs` validates rank count but not piece character validity. *(Facet 1)*
+- ~~**[src/utils/fenUtils.js]** — `theirFEN` from socket message is not sanitized before `mergeFENs` — unvalidated FEN strings pass straight into board-state construction; `mergeFENs` validates rank count but not piece character validity.~~ — **FIXED (2026-06-02):** Added `/^[rnbqkpRNBQKP1-8]+$/` character validation to both rank loops in `mergeFENs`; throws on any non-FEN character. *(Facet 1)*
 
-- **[src/lib/pgn.ts]** — `sanitize()` only escapes `\` and `"` — PGN-breaking characters (`[`, `]`, newlines) are not escaped; malformed PGN output is possible for any game containing those characters in tag values. *(Facet 1)*
+- ~~**[src/lib/pgn.ts]** — `sanitize()` only escapes `\` and `"` — PGN-breaking characters (`[`, `]`, newlines) are not escaped; malformed PGN output is possible for any game containing those characters in tag values.~~ — **FIXED (2026-06-02):** `sanitize()` now also replaces `\r\n` with space (tag lines must be single-line) and `[`/`]` with parens (no valid PGN escape exists for them). *(Facet 1)*
 
 - **[app.js architecture]** — At 2,797 lines, `app.js` collocates auth logic, socket routing, in-memory state, game lifecycle, tournament runner, bot orchestration, logging, and startup validation — natural extraction seams are `src/server/gameLifecycle.js`, `src/server/botRunner.js`, `src/server/tournamentHandler.js`. *(Facet 3)*
 

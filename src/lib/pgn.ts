@@ -26,9 +26,16 @@ function formatDate(ts: number | null | undefined): string {
   return `${yyyy}.${mm}.${dd}`;
 }
 
-// Escape backslashes then double-quotes so values can't break PGN header syntax.
+// Escape backslashes and double-quotes per PGN spec. Also replace newlines
+// (tag lines must be single-line) and brackets (no valid PGN escape exists for
+// them; replace with parens to preserve readability without breaking parsers).
 function sanitize(s: string): string {
-  return s.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+  return s
+    .replace(/\\/g, '\\\\')
+    .replace(/"/g, '\\"')
+    .replace(/[\r\n]+/g, ' ')
+    .replace(/\[/g, '(')
+    .replace(/\]/g, ')');
 }
 
 function header(tag: string, value: string): string {

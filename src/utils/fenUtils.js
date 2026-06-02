@@ -51,16 +51,19 @@ export function mergeFENs(myFEN, theirFEN, playerColor) {
   const their = theirFEN.split(' ')[0].split('/');
   if (my.length !== 8) throw new Error(`mergeFENs: myFEN has ${my.length} ranks, expected 8. FEN: "${myFEN}"`);
   if (their.length !== 8) throw new Error(`mergeFENs: theirFEN has ${their.length} ranks, expected 8. FEN: "${theirFEN}"`);
+  const VALID_RANK_RE = /^[rnbqkpRNBQKP1-8]+$/;
   function expandRank(rankStr) {
     return rankStr.split('').reduce((n, c) => n + (isNaN(c) ? 1 : parseInt(c, 10)), 0);
   }
   // Validate all 8 ranks from both FENs — a malformed rank in either FEN, even one
   // that won't appear in the merged result, is rejected early.
   for (const rank of my) {
+    if (!VALID_RANK_RE.test(rank)) throw new Error(`mergeFENs: myFEN rank "${rank}" contains invalid characters`);
     const sq = expandRank(rank);
     if (sq !== 8) throw new Error(`mergeFENs: myFEN rank "${rank}" expands to ${sq} squares, expected 8`);
   }
   for (const rank of their) {
+    if (!VALID_RANK_RE.test(rank)) throw new Error(`mergeFENs: theirFEN rank "${rank}" contains invalid characters`);
     const sq = expandRank(rank);
     if (sq !== 8) throw new Error(`mergeFENs: theirFEN rank "${rank}" expands to ${sq} squares, expected 8`);
   }
