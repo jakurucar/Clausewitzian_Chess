@@ -3654,13 +3654,18 @@ describe('playvsbot — bot game flow', () => {
         for (let attempt = 0; attempt < 5; attempt++) {
             const socket = await connectAndLogin(`${U}_BotMove1_r${attempt}`);
 
-            // Capture joingame and readyup in parallel — joingame fires immediately,
-            // bot readyup fires 600ms later.
+            // Register BOTH listeners before emitting playvsbot. The server emits
+            // joingame and readyup in the same synchronous call (no delay since the
+            // 600ms setTimeout was removed). If readyup listener is set up after
+            // awaiting joingame, the event may have already fired.
             const joinPromise = waitForEvent<{
                 game: { id: string; users: { white: string; black: string } };
                 color: string;
                 isBot: boolean;
             }>(socket, 'joingame', 4000);
+            const readyPromise = waitForEvent<{ userId: string; gameId: string }>(
+                socket, 'readyup', 4000,
+            );
 
             socket.emit('playvsbot', { difficulty: 'random' });
 
@@ -3676,12 +3681,8 @@ describe('playvsbot — bot game flow', () => {
                 continue;
             }
 
-            // Human is white. Wait for bot's auto-readyup then complete setup.
-            const botReady = await waitForEvent<{ userId: string; gameId: string }>(
-                socket,
-                'readyup',
-                4000,
-            );
+            // Human is white. Bot readyup was pre-registered above — await it directly.
+            const botReady = await readyPromise;
             expect(botReady.userId).toMatch(/^bot-/);
 
             // Human readyup — starts the game.
@@ -4038,5 +4039,697 @@ describe('fog-of-war — spectator receives both player fog views', () => {
         expect(state.blackView).toBeNull();
 
         inviter.disconnect(); invitee.disconnect(); spectator.disconnect();
+    });
+});
+
+// ─── rejoin — session re-binding ──────────────────────────────────────────────
+//
+// The rejoin handler lets a reconnecting socket re-attach to an existing server
+// session without going through login again. It sets socket.userId and re-joins
+// the game room when the user has an active game.
+//
+// Key constraint: rejoin is a no-op when users[userId] doesn't exist (e.g., after
+// a full disconnect that already deleted the user entry). Tests here cover the
+// in-memory happy path and the guard branches.
+
+describe('rejoin — session re-binding', () => {
+    it('rejoin with unknown userId is silently ignored — no autherror, no crash', async () => {
+        const s = await connectAndLogin('Rejoin_Unk1');
+
+        let gotError = false;
+        s.once('autherror', () => { gotError = true; });
+        s.emit('rejoin', { userId: 'ghost_user_never_existed' });
+
+        await new Promise<void>((res) => setTimeout(res, 200));
+        expect(gotError).toBe(false);
+        expect(s.connected).toBe(true);
+        s.disconnect();
+    });
+
+    it('rejoin with empty userId is silently ignored', async () => {
+        const s = await connectAndLogin('Rejoin_Empty1');
+
+        let gotError = false;
+        s.once('autherror', () => { gotError = true; });
+        s.emit('rejoin', { userId: '' });
+
+        await new Promise<void>((res) => setTimeout(res, 200));
+        expect(gotError).toBe(false);
+        s.disconnect();
+    });
+
+    it('rejoin with null payload is silently ignored — no crash', async () => {
+        const s = await connectAndLogin('Rejoin_Null1');
+
+        let disconnected = false;
+        s.once('disconnect', () => { disconnected = true; });
+        s.emit('rejoin', null);
+
+        await new Promise<void>((res) => setTimeout(res, 200));
+        expect(disconnected).toBe(false);
+        expect(s.connected).toBe(true);
+        s.disconnect();
+    });
+
+    it('rejoin re-adds socket to game room — subsequent broadcasts arrive', async () => {
+        // Simulates the reconnect scenario: a fresh socket (no login) emits rejoin
+        // with an active user's id. The server sets socket.userId and joins the game
+        // room, so the reconnected socket receives in-game broadcasts.
+        const { inviter, invitee, gameId } = await startGame('Rejoin_Game_A1', 'Rejoin_Game_B1');
+
+        // Fresh socket — simulates a reconnected transport that did not log in again.
+        const reconnected = connect();
+        await new Promise<void>((res) => reconnected.once('connect', res));
+
+        // Emit rejoin — inviter session is still active, so users['Rejoin_Game_A1'] exists.
+        reconnected.emit('rejoin', { userId: 'Rejoin_Game_A1' });
+        await new Promise<void>((res) => setTimeout(res, 150));
+
+        // configupdate from invitee is relayed to everyone in gameId room except invitee.
+        // After rejoin, the reconnected socket is in that room.
+        const cfgOnReconnected = waitForEvent<{ userId: string }>(reconnected, 'configupdate');
+        invitee.emit('configupdate', { userId: 'Rejoin_Game_B1', gameId, config: { test: true } });
+
+        const received = await cfgOnReconnected;
+        expect(received.userId).toBe('Rejoin_Game_B1');
+
+        inviter.disconnect();
+        invitee.disconnect();
+        reconnected.disconnect();
+    });
+
+    it('rejoin for a user with no active game sets socket.userId but joins no game room', async () => {
+        // Login puts user in lobby with no active game. Rejoin finds no activeGameId
+        // and skips the socket.join() — no game events should fire.
+        const s = await connectAndLogin('Rejoin_Lobby1');
+
+        let gotGameEvent = false;
+        s.once('joingame', () => { gotGameEvent = true; });
+        s.once('gameover', () => { gotGameEvent = true; });
+
+        s.emit('rejoin', { userId: 'Rejoin_Lobby1' });
+
+        await new Promise<void>((res) => setTimeout(res, 200));
+        expect(gotGameEvent).toBe(false);
+        s.disconnect();
+    });
+
+    it('__proto__ in rejoin payload is sanitized — no prototype pollution', async () => {
+        const s = await connectAndLogin('Rejoin_Proto1');
+
+        s.emit('rejoin', { userId: 'Rejoin_Proto1', __proto__: { polluted: true } });
+
+        await new Promise<void>((res) => setTimeout(res, 200));
+        expect((Object.prototype as Record<string, unknown>)['polluted']).toBeUndefined();
+        expect(s.connected).toBe(true);
+        s.disconnect();
+    });
+});
+
+// ─── lobbychat — lobby emoji broadcast ───────────────────────────────────────
+//
+// lobbychat broadcasts a validated emoji to all current lobby users.
+// Valid emoji: ['👍', '👎', '🤝', '😮', '♟', '⏳'].
+
+describe('lobbychat — lobby emoji broadcast', () => {
+    it('valid emoji is broadcast to all lobby users with from, emoji, ts fields', async () => {
+        const sender = await connectAndLogin('LC_Sender1');
+        const receiver = await connectAndLogin('LC_Receiver1');
+
+        const chatPromise = waitForEvent<{ from: string; emoji: string; ts: number }>(
+            receiver,
+            'lobbychat',
+        );
+        sender.emit('lobbychat', '👍');
+
+        const msg = await chatPromise;
+        expect(msg.from).toBe('LC_Sender1');
+        expect(msg.emoji).toBe('👍');
+        expect(typeof msg.ts).toBe('number');
+
+        sender.disconnect();
+        receiver.disconnect();
+    });
+
+    it('sender also receives their own lobbychat broadcast', async () => {
+        const sender = await connectAndLogin('LC_Sender2');
+
+        const chatPromise = waitForEvent<{ from: string; emoji: string }>(sender, 'lobbychat');
+        sender.emit('lobbychat', '🤝');
+
+        const msg = await chatPromise;
+        expect(msg.from).toBe('LC_Sender2');
+        expect(msg.emoji).toBe('🤝');
+
+        sender.disconnect();
+    });
+
+    it('invalid emoji is silently dropped — no lobbychat broadcast', async () => {
+        const sender = await connectAndLogin('LC_Sender3');
+        const receiver = await connectAndLogin('LC_Receiver3');
+
+        let received = false;
+        receiver.once('lobbychat', () => { received = true; });
+
+        sender.emit('lobbychat', '💀'); // not in valid set
+
+        await new Promise<void>((res) => setTimeout(res, 250));
+        expect(received).toBe(false);
+
+        sender.disconnect();
+        receiver.disconnect();
+    });
+
+    it('all six valid lobby emoji are accepted', async () => {
+        const sender = await connectAndLogin('LC_Sender4');
+
+        const VALID_LOBBY_EMOJI = ['👍', '👎', '🤝', '😮', '♟', '⏳'];
+        for (const emoji of VALID_LOBBY_EMOJI) {
+            const chatPromise = waitForEvent<{ emoji: string }>(sender, 'lobbychat');
+            sender.emit('lobbychat', emoji);
+            const msg = await chatPromise;
+            expect(msg.emoji).toBe(emoji);
+        }
+
+        sender.disconnect();
+    });
+});
+
+// ─── quickchat — in-game emoji relay ─────────────────────────────────────────
+//
+// quickchat relays a game-chat emoji to the opponent and to all spectators of
+// the game. Auth guards: userId mismatch → autherror; not a participant → autherror.
+
+describe('quickchat — in-game emoji relay', () => {
+    it('quickchat is relayed to opponent with full payload', async () => {
+        const { inviter, invitee, gameId } = await startGame('QC_Inviter1', 'QC_Invitee1');
+
+        const chatPromise = waitForEvent<{ userId: string; gameId: string; emoji: string }>(
+            invitee,
+            'quickchat',
+        );
+        inviter.emit('quickchat', { userId: 'QC_Inviter1', gameId, emoji: '😄' });
+
+        const msg = await chatPromise;
+        expect(msg.userId).toBe('QC_Inviter1');
+        expect(msg.gameId).toBe(gameId);
+        expect(msg.emoji).toBe('😄');
+
+        inviter.disconnect();
+        invitee.disconnect();
+    });
+
+    it('quickchat is also relayed to spectators of the game', async () => {
+        const { inviter, invitee, gameId } = await startGame('QC_Inviter2', 'QC_Invitee2');
+        const spectator = await connectAndLogin('QC_Spectator2');
+
+        spectator.emit('spectatorJoin', { gameId });
+        await waitForEvent(spectator, 'activeGamesList');
+
+        const spectatorChat = waitForEvent<{ userId: string }>(spectator, 'quickchat');
+        inviter.emit('quickchat', { userId: 'QC_Inviter2', gameId, emoji: '⚡' });
+
+        const msg = await spectatorChat;
+        expect(msg.userId).toBe('QC_Inviter2');
+
+        inviter.disconnect();
+        invitee.disconnect();
+        spectator.disconnect();
+    });
+
+    it('quickchat userId mismatch emits autherror', async () => {
+        const { inviter, invitee, gameId } = await startGame('QC_Inviter3', 'QC_Invitee3');
+
+        const errPromise = waitForEvent<{ event: string; message: string }>(inviter, 'autherror');
+        inviter.emit('quickchat', { userId: 'ImpostorPlayer', gameId, emoji: '🙂' });
+
+        const err = await errPromise;
+        expect(err.event).toBe('quickchat');
+        expect(err.message).toMatch(/userId mismatch/);
+
+        inviter.disconnect();
+        invitee.disconnect();
+    });
+
+    it('quickchat from a non-participant emits autherror', async () => {
+        const { inviter, invitee, gameId } = await startGame('QC_Inviter4', 'QC_Invitee4');
+        const outsider = await connectAndLogin('QC_Outsider4');
+
+        const errPromise = waitForEvent<{ event: string; message: string }>(outsider, 'autherror');
+        outsider.emit('quickchat', { userId: 'QC_Outsider4', gameId, emoji: '🙂' });
+
+        const err = await errPromise;
+        expect(err.event).toBe('quickchat');
+        expect(err.message).toMatch(/not a participant/);
+
+        inviter.disconnect();
+        invitee.disconnect();
+        outsider.disconnect();
+    });
+});
+
+// ─── spectatorreact — spectator reaction relay ────────────────────────────────
+//
+// spectatorreact broadcasts a reaction emoji from a spectator to the game room
+// and spectator room. Players in the game cannot send reactions.
+// Valid emoji: ['😮', '👏', '🔥', '😬', '♟', '🤯'].
+
+describe('spectatorreact — spectator reaction relay', () => {
+    it('spectator reaction is broadcast to game room with from, emoji, gameId, ts', async () => {
+        const { inviter, invitee, gameId } = await startGame('SReact_A1', 'SReact_B1');
+        const spectator = await connectAndLogin('SReact_Watch1');
+
+        spectator.emit('spectatorJoin', { gameId });
+        await waitForEvent(spectator, 'activeGamesList');
+
+        const reactPromise = waitForEvent<{ from: string; emoji: string; gameId: string; ts: number }>(
+            inviter,
+            'spectatorreact',
+        );
+        spectator.emit('spectatorreact', { gameId, emoji: '🔥' });
+
+        const reaction = await reactPromise;
+        expect(reaction.from).toBe('SReact_Watch1');
+        expect(reaction.emoji).toBe('🔥');
+        expect(reaction.gameId).toBe(gameId);
+        expect(typeof reaction.ts).toBe('number');
+
+        inviter.disconnect();
+        invitee.disconnect();
+        spectator.disconnect();
+    });
+
+    it('all six valid spectator emoji are accepted', async () => {
+        const { inviter, invitee, gameId } = await startGame('SReact_A2', 'SReact_B2');
+        const spectator = await connectAndLogin('SReact_Watch2');
+
+        spectator.emit('spectatorJoin', { gameId });
+        await waitForEvent(spectator, 'activeGamesList');
+
+        const VALID_EMOJI = ['😮', '👏', '🔥', '😬', '♟', '🤯'];
+        for (const emoji of VALID_EMOJI) {
+            const reactPromise = waitForEvent<{ emoji: string }>(inviter, 'spectatorreact');
+            spectator.emit('spectatorreact', { gameId, emoji });
+            const reaction = await reactPromise;
+            expect(reaction.emoji).toBe(emoji);
+        }
+
+        inviter.disconnect();
+        invitee.disconnect();
+        spectator.disconnect();
+    });
+
+    it('invalid emoji is silently dropped — no spectatorreact broadcast', async () => {
+        const { inviter, invitee, gameId } = await startGame('SReact_A3', 'SReact_B3');
+        const spectator = await connectAndLogin('SReact_Watch3');
+
+        spectator.emit('spectatorJoin', { gameId });
+        await waitForEvent(spectator, 'activeGamesList');
+
+        let received = false;
+        inviter.once('spectatorreact', () => { received = true; });
+
+        spectator.emit('spectatorreact', { gameId, emoji: '💀' }); // not in valid set
+
+        await new Promise<void>((res) => setTimeout(res, 250));
+        expect(received).toBe(false);
+
+        inviter.disconnect();
+        invitee.disconnect();
+        spectator.disconnect();
+    });
+
+    it('a game participant cannot send spectatorreact — silently dropped', async () => {
+        const { inviter, invitee, gameId } = await startGame('SReact_A4', 'SReact_B4');
+
+        let received = false;
+        invitee.once('spectatorreact', () => { received = true; });
+
+        // inviter tries to react — they are a player, not a spectator.
+        inviter.emit('spectatorreact', { gameId, emoji: '🔥' });
+
+        await new Promise<void>((res) => setTimeout(res, 250));
+        expect(received).toBe(false);
+
+        inviter.disconnect();
+        invitee.disconnect();
+    });
+
+    it('spectatorreact for nonexistent gameId is silently dropped', async () => {
+        const s = await connectAndLogin('SReact_Ghost1');
+
+        let received = false;
+        s.once('spectatorreact', () => { received = true; });
+
+        s.emit('spectatorreact', { gameId: 'game-does-not-exist', emoji: '🔥' });
+
+        await new Promise<void>((res) => setTimeout(res, 250));
+        expect(received).toBe(false);
+        s.disconnect();
+    });
+});
+
+// ─── invite — standalone edge cases ──────────────────────────────────────────
+//
+// The invite event is the final step of the invite handshake that creates the game.
+// These tests cover guard branches not exercised by startGame's happy path.
+
+describe('invite — edge cases', () => {
+    it('inviting yourself emits autherror with "cannot invite yourself"', async () => {
+        const s = await connectAndLogin('SelfInvite1');
+
+        const errPromise = waitForEvent<{ event: string; message: string }>(s, 'autherror');
+        s.emit('invite', 'SelfInvite1');
+
+        const err = await errPromise;
+        expect(err.event).toBe('invite');
+        expect(err.message).toMatch(/cannot invite yourself/);
+
+        s.disconnect();
+    });
+
+    it('game is not created when invitee disconnects between sendinvite and invite', async () => {
+        const inviter = await connectAndLogin('InvEd_Mid1');
+        const invitee = await connectAndLogin('InvEd_Mid2');
+
+        inviter.emit('sendinvite', 'InvEd_Mid2');
+        await waitForEvent(invitee, 'invitereceived');
+
+        invitee.disconnect();
+        await new Promise<void>((res) => setTimeout(res, 200));
+
+        const result = await Promise.race([
+            waitForEvent(inviter, 'joingame').then(() => 'joingame'),
+            new Promise<string>((res) => setTimeout(() => res('timeout'), 500)),
+        ]);
+        expect(result).toBe('timeout');
+
+        inviter.disconnect();
+    });
+});
+
+// ─── HIGH-RISK: concurrent gameover + flag ────────────────────────────────────
+//
+// The game.ending guard (added in quality pass session 3) prevents a second
+// terminal event from firing after the first has committed.
+
+describe('concurrent gameover + flag — game.ending guard', () => {
+    it('gameover then immediate flag — only one gameover event reaches opponent', async () => {
+        const { inviter, invitee, gameId } = await startGame('Conc_GO_A1', 'Conc_GO_B1');
+
+        let terminalCount = 0;
+        invitee.on('gameover', () => { terminalCount++; });
+
+        inviter.emit('gameover', { userId: 'Conc_GO_A1', gameId, reason: 'resign', board: 'fen1' });
+        inviter.emit('flag', { userId: 'Conc_GO_A1', gameId });
+
+        await new Promise<void>((r) => setTimeout(r, 400));
+        expect(terminalCount).toBe(1);
+
+        inviter.disconnect();
+        invitee.disconnect();
+    });
+
+    it('double gameover from same player — second is silently dropped', async () => {
+        const { inviter, invitee, gameId } = await startGame('Conc_GO_A2', 'Conc_GO_B2');
+
+        let gameoverCount = 0;
+        invitee.on('gameover', () => { gameoverCount++; });
+
+        inviter.emit('gameover', { userId: 'Conc_GO_A2', gameId, reason: 'resign', board: 'fen1' });
+        inviter.emit('gameover', { userId: 'Conc_GO_A2', gameId, reason: 'resign', board: 'fen2' });
+
+        await new Promise<void>((r) => setTimeout(r, 400));
+        expect(gameoverCount).toBe(1);
+
+        inviter.disconnect();
+        invitee.disconnect();
+    });
+
+    it('flag then immediate gameover — only one terminal event reaches opponent', async () => {
+        // Untimed game: flag is a no-op (no clock). gameover fires normally.
+        const { inviter, invitee, gameId } = await startGame('Conc_FG_A1', 'Conc_FG_B1');
+
+        let terminalCount = 0;
+        invitee.on('gameover', () => { terminalCount++; });
+
+        inviter.emit('flag', { userId: 'Conc_FG_A1', gameId }); // no-op on untimed
+        inviter.emit('gameover', { userId: 'Conc_FG_A1', gameId, reason: 'resign', board: 'fen' });
+
+        await new Promise<void>((r) => setTimeout(r, 400));
+        expect(terminalCount).toBe(1);
+
+        inviter.disconnect();
+        invitee.disconnect();
+    });
+});
+
+// ─── HIGH-RISK: spectator — mid-game join depth ───────────────────────────────
+//
+// Extra coverage beyond the basic spectatorJoin tests: joining after moves,
+// move relay to late-joining spectators, multiple simultaneous spectators,
+// and leave-and-rejoin without error.
+
+describe('spectator — mid-game join depth', () => {
+    beforeEach(() => { process.env.TEST_COLOR = 'inviter'; });
+    afterEach(() => { delete process.env.TEST_COLOR; });
+
+    it('spectatorState.moveCount reflects actual move count when joining mid-game', async () => {
+        const { inviter, invitee, gameId } = await startGame('MidSpec_A1', 'MidSpec_B1');
+
+        inviter.emit('move', {
+            userId: 'MidSpec_A1', gameId,
+            move: { from: 'e2', to: 'e4' },
+            board: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1',
+        });
+        await new Promise<void>((r) => setTimeout(r, 100));
+
+        const spectator = await connectAndLogin('MidSpec_Watch1');
+        const statePromise = waitForEvent<{ moveCount: number }>(spectator, 'spectatorState');
+        spectator.emit('spectatorJoin', { gameId });
+        await waitForEvent(spectator, 'activeGamesList');
+
+        const state = await statePromise;
+        expect(state.moveCount).toBeGreaterThan(0);
+
+        inviter.disconnect();
+        invitee.disconnect();
+        spectator.disconnect();
+    });
+
+    it('spectator receives gameupdate after a move is played', async () => {
+        // Spectators join 'spectator:<gameId>' room, not the main game room.
+        // The server broadcasts 'gameupdate' (not 'move') to spectator:<gameId>.
+        const { inviter, invitee, gameId } = await startGame('MidSpec_A2', 'MidSpec_B2');
+
+        const spectator = await connectAndLogin('MidSpec_Watch2');
+        spectator.emit('spectatorJoin', { gameId });
+        await waitForEvent(spectator, 'activeGamesList');
+
+        const spectatorUpdatePromise = waitForEvent<{ gameId: string; moveCount: number }>(
+            spectator, 'gameupdate',
+        );
+        inviter.emit('move', {
+            userId: 'MidSpec_A2', gameId,
+            move: { from: 'e2', to: 'e4' },
+            board: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1',
+        });
+
+        const update = await spectatorUpdatePromise;
+        expect(update.gameId).toBe(gameId);
+        expect(update.moveCount).toBeGreaterThan(0);
+
+        inviter.disconnect();
+        invitee.disconnect();
+        spectator.disconnect();
+    });
+
+    it('multiple spectators watch the same game simultaneously', async () => {
+        const { inviter, invitee, gameId } = await startGame('MidSpec_A3', 'MidSpec_B3');
+
+        const s1 = await connectAndLogin('MidSpec_Watch3a');
+        const s2 = await connectAndLogin('MidSpec_Watch3b');
+        const s3 = await connectAndLogin('MidSpec_Watch3c');
+
+        s1.emit('spectatorJoin', { gameId });
+        s2.emit('spectatorJoin', { gameId });
+        s3.emit('spectatorJoin', { gameId });
+
+        await Promise.all([
+            waitForEvent(s1, 'activeGamesList'),
+            waitForEvent(s2, 'activeGamesList'),
+            waitForEvent(s3, 'activeGamesList'),
+        ]);
+
+        const [u1, u2, u3] = await Promise.all([
+            waitForEvent<{ gameId: string }>(s1, 'gameupdate'),
+            waitForEvent<{ gameId: string }>(s2, 'gameupdate'),
+            waitForEvent<{ gameId: string }>(s3, 'gameupdate'),
+            Promise.resolve().then(() => {
+                inviter.emit('move', {
+                    userId: 'MidSpec_A3', gameId,
+                    move: { from: 'e2', to: 'e4' },
+                    board: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1',
+                });
+            }),
+        ]);
+
+        expect(u1.gameId).toBe(gameId);
+        expect(u2.gameId).toBe(gameId);
+        expect(u3.gameId).toBe(gameId);
+
+        inviter.disconnect();
+        invitee.disconnect();
+        s1.disconnect();
+        s2.disconnect();
+        s3.disconnect();
+    });
+
+    it('spectator can leave and rejoin without error — receives updates after rejoin', async () => {
+        const { inviter, invitee, gameId } = await startGame('MidSpec_A4', 'MidSpec_B4');
+        const spectator = await connectAndLogin('MidSpec_Watch4');
+
+        spectator.emit('spectatorJoin', { gameId });
+        await waitForEvent(spectator, 'activeGamesList');
+
+        spectator.emit('spectatorLeave', { gameId });
+        await new Promise<void>((r) => setTimeout(r, 100));
+
+        const listPromise = waitForEvent(spectator, 'activeGamesList');
+        spectator.emit('spectatorJoin', { gameId });
+        await listPromise;
+
+        const updatePromise = waitForEvent<{ gameId: string }>(spectator, 'gameupdate');
+        inviter.emit('move', {
+            userId: 'MidSpec_A4', gameId,
+            move: { from: 'e2', to: 'e4' },
+            board: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1',
+        });
+        const update = await updatePromise;
+        expect(update.gameId).toBe(gameId);
+
+        inviter.disconnect();
+        invitee.disconnect();
+        spectator.disconnect();
+    });
+});
+
+// ─── HIGH-RISK: bot lifecycle — depth ────────────────────────────────────────
+//
+// Extra coverage for bot game flows: synchronous registration timing (no 600ms
+// delay), difficulty downgrade, fallback for unknown difficulties, and correct
+// readyup sequencing when bot fires first.
+
+describe('bot lifecycle — depth', () => {
+    const BLD = 'BLD';
+    let savedAiIndexBLD: unknown;
+
+    beforeAll(() => {
+        const aiIndexKey = require.resolve('../../dist/ai/index');
+        savedAiIndexBLD = require.cache[aiIndexKey];
+        const makeModule = (resolvedPath: string, exports: unknown) => ({
+            id: resolvedPath, filename: resolvedPath, loaded: true,
+            exports, parent: null, children: [], paths: [],
+        });
+        require.cache[aiIndexKey] = makeModule(aiIndexKey, {
+            getBotMove: async () => 'pass',
+        }) as NodeJS.Module;
+        process.env.BOT_MOVE_DELAY_MS = '1';
+    });
+
+    afterAll(() => {
+        const aiIndexKey = require.resolve('../../dist/ai/index');
+        if (savedAiIndexBLD !== undefined) {
+            require.cache[aiIndexKey] = savedAiIndexBLD as NodeJS.Module;
+        } else {
+            delete require.cache[aiIndexKey];
+        }
+        delete process.env.BOT_MOVE_DELAY_MS;
+    });
+
+    it('bot joingame arrives within 1000ms — synchronous registration, no 600ms delay', async () => {
+        const s = await connectAndLogin(`${BLD}_Speed1`);
+
+        const joinPromise = waitForEvent<{ game: { id: string }; isBot: boolean }>(s, 'joingame', 1000);
+        const t0 = Date.now();
+        s.emit('playvsbot', { difficulty: 'random' });
+
+        const join = await joinPromise;
+        const elapsed = Date.now() - t0;
+
+        expect(join.isBot).toBe(true);
+        expect(elapsed).toBeLessThan(1000);
+
+        s.emit('tolobby', { userId: `${BLD}_Speed1`, gameId: join.game.id });
+        s.disconnect();
+    });
+
+    it('stockfish difficulty downgrades to minimax when binary unavailable', async () => {
+        // Override FAIRY_STOCKFISH_PATH to a nonexistent path so isStockfishAvailable()
+        // returns false for this test. Restored in finally.
+        const saved = process.env.FAIRY_STOCKFISH_PATH;
+        process.env.FAIRY_STOCKFISH_PATH = '/nonexistent/fairy-stockfish-test-only';
+        const s = await connectAndLogin(`${BLD}_Downgrade1`);
+
+        try {
+            // Pre-register both listeners before emit — the server emits
+            // botDifficultyDowngraded and joingame in the same synchronous call.
+            const downgradePromise = waitForEvent<{ requested: string; actual: string }>(
+                s, 'botDifficultyDowngraded', 2000,
+            );
+            const joinPromise = waitForEvent<{ game: { id: string } }>(s, 'joingame', 2000);
+
+            s.emit('playvsbot', { difficulty: 'stockfish' });
+
+            const downgrade = await downgradePromise;
+            expect(downgrade.requested).toBe('stockfish');
+            expect(downgrade.actual).toBe('minimax');
+
+            const join = await joinPromise;
+            s.emit('tolobby', { userId: `${BLD}_Downgrade1`, gameId: join.game.id });
+        } finally {
+            s.disconnect();
+            if (saved !== undefined) {
+                process.env.FAIRY_STOCKFISH_PATH = saved;
+            } else {
+                delete process.env.FAIRY_STOCKFISH_PATH;
+            }
+        }
+    });
+
+    it('bot readyup fires before human readyup — human readyup succeeds after', async () => {
+        const userId = `${BLD}_BotFirst1`;
+        const s = await connectAndLogin(userId);
+
+        const botReadyPromise = waitForEvent<{ userId: string; gameId: string }>(s, 'readyup', 3000);
+        s.emit('playvsbot', { difficulty: 'random' });
+
+        const botReady = await botReadyPromise;
+        expect(botReady.userId).toMatch(/^bot-/);
+
+        const gameId = botReady.gameId;
+
+        let gotError = false;
+        s.once('autherror', () => { gotError = true; });
+        s.emit('readyup', { userId, gameId });
+
+        await new Promise<void>((r) => setTimeout(r, 300));
+        expect(gotError).toBe(false);
+
+        s.emit('tolobby', { userId, gameId });
+        s.disconnect();
+    });
+
+    it('unknown difficulty falls back to random — joingame still fires', async () => {
+        const s = await connectAndLogin(`${BLD}_BadDiff1`);
+
+        const joinPromise = waitForEvent<{ game: { id: string }; isBot: boolean }>(s, 'joingame', 2000);
+        s.emit('playvsbot', { difficulty: 'ultrahard_does_not_exist' });
+
+        const join = await joinPromise;
+        expect(join.isBot).toBe(true);
+
+        s.emit('tolobby', { userId: `${BLD}_BadDiff1`, gameId: join.game.id });
+        s.disconnect();
     });
 });
