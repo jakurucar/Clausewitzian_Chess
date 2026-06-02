@@ -52,9 +52,9 @@
 
 - **[app.js architecture]** — At 2,797 lines, `app.js` collocates auth logic, socket routing, in-memory state, game lifecycle, tournament runner, bot orchestration, logging, and startup validation — natural extraction seams are `src/server/gameLifecycle.js`, `src/server/botRunner.js`, `src/server/tournamentHandler.js`. *(Facet 3)*
 
-- **[game UX — friction]** — Friction blocking a piece produces no player-facing explanation — "piece didn't move" is indistinguishable from a bug; friction's strategic value is undermined because players cannot learn from events they cannot perceive. *(Cross-facet: Facets 4, 6)*
+- ~~**[game UX — friction]** — Friction blocking a piece produces no player-facing explanation — "piece didn't move" is indistinguishable from a bug; friction's strategic value is undermined because players cannot learn from events they cannot perceive.~~ — **FIXED (2026-06-02):** Frozen piece squares are now tinted red on the board (red overlay via `squareStyles`), layered under the existing proactive chip and reactive toast. Deviation square retains higher priority. *(Cross-facet: Facets 4, 6)*
 
-- **[game UX — force composition]** — Force composition has no live budget feedback during piece selection — players over-budget without warning until submit; mechanic is punishing rather than instructive for new players. *(Cross-facet: Facets 4, 6)*
+- ~~**[game UX — force composition]** — Force composition has no live budget feedback during piece selection — players over-budget without warning until submit; mechanic is punishing rather than instructive for new players.~~ — **FIXED (2026-06-02):** Piece tray pieces that exceed remaining budget are dimmed to 40% opacity with a tooltip suffix "— not enough budget". Affordability clears when budget is spent down or when already ready. *(Cross-facet: Facets 4, 6)*
 
 - **[src/game/victory.ts]** — `showVictories` hardcodes `'King Capture'` as fallback VC label regardless of actual terminal state — wrong label displayed for any non-King-Capture terminal condition. *(Facet 1)*
 

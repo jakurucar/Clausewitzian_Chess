@@ -349,6 +349,7 @@ export default function Setup({ elementFromPoint = document.elementFromPoint.bin
 
   const budgetPct = Math.min((budget / maxBudget) * 100, 100);
   const budgetOver = budget > maxBudget;
+  const budgetRemaining = maxBudget - budget;
 
   return (
     <div className="cw-page su-page">
@@ -520,13 +521,15 @@ export default function Setup({ elementFromPoint = document.elementFromPoint.bin
                 const code = `${colorPrefix}${type}`;
                 const cost = getPieceValueLive(code);
                 const isSelected = selectedPiece === code;
+                const canAfford = meReady || cost <= budgetRemaining;
                 const PieceIcon = defaultPieces[code];
                 return (
                   <button
                     key={code}
                     className={`su-piece-slot${isSelected ? ' su-piece-slot--active' : ''}`}
                     onClick={() => setSelectedPiece(isSelected ? null : code)}
-                    title={`${PIECE_NAMES[type]} (${cost} pts)`}
+                    title={`${PIECE_NAMES[type]} (${cost} pts)${!canAfford && !meReady ? ' — not enough budget' : ''}`}
+                    style={!canAfford && !meReady ? { opacity: 0.4 } : undefined}
                     draggable
                     onDragStart={(e) => {
                       e.dataTransfer.setData('piece', code);

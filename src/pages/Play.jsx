@@ -606,6 +606,32 @@ export default function Play() {
   }, [moveHistory, initialFENForCaptures]);
 
   const fpChar = currentFrictionPiece ? FRICTION_PIECE_CHARS[currentFrictionPiece] ?? '?' : '?';
+
+  // Tint squares of the frozen piece type so the player can't miss them on the board.
+  const frozenSquareStyles = useMemo(() => {
+    if (!currentFrictionPiece || !visibleFEN) return {};
+    const FEN_CHAR = { Pawn: 'p', Knight: 'n', Bishop: 'b', Rook: 'r', Queen: 'q', King: 'k' };
+    const fenChar = playerColor === 'white'
+      ? (FEN_CHAR[currentFrictionPiece] ?? '').toUpperCase()
+      : (FEN_CHAR[currentFrictionPiece] ?? '');
+    if (!fenChar) return {};
+    const styles = {};
+    const ranks = visibleFEN.split(' ')[0].split('/');
+    for (let ri = 0; ri < 8; ri++) {
+      let fi = 0;
+      for (const ch of ranks[ri]) {
+        if (ch >= '1' && ch <= '8') { fi += parseInt(ch, 10); }
+        else {
+          if (ch === fenChar) {
+            styles[`${'abcdefgh'[fi]}${8 - ri}`] = { backgroundColor: 'rgba(210, 50, 50, 0.35)' };
+          }
+          fi++;
+        }
+      }
+    }
+    return styles;
+  }, [currentFrictionPiece, visibleFEN, playerColor]);
+
   const currentMoveNum = rulesRef.current?.get_move_number() ?? moveNumber ?? 1;
   const glowClass = gameOver ? 'cw-glow--idle' : isMyTurn ? 'cw-glow--your' : 'cw-glow--their';
   const isTimed = clockPreset && clockPreset !== 'untimed';
@@ -730,9 +756,10 @@ export default function Play() {
             onPieceDrop: handleDrop,
             allowDragging: isMyTurn && !gameOver,
             showNotation: true,
-            squareStyles: deviationSquare
-              ? { [deviationSquare]: { backgroundColor: 'rgba(255, 140, 0, 0.45)' } }
-              : undefined,
+            squareStyles: {
+              ...frozenSquareStyles,
+              ...(deviationSquare ? { [deviationSquare]: { backgroundColor: 'rgba(255, 140, 0, 0.45)' } } : {}),
+            },
             boardStyle: { width: 'min(520px, calc(100vh - 300px))', height: 'auto' },
           }} />
         ) : (
