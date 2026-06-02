@@ -219,7 +219,15 @@ if (!process.env.CORS_ORIGIN) {
     }
 }
 
-const _ipConnectionCounts = new Map();
+// ─── Shared in-memory state ────────────────────────────────────────────────────
+const state = require('./src/server/state');
+const {
+    users, lobbyUsers, activeGames, botGames,
+    pendingInvites, quickMatchQueue, playerStatus,
+    _ipRateLimits, _ipConnectionCounts,
+    setPlayerStatus, isRateLimited, getPlayerColor, deleteActiveAndUserGamesSafely,
+} = state;
+
 io.use((socket, next) => {
     if (process.env.TEST_RATE_LIMIT_DISABLE === 'true') return next();
     const ip = getClientIp(socket);
@@ -256,31 +264,10 @@ function sanitize(msg) {
     return msg;
 }
 
-let lobbyUsers = {};
-let users = {};
-let activeGames = {};
-const botGames = {}; // { [gameId]: { color: 'white'|'black', difficulty, rules, botId } }
-
 // Standard preset FEN halves for bot piece placement.
 // Hardcoded to avoid ES module import issues (setupUtils is ESM-only).
 const BOT_START_FEN_BLACK = 'rnbqkbnr/pppppppp/8/8/8/8/8/8 b - - 0 1'; // black pieces on ranks 7-8
 const BOT_START_FEN_WHITE = '8/8/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1'; // white pieces on ranks 1-2
-
-let pendingInvites = {};   // { [invitee]: string[] } — list of inviters
-let quickMatchQueue = new Set(); // userId strings
-const playerStatus = {};   // { [userId]: 'available' | 'searching' | 'in-setup' | 'in-game' }
-
-function setPlayerStatus(userId, status) {
-    if (!userId) return;
-    if (status === null) {
-        delete playerStatus[userId];
-    } else {
-        playerStatus[userId] = status;
-    }
-    // Broadcast updated map to all lobby sockets
-    const statusSnapshot = { ...playerStatus };
-    Object.values(lobbyUsers).forEach((s) => s.emit('playerstatus', statusSnapshot));
-}
 
 // Default matchSettings shape — single source of truth for resets and useStandard.
 // The pure resolution logic lives in src/game/settings-resolve.ts (unit-tested there).
@@ -299,8 +286,6 @@ const CLOCK_PRESET_MS = {
     classical: { time: 15 * 60 * 1000, increment: 10 * 1000 },
 };
 
-const _ipRateLimits = new Map();
-
 function getClientIp(socket) {
     if (process.env.TRUST_PROXY === 'true') {
         const xff = socket.handshake.headers['x-forwarded-for'];
@@ -316,26 +301,6 @@ function getClientIp(socket) {
 function buildPlayerFingerprint(socket) {
     return getClientIp(socket);
 }
-
-function isRateLimited(socket, key, maxCalls, windowMs) {
-    if (process.env.TEST_RATE_LIMIT_DISABLE === 'true') return false;
-    const now = Date.now();
-    const mapKey = `${getClientIp(socket)}:${key}`;
-    const history = (_ipRateLimits.get(mapKey) || []).filter((t) => now - t < windowMs);
-    history.push(now);
-    _ipRateLimits.set(mapKey, history);
-    return history.length > maxCalls;
-}
-
-setInterval(() => {
-    const now = Date.now();
-    const LONGEST_WINDOW = 3600000;
-    for (const [k, timestamps] of _ipRateLimits) {
-        if (timestamps.every((t) => now - t >= LONGEST_WINDOW)) {
-            _ipRateLimits.delete(k);
-        }
-    }
-}, 5 * 60 * 1000).unref();
 
 function isValidFenString(value) {
     if (typeof value !== 'string') return false;
@@ -405,15 +370,6 @@ function buildPGN({ players, vcMetrics, gameEndReason, startedAt, moves }) {
     return `${header}\n\n${moveText.trim()}`;
 }
 
-// Returns 'white' or 'black' for userId in the given game, or null if not found.
-function getPlayerColor(gameId, userId) {
-    const game = activeGames[gameId];
-    if (!game) return null;
-    if (game.users.white === userId) return 'white';
-    if (game.users.black === userId) return 'black';
-    return null;
-}
-
 // Builds and returns the settingsState broadcast payload for a game.
 function buildSettingsState(gameId) {
     const s = activeGames[gameId].settings;
@@ -430,41 +386,6 @@ function buildSettingsState(gameId) {
         readyFlags,
         contested: {},
     };
-}
-
-/**
- * Deletes both the activeGames and user games entry for the specified gameId, while
- * guarding against the game or users not existing.
- *
- * @param {string} gameId - the UUID of the game entries to delete
- */
-function deleteActiveAndUserGamesSafely(gameId) {
-    if (!gameId) {
-        return;
-    }
-
-    if (!activeGames[gameId]) {
-        return;
-    }
-
-    try {
-        delete users[activeGames[gameId].users.white].games[gameId];
-    } catch (e) {
-        console.warn('Game/user no longer exists to delete');
-    }
-
-    try {
-        delete users[activeGames[gameId].users.black].games[gameId];
-    } catch (e) {
-        console.warn('Game/user no longer exists to delete');
-    }
-
-    try {
-        if (activeGames[gameId]) activeGames[gameId].rules = null;
-        delete activeGames[gameId];
-    } catch (e) {
-        console.warn('Game/user no longer exists to delete');
-    }
 }
 
 /**
