@@ -1,11 +1,5 @@
 import { useState, useEffect } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
-
-function toggleTheme() {
-  const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
-  document.documentElement.dataset.theme = next === 'dark' ? '' : 'light';
-  localStorage.setItem('cw-theme', next);
-}
 import socket from '../socket';
 import { useConnectionStore } from '../store/connectionStore';
 import { useLobbyStore } from '../store/lobbyStore';
@@ -17,6 +11,7 @@ import BotPickerModal from './BotPickerModal';
 import TutorialButton from '../components/TutorialButton';
 import TutorialBanner from '../components/TutorialBanner';
 import TutorialTooltip from '../components/TutorialTooltip';
+import ThemeToggle from '../components/ThemeToggle.jsx';
 
 const STATUS_LABEL = {
   available: 'Available',
@@ -33,12 +28,29 @@ const STATUS_COLOR = {
 
 export default function Lobby() {
   const navigate = useNavigate();
-  const { playerName, setPlayerName, setPhase, setGameId, setPlayerColor, setOpponentName, setIsBot } = useConnectionStore();
   const {
-    players, activeGames, inviteState, pendingInviters,
-    sentInviteTo, setSentInviteTo, setInviteState,
-    searching, setSearching, playerStatuses, chatMessages,
-    hubOpen, _setHubOpen,
+    playerName,
+    setPlayerName,
+    setPhase,
+    setGameId,
+    setPlayerColor,
+    setOpponentName,
+    setIsBot,
+  } = useConnectionStore();
+  const {
+    players,
+    activeGames,
+    inviteState,
+    pendingInviters,
+    sentInviteTo,
+    setSentInviteTo,
+    setInviteState,
+    searching,
+    setSearching,
+    playerStatuses,
+    chatMessages,
+    hubOpen,
+    _setHubOpen,
   } = useLobbyStore();
   const { lastGame, clearLastGame } = useLastGameStore();
 
@@ -95,9 +107,15 @@ export default function Lobby() {
     setOpponentName(null);
     setIsBot(false);
     useLobbyStore.setState({
-      players: [], activeGames: [], inviteState: 'none',
-      pendingInviters: [], sentInviteTo: null, searching: false,
-      playerStatuses: {}, chatMessages: [], hubOpen: false,
+      players: [],
+      activeGames: [],
+      inviteState: 'none',
+      pendingInviters: [],
+      sentInviteTo: null,
+      searching: false,
+      playerStatuses: {},
+      chatMessages: [],
+      hubOpen: false,
     });
     navigate('/login', { replace: true });
   }
@@ -123,8 +141,17 @@ export default function Lobby() {
       <header className="lb-header">
         <span className="cw-mark">
           <span className="cw-mark__glyph">♞</span>
-          <a href="https://en.wikipedia.org/wiki/Carl_von_Clausewitz" target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', textDecoration: 'none' }}>Clausewitzian Chess</a>
-          <span className="cw-pill" style={{ marginLeft: 8, fontSize: 11 }}>Lobby</span>
+          <a
+            href="https://en.wikipedia.org/wiki/Carl_von_Clausewitz"
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{ color: 'inherit', textDecoration: 'none' }}
+          >
+            Clausewitzian Chess
+          </a>
+          <span className="cw-pill" style={{ marginLeft: 8, fontSize: 11 }}>
+            Lobby
+          </span>
         </span>
         <div className="lb-user">
           Playing as <strong style={{ color: 'var(--violet)' }}>{playerName}</strong>
@@ -134,14 +161,21 @@ export default function Lobby() {
             aria-label={`Matchmaking${pendingCount > 0 ? ` (${pendingCount} pending)` : ''}`}
           >
             Matchmaking
-            {pendingCount > 0 && (
-              <span className="lb-hub-badge">{pendingCount}</span>
-            )}
+            {pendingCount > 0 && <span className="lb-hub-badge">{pendingCount}</span>}
           </button>
-          <button className="cw-btn cw-btn--ghost cw-btn--sm" onClick={() => navigate('/tournament')}>AI Tournament</button>
-          <Link className="cw-btn cw-btn--ghost cw-btn--sm" to="/leaderboard">Leaderboard</Link>
-          <button className="cw-btn cw-btn--ghost cw-btn--sm cw-btn--icon" title="Toggle theme" aria-label="Toggle theme" onClick={toggleTheme}>☾</button>
-          <button className="cw-btn cw-btn--ghost cw-btn--sm" onClick={logout}>Sign out</button>
+          <button
+            className="cw-btn cw-btn--ghost cw-btn--sm"
+            onClick={() => navigate('/tournament')}
+          >
+            AI Tournament
+          </button>
+          <Link className="cw-btn cw-btn--ghost cw-btn--sm" to="/leaderboard">
+            Leaderboard
+          </Link>
+          <ThemeToggle />
+          <button className="cw-btn cw-btn--ghost cw-btn--sm" onClick={logout}>
+            Sign out
+          </button>
           <TutorialButton page="lobby" />
         </div>
       </header>
@@ -153,14 +187,18 @@ export default function Lobby() {
             <span className="cw-eyebrow">Quick match</span>
             <h2 className="lb-quick__h">Find an opponent.</h2>
             <p className="lb-quick__sub">
-              We'll pair you with another player looking for a quick match. Standard rules: 20 turns,
-              random victory conditions, full fog.
+              We'll pair you with another player looking for a quick match. Standard rules: 20
+              turns, random victory conditions, full fog.
             </p>
             <div className="lb-quick__row">
               {searching ? (
                 <>
-                  <button className="cw-btn cw-btn--primary cw-btn--lg" disabled>Searching…</button>
-                  <button className="cw-btn cw-btn--ghost cw-btn--sm" onClick={cancelQuickMatch}>Cancel</button>
+                  <button className="cw-btn cw-btn--primary cw-btn--lg" disabled>
+                    Searching…
+                  </button>
+                  <button className="cw-btn cw-btn--ghost cw-btn--sm" onClick={cancelQuickMatch}>
+                    Cancel
+                  </button>
                 </>
               ) : (
                 <button
@@ -186,12 +224,25 @@ export default function Lobby() {
 
           {/* Outgoing invite banner */}
           {inviteState === 'sent' && (
-            <div className="lb-quick" style={{ background: 'rgba(212,177,103,0.08)', borderColor: 'rgba(212,177,103,0.25)' }}>
-              <span className="cw-eyebrow" style={{ color: 'var(--brass)' }}>Waiting on {sentInviteTo}</span>
+            <div
+              className="lb-quick"
+              style={{
+                background: 'rgba(212,177,103,0.08)',
+                borderColor: 'rgba(212,177,103,0.25)',
+              }}
+            >
+              <span className="cw-eyebrow" style={{ color: 'var(--brass)' }}>
+                Waiting on {sentInviteTo}
+              </span>
               <p style={{ margin: 0, fontSize: 14, color: 'var(--fg-2)' }}>
-                You've challenged <strong style={{ color: 'var(--fg)' }}>{sentInviteTo}</strong>. Waiting for them to respond.
+                You've challenged <strong style={{ color: 'var(--fg)' }}>{sentInviteTo}</strong>.
+                Waiting for them to respond.
               </p>
-              <button className="cw-btn cw-btn--ghost cw-btn--sm" onClick={rescind} style={{ alignSelf: 'flex-start' }}>
+              <button
+                className="cw-btn cw-btn--ghost cw-btn--sm"
+                onClick={rescind}
+                style={{ alignSelf: 'flex-start' }}
+              >
                 Cancel invite
               </button>
             </div>
@@ -199,13 +250,23 @@ export default function Lobby() {
 
           {/* Incoming invite banner (non-auto-pop) */}
           {inviteState === 'received' && pendingInviters.length > 0 && (
-            <div className="lb-quick" style={{ background: 'rgba(167,139,250,0.08)', borderColor: 'rgba(167,139,250,0.25)' }}>
+            <div
+              className="lb-quick"
+              style={{
+                background: 'rgba(167,139,250,0.08)',
+                borderColor: 'rgba(167,139,250,0.25)',
+              }}
+            >
               <span className="cw-eyebrow" style={{ color: 'var(--violet)' }}>
                 {pendingInviters.length === 1
                   ? `${pendingInviters[0]} challenged you`
                   : `${pendingInviters.length} players challenged you`}
               </span>
-              <button className="cw-btn cw-btn--primary cw-btn--sm" onClick={() => _setHubOpen(true)} style={{ alignSelf: 'flex-start' }}>
+              <button
+                className="cw-btn cw-btn--primary cw-btn--sm"
+                onClick={() => _setHubOpen(true)}
+                style={{ alignSelf: 'flex-start' }}
+              >
                 Open Matchmaking
               </button>
             </div>
@@ -217,9 +278,13 @@ export default function Lobby() {
               <div className="lb-last-game__header">
                 <span className="cw-label">Last game</span>
                 <span className="lb-last-game__summary">
-                  vs {lastGame.opponentName} — {lastGame.result?.myOutcome ?? lastGame.gameEndReason ?? 'Game ended'} — {lastGame.moveNumber ?? '?'} moves
+                  vs {lastGame.opponentName} —{' '}
+                  {lastGame.result?.myOutcome ?? lastGame.gameEndReason ?? 'Game ended'} —{' '}
+                  {lastGame.moveNumber ?? '?'} moves
                 </span>
-                <button className="cw-btn cw-btn--ghost cw-btn--sm" onClick={clearLastGame}>Clear</button>
+                <button className="cw-btn cw-btn--ghost cw-btn--sm" onClick={clearLastGame}>
+                  Clear
+                </button>
               </div>
               <details className="lb-last-game__replay">
                 <summary>View replay</summary>
@@ -257,7 +322,9 @@ export default function Lobby() {
             )}
 
             {others.length === 0 ? (
-              <p className="lb-empty">Nobody else is here yet. Share the link to get a game going.</p>
+              <p className="lb-empty">
+                Nobody else is here yet. Share the link to get a game going.
+              </p>
             ) : search && filtered.length === 0 ? (
               <p className="lb-empty">No players matching "{search}"</p>
             ) : (
@@ -266,7 +333,11 @@ export default function Lobby() {
                   const status = playerStatuses[id];
                   const isBusy = status === 'in-game' || status === 'in-setup';
                   return (
-                    <div key={id} role="listitem" className={`lb-player${sentInviteTo === id ? ' lb-player--invited' : ''}${isBusy ? ' lb-player--busy' : ''}`}>
+                    <div
+                      key={id}
+                      role="listitem"
+                      className={`lb-player${sentInviteTo === id ? ' lb-player--invited' : ''}${isBusy ? ' lb-player--busy' : ''}`}
+                    >
                       <div className="cw-avatar cw-avatar--sm">{initials(id)}</div>
                       <div>
                         <div className="lb-player__name">{id}</div>
@@ -276,11 +347,16 @@ export default function Lobby() {
                           </div>
                         )}
                       </div>
-                      <span className="cw-pill cw-pill--success" style={{ fontSize: 10, padding: '3px 8px' }}>
+                      <span
+                        className="cw-pill cw-pill--success"
+                        style={{ fontSize: 10, padding: '3px 8px' }}
+                      >
                         <span className="cw-pill__dot" /> online
                       </span>
                       {sentInviteTo === id ? (
-                        <button className="cw-btn cw-btn--ghost cw-btn--sm" onClick={rescind}>Cancel invite</button>
+                        <button className="cw-btn cw-btn--ghost cw-btn--sm" onClick={rescind}>
+                          Cancel invite
+                        </button>
                       ) : (
                         <button
                           className="cw-btn cw-btn--brass cw-btn--sm"
@@ -303,7 +379,10 @@ export default function Lobby() {
           <div className="lb-section-h" style={{ margin: 0 }}>
             <h3>Games in progress</h3>
             {activeGames.length > 0 && (
-              <span className="cw-pill cw-pill--brass" style={{ fontSize: 11, padding: '4px 10px' }}>
+              <span
+                className="cw-pill cw-pill--brass"
+                style={{ fontSize: 11, padding: '4px 10px' }}
+              >
                 {activeGames.length} in progress
               </span>
             )}
@@ -318,7 +397,10 @@ export default function Lobby() {
             </button>
             <button
               className={`cw-btn cw-btn--sm${gameFilter === 'spectatable' ? ' cw-btn--primary' : ' cw-btn--ghost'}`}
-              onClick={() => { setGameFilter('spectatable'); navigate('/spectator'); }}
+              onClick={() => {
+                setGameFilter('spectatable');
+                navigate('/spectator');
+              }}
             >
               Spectatable
             </button>
@@ -341,7 +423,8 @@ export default function Lobby() {
                   >
                     <div className="lb-game__row">
                       <span className="lb-game__pair">
-                        ♔ {g.users?.white} <span style={{ color: 'var(--fg-3)' }}>vs</span> ♚ {g.users?.black}
+                        ♔ {g.users?.white} <span style={{ color: 'var(--fg-3)' }}>vs</span> ♚{' '}
+                        {g.users?.black}
                       </span>
                     </div>
                     <div style={{ fontSize: 11, color: 'var(--fg-3)', marginTop: 4 }}>

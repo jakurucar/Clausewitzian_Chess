@@ -8,8 +8,8 @@
   --violet: #a78bfa;
   --violet-deep: #7c3aed;
   --violet-darker: #4c1d95;
-  --violet-soft: rgba(167,139,250,0.14);
-  --violet-glow: rgba(167,139,250,0.25);
+  --violet-soft: rgba(167, 139, 250, 0.14);
+  --violet-glow: rgba(167, 139, 250, 0.25);
 
   --cream: #fef3c7;
   --brass: #d4b167;
@@ -18,24 +18,24 @@
 
   --light-square: #efe2c4;
   --dark-square: #7c5a3a;
-  --fog: rgba(124,58,237,0.25);
+  --fog: rgba(124, 58, 237, 0.25);
 
   /* ── Surfaces (dark) */
   --bg: #0e0a1c;
   --bg-2: #180f30;
   --bg-3: #1c1430;
-  --panel: rgba(28,18,48,0.7);
+  --panel: rgba(28, 18, 48, 0.7);
   --panel-solid: #171029;
 
   /* ── Foreground */
   --fg: #f0ecff;
-  --fg-2: rgba(240,236,255,0.62);
-  --fg-3: rgba(240,236,255,0.38);
+  --fg-2: rgba(240, 236, 255, 0.62);
+  --fg-3: rgba(240, 236, 255, 0.38);
   --fg-on-light: #1a0f28;
 
   /* ── Lines */
-  --line: rgba(240,236,255,0.08);
-  --line-2: rgba(240,236,255,0.16);
+  --line: rgba(240, 236, 255, 0.08);
+  --line-2: rgba(240, 236, 255, 0.16);
 
   /* ── Type families */
   --font-display: 'Fraunces', Georgia, serif;
@@ -71,11 +71,11 @@
   --r-pill: 999px;
 
   /* ── Elevation */
-  --shadow-1: 0 4px 12px rgba(0,0,0,0.3);
-  --shadow-2: 0 12px 30px rgba(0,0,0,0.4);
-  --shadow-3: 0 30px 80px -20px rgba(0,0,0,0.6);
-  --shadow-glow: 0 0 40px rgba(167,139,250,0.25);
-  --shadow-inset-top: 0 1px 0 rgba(255,255,255,0.06) inset;
+  --shadow-1: 0 4px 12px rgba(0, 0, 0, 0.3);
+  --shadow-2: 0 12px 30px rgba(0, 0, 0, 0.4);
+  --shadow-3: 0 30px 80px -20px rgba(0, 0, 0, 0.6);
+  --shadow-glow: 0 0 40px rgba(167, 139, 250, 0.25);
+  --shadow-inset-top: 0 1px 0 rgba(255, 255, 255, 0.06) inset;
 
   /* ── Motion */
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
@@ -85,19 +85,32 @@
   --t-slow: 400ms;
 }
 
-[data-theme="light"] {
+[data-theme='light'] {
   --bg: #f5f0e6;
   --bg-2: #ebe3d2;
   --bg-3: #e0d6c0;
-  --panel: rgba(255,255,255,0.7);
+  --panel: rgba(255, 255, 255, 0.7);
   --panel-solid: #ffffff;
   --fg: #1a0f28;
-  --fg-2: rgba(26,15,40,0.65);
-  --fg-3: rgba(26,15,40,0.4);
-  --line: rgba(26,15,40,0.1);
-  --line-2: rgba(26,15,40,0.18);
-  --violet-soft: rgba(124,58,237,0.1);
-  --violet-glow: rgba(124,58,237,0.18);
+  --fg-2: rgba(26, 15, 40, 0.65);
+  --fg-3: rgba(26, 15, 40, 0.4);
+  --line: rgba(26, 15, 40, 0.1);
+  --line-2: rgba(26, 15, 40, 0.18);
+  --violet-soft: rgba(124, 58, 237, 0.1);
+  --violet-glow: rgba(124, 58, 237, 0.18);
+}
+
+/* Colorblind mode — deuteranopia/protanopia safe (blue replaces red, amber replaces green) */
+[data-colorblind='true'] {
+  --claret: #0066ff;
+  --sage: #f59e0b;
+  --light-square: #f0f0f0;
+  --dark-square: #4a7bbf;
+}
+
+/* Dyslexia font — OpenDyslexic replaces Inter for body text */
+[data-dyslexia='true'] {
+  --font-body: 'OpenDyslexic', sans-serif;
 }
 
 /* ── Semantic type styles */

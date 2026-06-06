@@ -10,6 +10,7 @@ import { PIECE_VALUES, positionToFEN, mergeFENs } from '../utils/fenUtils';
 import { isMyZone, canPlacePiece, computeBudget } from '../utils/setupUtils';
 import { getVisibleFEN } from '../game/fog';
 import GameSettingsModal from './GameSettingsModal';
+import { useAccessibility } from '../hooks/useAccessibility';
 import TutorialButton from '../components/TutorialButton';
 import TutorialBanner from '../components/TutorialBanner';
 import TutorialTooltip from '../components/TutorialTooltip';
@@ -26,43 +27,103 @@ const SETUP_PRESETS = [
   {
     name: 'Standard',
     layout: {
-      a1:'R', b1:'N', c1:'B', d1:'Q', e1:'K', f1:'B', g1:'N', h1:'R',
-      a2:'P', b2:'P', c2:'P', d2:'P', e2:'P', f2:'P', g2:'P', h2:'P',
+      a1: 'R',
+      b1: 'N',
+      c1: 'B',
+      d1: 'Q',
+      e1: 'K',
+      f1: 'B',
+      g1: 'N',
+      h1: 'R',
+      a2: 'P',
+      b2: 'P',
+      c2: 'P',
+      d2: 'P',
+      e2: 'P',
+      f2: 'P',
+      g2: 'P',
+      h2: 'P',
     },
   },
   {
     name: 'Rook Rush',
     layout: {
-      a1:'R', b1:'R', d1:'Q', e1:'K', g1:'R', h1:'R',
-      a2:'P', d2:'P', e2:'P', h2:'P',
+      a1: 'R',
+      b1: 'R',
+      d1: 'Q',
+      e1: 'K',
+      g1: 'R',
+      h1: 'R',
+      a2: 'P',
+      d2: 'P',
+      e2: 'P',
+      h2: 'P',
     },
   },
   {
     name: 'Scouting Party',
     layout: {
-      a1:'P', b1:'P', c1:'B', d1:'Q', e1:'K', f1:'B', g1:'P', h1:'P',
-      a2:'P', b2:'P', c2:'P', d2:'P', e2:'P', f2:'P',
+      a1: 'P',
+      b1: 'P',
+      c1: 'B',
+      d1: 'Q',
+      e1: 'K',
+      f1: 'B',
+      g1: 'P',
+      h1: 'P',
+      a2: 'P',
+      b2: 'P',
+      c2: 'P',
+      d2: 'P',
+      e2: 'P',
+      f2: 'P',
     },
   },
   {
     name: 'Queenside Blitz',
     layout: {
-      a1:'Q', b1:'Q', c1:'Q', d1:'Q', e1:'K',
-      a2:'P', b2:'P', c2:'P', d2:'P',
+      a1: 'Q',
+      b1: 'Q',
+      c1: 'Q',
+      d1: 'Q',
+      e1: 'K',
+      a2: 'P',
+      b2: 'P',
+      c2: 'P',
+      d2: 'P',
     },
   },
   {
     name: "Knight's Tour",
     layout: {
-      b1:'N', c1:'B', d1:'N', e1:'K', f1:'B', g1:'N',
-      a2:'B', b2:'N', c2:'P', g2:'P',
+      b1: 'N',
+      c1: 'B',
+      d1: 'N',
+      e1: 'K',
+      f1: 'B',
+      g1: 'N',
+      a2: 'B',
+      b2: 'N',
+      c2: 'P',
+      g2: 'P',
     },
   },
   {
     name: 'Bishop Beam',
     layout: {
-      a1:'R', b1:'B', c1:'R', d1:'Q', e1:'K', f1:'B', g1:'R', h1:'B',
-      a2:'B', b2:'P', c2:'P', d2:'P', e2:'P',
+      a1: 'R',
+      b1: 'B',
+      c1: 'R',
+      d1: 'Q',
+      e1: 'K',
+      f1: 'B',
+      g1: 'R',
+      h1: 'B',
+      a2: 'B',
+      b2: 'P',
+      c2: 'P',
+      d2: 'P',
+      e2: 'P',
     },
   },
 ];
@@ -91,9 +152,18 @@ function getPieceValueLive(pieceCode) {
 }
 
 export default function Setup({ elementFromPoint = document.elementFromPoint.bind(document) }) {
+  const { isColorblind } = useAccessibility();
   const navigate = useNavigate();
   const { playerName, gameId, playerColor, isBot } = useConnectionStore();
-  const { maxBudget, maxTurns, meReady, setMeReady, setSetupFEN, opponentReady, pieceCapabilities } = useGameStore();
+  const {
+    maxBudget,
+    maxTurns,
+    meReady,
+    setMeReady,
+    setSetupFEN,
+    opponentReady,
+    pieceCapabilities,
+  } = useGameStore();
 
   const [position, setPosition] = useState({});
   const [selectedPiece, setSelectedPiece] = useState(null);
@@ -128,8 +198,8 @@ export default function Setup({ elementFromPoint = document.elementFromPoint.bin
   // S-05/S-15: derive budget and pieceCount from position — no separate useState
   const { budget, pieceCount } = useMemo(() => {
     return computeBudget(position, getPieceValueLive);
-  // pieceCapabilities triggers recompute when caps change
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // pieceCapabilities triggers recompute when caps change
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [position, pieceCapabilities]);
 
   // C15: fog preview — squares in boardPosition that are hidden by fog
@@ -163,7 +233,10 @@ export default function Setup({ elementFromPoint = document.elementFromPoint.bin
         for (let col = 0; col < 8; col++) {
           if (actualCols[col] && !visibleCols[col]) {
             const file = 'abcdefgh'[col];
-            fogged[`${file}${rankNum}`] = { background: 'rgba(124,58,237,0.35)', backdropFilter: 'blur(2px)' };
+            fogged[`${file}${rankNum}`] = {
+              background: 'rgba(124,58,237,0.35)',
+              backdropFilter: 'blur(2px)',
+            };
           }
         }
       }
@@ -175,7 +248,9 @@ export default function Setup({ elementFromPoint = document.elementFromPoint.bin
 
   const naturalOrientation = playerColor ?? 'white';
   const boardOrientation = flipped
-    ? (naturalOrientation === 'white' ? 'black' : 'white')
+    ? naturalOrientation === 'white'
+      ? 'black'
+      : 'white'
     : naturalOrientation;
 
   const customSquareStylesAll = useMemo(() => {
@@ -185,7 +260,9 @@ export default function Setup({ elementFromPoint = document.elementFromPoint.bin
       const isOpponentZone = playerColor === 'white' ? rank >= 7 : rank <= 2;
       if (isOpponentZone) {
         'abcdefgh'.split('').forEach((f) => {
-          sqStyles[`${f}${rank}`] = { backgroundColor: 'rgba(220,38,38,0.14)' };
+          sqStyles[`${f}${rank}`] = {
+            backgroundColor: isColorblind ? 'rgba(0,102,255,0.14)' : 'rgba(220,38,38,0.14)',
+          };
         });
       }
       const mine = playerColor === 'white' ? rank <= 2 : rank >= 7;
@@ -193,7 +270,12 @@ export default function Setup({ elementFromPoint = document.elementFromPoint.bin
         'abcdefgh'.split('').forEach((f) => {
           const sq = `${f}${rank}`;
           if (sq === dragOverSquare) {
-            sqStyles[sq] = { backgroundColor: 'rgba(167,139,250,0.55)', outline: '2px solid var(--violet)', outlineOffset: '-2px', cursor: 'pointer' };
+            sqStyles[sq] = {
+              backgroundColor: 'rgba(167,139,250,0.55)',
+              outline: '2px solid var(--violet)',
+              outlineOffset: '-2px',
+              cursor: 'pointer',
+            };
           } else if (position[sq]) {
             sqStyles[sq] = { backgroundColor: 'rgba(167,139,250,0.28)', cursor: 'pointer' };
           } else if (selectedPiece) {
@@ -209,13 +291,21 @@ export default function Setup({ elementFromPoint = document.elementFromPoint.bin
       sqStyles[sq] = { ...sqStyles[sq], ...style };
     }
     return sqStyles;
-  }, [selectedPiece, position, playerColor, dragOverSquare, foggedSquares]);
+  }, [selectedPiece, position, playerColor, dragOverSquare, foggedSquares, isColorblind]);
 
   // S-01: early return after all hooks
   if (!playerColor) {
     return (
       <div className="cw-page su-page">
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flex: 1, color: 'var(--fg-3)' }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            flex: 1,
+            color: 'var(--fg-3)',
+          }}
+        >
           Waiting for color assignment…
         </div>
       </div>
@@ -242,7 +332,16 @@ export default function Setup({ elementFromPoint = document.elementFromPoint.bin
 
     // When clicking a new empty square the piece isn't on the board yet, so
     // existingCost is 0. Pass budget directly — canPlacePiece computes net cost.
-    const check = canPlacePiece(selectedPiece, square, position, playerColor, budget, maxBudget, pieceCount, getPieceValueLive);
+    const check = canPlacePiece(
+      selectedPiece,
+      square,
+      position,
+      playerColor,
+      budget,
+      maxBudget,
+      pieceCount,
+      getPieceValueLive
+    );
     if (!check.ok) {
       if (check.reason === 'king') setKingCapMessage('Only one King allowed.');
       return;
@@ -259,7 +358,16 @@ export default function Setup({ elementFromPoint = document.elementFromPoint.bin
   function handleDrop(square, piece) {
     if (meReady) return;
 
-    const check = canPlacePiece(piece, square, position, playerColor, budget, maxBudget, pieceCount, getPieceValueLive);
+    const check = canPlacePiece(
+      piece,
+      square,
+      position,
+      playerColor,
+      budget,
+      maxBudget,
+      pieceCount,
+      getPieceValueLive
+    );
     if (!check.ok) {
       if (check.reason === 'king') setKingCapMessage('Only one King allowed.');
       return;
@@ -358,7 +466,14 @@ export default function Setup({ elementFromPoint = document.elementFromPoint.bin
       <header className="su-header">
         <span className="cw-mark">
           <span className="cw-mark__glyph">♞</span>
-          <a href="https://en.wikipedia.org/wiki/Carl_von_Clausewitz" target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', textDecoration: 'none' }}>Clausewitzian Chess</a>
+          <a
+            href="https://en.wikipedia.org/wiki/Carl_von_Clausewitz"
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{ color: 'inherit', textDecoration: 'none' }}
+          >
+            Clausewitzian Chess
+          </a>
         </span>
 
         <div className="su-steps">
@@ -376,18 +491,31 @@ export default function Setup({ elementFromPoint = document.elementFromPoint.bin
         </div>
 
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <button className="cw-btn cw-btn--ghost cw-btn--sm cw-btn--icon" title="Toggle theme" onClick={toggleTheme}>☾</button>
-          <button className="cw-btn cw-btn--ghost cw-btn--sm" onClick={() => setFlipped((f) => !f)}>⟲ Flip</button>
-          <button className="cw-btn cw-btn--ghost cw-btn--sm" onClick={() => {
-            useConnectionStore.getState().setPhase('lobby');
-            if (!socket.connected) {
-              // eslint-disable-next-line no-console
-              console.warn('Setup: socket disconnected — tolobby not sent');
-            } else {
-              socket.emit('tolobby', { userId: playerName, gameId });
-            }
-            navigate('/lobby');
-          }}>Quit Setup</button>
+          <button
+            className="cw-btn cw-btn--ghost cw-btn--sm cw-btn--icon"
+            title="Toggle theme"
+            onClick={toggleTheme}
+          >
+            ☾
+          </button>
+          <button className="cw-btn cw-btn--ghost cw-btn--sm" onClick={() => setFlipped((f) => !f)}>
+            ⟲ Flip
+          </button>
+          <button
+            className="cw-btn cw-btn--ghost cw-btn--sm"
+            onClick={() => {
+              useConnectionStore.getState().setPhase('lobby');
+              if (!socket.connected) {
+                // eslint-disable-next-line no-console
+                console.warn('Setup: socket disconnected — tolobby not sent');
+              } else {
+                socket.emit('tolobby', { userId: playerName, gameId });
+              }
+              navigate('/lobby');
+            }}
+          >
+            Quit Setup
+          </button>
           <button
             className={`cw-btn cw-btn--ghost cw-btn--sm${settingsPending ? ' su-settings-btn--pending' : ''}`}
             onClick={() => setShowSettings(true)}
@@ -398,7 +526,10 @@ export default function Setup({ elementFromPoint = document.elementFromPoint.bin
             className="cw-btn cw-btn--primary"
             onClick={() => {
               if (!canStart) return;
-              if (settingsPending) { setShowStartWarning(true); return; }
+              if (settingsPending) {
+                setShowStartWarning(true);
+                return;
+              }
               if (!socket.connected) {
                 // eslint-disable-next-line no-console
                 console.warn('Setup: socket disconnected — readyup not sent');
@@ -422,12 +553,29 @@ export default function Setup({ elementFromPoint = document.elementFromPoint.bin
             {meReady ? 'Waiting for opponent…' : 'Start game →'}
           </button>
           {isBot && (
-            <span className="cw-eyebrow" style={{ fontSize: 11, marginLeft: 8, borderLeft: '1px solid var(--line)', paddingLeft: 12 }}>
+            <span
+              className="cw-eyebrow"
+              style={{
+                fontSize: 11,
+                marginLeft: 8,
+                borderLeft: '1px solid var(--line)',
+                paddingLeft: 12,
+              }}
+            >
               vs. Bot <span className="bot-badge">Bot</span>
             </span>
           )}
           {!meReady && opponentReady && (
-            <span className="cw-eyebrow" style={{ color: 'var(--violet)', fontSize: 11, marginLeft: 8, borderLeft: '1px solid var(--line)', paddingLeft: 12 }}>
+            <span
+              className="cw-eyebrow"
+              style={{
+                color: 'var(--violet)',
+                fontSize: 11,
+                marginLeft: 8,
+                borderLeft: '1px solid var(--line)',
+                paddingLeft: 12,
+              }}
+            >
               Opponent is ready
             </span>
           )}
@@ -441,7 +589,10 @@ export default function Setup({ elementFromPoint = document.elementFromPoint.bin
             <span className="cw-pill cw-pill--cream" style={{ fontSize: 11 }}>
               You · {playerColor === 'white' ? 'White' : 'Black'}
             </span>
-            <span>Place pieces in your zone. Drag from the tray or click a piece then click a square. Click a placed piece to pick it up and move it.</span>
+            <span>
+              Place pieces in your zone. Drag from the tray or click a piece then click a square.
+              Click a placed piece to pick it up and move it.
+            </span>
           </div>
 
           {/* Board + zone labels */}
@@ -451,46 +602,88 @@ export default function Setup({ elementFromPoint = document.elementFromPoint.bin
               onDragLeave={handleBoardDragLeave}
               onDrop={handleBoardDrop}
             >
-              <Chessboard options={{
-                position: boardPosition,
-                onSquareClick: ({ square }) => handleSquareClick(square),
-                onPieceClick: handlePieceClick,
-                boardOrientation,
-                allowDragging: false,
-                showNotation: true,
-                squareStyles: customSquareStylesAll,
-                boardStyle: { width: 'min(480px, calc(100vh - 220px))', height: 'auto' },
-              }} />
+              <Chessboard
+                options={{
+                  position: boardPosition,
+                  onSquareClick: ({ square }) => handleSquareClick(square),
+                  onPieceClick: handlePieceClick,
+                  boardOrientation,
+                  allowDragging: false,
+                  showNotation: true,
+                  squareStyles: customSquareStylesAll,
+                  darkSquareStyle: isColorblind ? { backgroundColor: '#4a7bbf' } : undefined,
+                  lightSquareStyle: isColorblind ? { backgroundColor: '#f0f0f0' } : undefined,
+                  boardStyle: { width: 'min(480px, calc(100vh - 220px))', height: 'auto' },
+                }}
+              />
             </div>
 
             {(() => {
               const myZoneAtBottom = boardOrientation === playerColor;
               const myLabel = (
-                <div style={{
-                  flex: 2, display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  writingMode: 'vertical-rl', textOrientation: 'mixed',
-                  fontSize: 10, fontWeight: 600, letterSpacing: '0.10em',
-                  textTransform: 'uppercase', color: 'var(--violet)',
-                  background: 'rgba(167,139,250,0.08)',
-                  border: '1px solid rgba(167,139,250,0.25)',
-                  borderRadius: 6, padding: '6px 4px',
-                }}>Your pieces</div>
+                <div
+                  style={{
+                    flex: 2,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    writingMode: 'vertical-rl',
+                    textOrientation: 'mixed',
+                    fontSize: 10,
+                    fontWeight: 600,
+                    letterSpacing: '0.10em',
+                    textTransform: 'uppercase',
+                    color: 'var(--violet)',
+                    background: 'rgba(167,139,250,0.08)',
+                    border: '1px solid rgba(167,139,250,0.25)',
+                    borderRadius: 6,
+                    padding: '6px 4px',
+                  }}
+                >
+                  Your pieces
+                </div>
               );
               const oppLabel = (
-                <div style={{
-                  flex: 2, display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  writingMode: 'vertical-rl', textOrientation: 'mixed',
-                  fontSize: 10, fontWeight: 600, letterSpacing: '0.10em',
-                  textTransform: 'uppercase', color: 'var(--claret)',
-                  background: 'rgba(220,38,38,0.08)',
-                  border: '1px solid rgba(220,38,38,0.25)',
-                  borderRadius: 6, padding: '6px 4px',
-                }}>Opponent</div>
+                <div
+                  style={{
+                    flex: 2,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    writingMode: 'vertical-rl',
+                    textOrientation: 'mixed',
+                    fontSize: 10,
+                    fontWeight: 600,
+                    letterSpacing: '0.10em',
+                    textTransform: 'uppercase',
+                    color: 'var(--claret)',
+                    background: isColorblind ? 'rgba(0,102,255,0.08)' : 'rgba(220,38,38,0.08)',
+                    border: isColorblind
+                      ? '1px solid rgba(0,102,255,0.25)'
+                      : '1px solid rgba(220,38,38,0.25)',
+                    borderRadius: 6,
+                    padding: '6px 4px',
+                  }}
+                >
+                  Opponent
+                </div>
               );
               const spacer = <div style={{ flex: 4 }} />;
               return (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4, width: 28 }}>
-                  {myZoneAtBottom ? <>{oppLabel}{spacer}{myLabel}</> : <>{myLabel}{spacer}{oppLabel}</>}
+                  {myZoneAtBottom ? (
+                    <>
+                      {oppLabel}
+                      {spacer}
+                      {myLabel}
+                    </>
+                  ) : (
+                    <>
+                      {myLabel}
+                      {spacer}
+                      {oppLabel}
+                    </>
+                  )}
                 </div>
               );
             })()}
@@ -499,17 +692,25 @@ export default function Setup({ elementFromPoint = document.elementFromPoint.bin
           {/* Spare panel — data-testid preserved for E2E tests */}
           <div className="su-tray" data-testid="spare-panel">
             <div className="su-tray__h">
-              <span className="cw-eyebrow" style={{ color: 'var(--fg-3)' }}>Your pieces · click to select</span>
+              <span className="cw-eyebrow" style={{ color: 'var(--fg-3)' }}>
+                Your pieces · click to select
+              </span>
               <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                 <button
                   className={`cw-btn cw-btn--sm${fogPreview ? ' cw-btn--primary' : ' cw-btn--ghost'}`}
                   onClick={() => setFogPreview((p) => !p)}
-                  title={fogPreview && fogPreviewBlocked ? 'Place a King to preview fog' : 'Toggle fog-of-war preview'}
+                  title={
+                    fogPreview && fogPreviewBlocked
+                      ? 'Place a King to preview fog'
+                      : 'Toggle fog-of-war preview'
+                  }
                   style={fogPreviewBlocked ? { opacity: 0.5 } : undefined}
                 >
                   {fogPreview ? 'Hide fog' : 'Preview fog'}
                 </button>
-                <span style={{ fontSize: 11, color: 'var(--fg-3)', fontFamily: 'var(--font-mono)' }}>
+                <span
+                  style={{ fontSize: 11, color: 'var(--fg-3)', fontFamily: 'var(--font-mono)' }}
+                >
                   {pieceCount} placed
                 </span>
               </div>
@@ -539,9 +740,7 @@ export default function Setup({ elementFromPoint = document.elementFromPoint.bin
                     <span style={{ display: 'none' }} aria-hidden="true">
                       {playerColor === 'white' ? PIECE_GLYPHS_W[type] : PIECE_GLYPHS_B[type]}
                     </span>
-                    <div className="su-piece-slot__svg">
-                      {PieceIcon ? <PieceIcon /> : type}
-                    </div>
+                    <div className="su-piece-slot__svg">{PieceIcon ? <PieceIcon /> : type}</div>
                     <span className="su-piece-slot__count">{cost}pt</span>
                   </button>
                 );
@@ -577,7 +776,12 @@ export default function Setup({ elementFromPoint = document.elementFromPoint.bin
             <div className="su-budget">
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
                 <span style={{ color: 'var(--fg-2)' }}>Points used</span>
-                <span style={{ fontFamily: 'var(--font-mono)', color: budgetOver ? 'var(--claret)' : 'var(--cream)' }}>
+                <span
+                  style={{
+                    fontFamily: 'var(--font-mono)',
+                    color: budgetOver ? 'var(--claret)' : 'var(--cream)',
+                  }}
+                >
                   {budget} / {maxBudget} pts
                 </span>
               </div>
@@ -590,10 +794,14 @@ export default function Setup({ elementFromPoint = document.elementFromPoint.bin
             </div>
 
             {!hasKing && pieceCount > 0 && (
-              <p style={{ fontSize: 12, color: 'var(--brass)', margin: 0 }}>You need a King to start.</p>
+              <p style={{ fontSize: 12, color: 'var(--brass)', margin: 0 }}>
+                You need a King to start.
+              </p>
             )}
             {fogPreviewBlocked && (
-              <p style={{ fontSize: 12, color: 'var(--fg-3)', margin: 0 }}>Place a King to preview fog.</p>
+              <p style={{ fontSize: 12, color: 'var(--fg-3)', margin: 0 }}>
+                Place a King to preview fog.
+              </p>
             )}
             {kingCapMessage && (
               <p style={{ fontSize: 12, color: 'var(--claret)', margin: 0 }}>{kingCapMessage}</p>
@@ -610,7 +818,8 @@ export default function Setup({ elementFromPoint = document.elementFromPoint.bin
           <div>
             <h3 className="su-side__h">Victory conditions</h3>
             <p style={{ margin: 0, fontSize: 12, color: 'var(--fg-2)', lineHeight: 1.5 }}>
-              Your secret VC will be revealed when the game begins. Study all four — place your pieces with any in mind.
+              Your secret VC will be revealed when the game begins. Study all four — place your
+              pieces with any in mind.
             </p>
           </div>
           <div className="su-vc">
@@ -638,17 +847,40 @@ export default function Setup({ elementFromPoint = document.elementFromPoint.bin
       {showSettings && <GameSettingsModal onClose={() => setShowSettings(false)} />}
 
       {showStartWarning && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(8,4,16,0.78)', backdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 200 }}>
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(8,4,16,0.78)',
+            backdropFilter: 'blur(8px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 200,
+          }}
+        >
           <div className="mo-card" style={{ maxWidth: 400, padding: 28 }}>
-            <p className="cw-eyebrow" style={{ color: 'var(--brass)', marginBottom: 8 }}>Unreviewed settings</p>
+            <p className="cw-eyebrow" style={{ color: 'var(--brass)', marginBottom: 8 }}>
+              Unreviewed settings
+            </p>
             <p style={{ margin: '0 0 20px', fontSize: 14, color: 'var(--fg-2)', lineHeight: 1.6 }}>
-              Your opponent has proposed changes you haven't reviewed yet. Open Game Settings to accept or negotiate before starting.
+              Your opponent has proposed changes you haven't reviewed yet. Open Game Settings to
+              accept or negotiate before starting.
             </p>
             <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
-              <button className="cw-btn cw-btn--ghost cw-btn--sm" onClick={() => { setShowStartWarning(false); setShowSettings(true); }}>
+              <button
+                className="cw-btn cw-btn--ghost cw-btn--sm"
+                onClick={() => {
+                  setShowStartWarning(false);
+                  setShowSettings(true);
+                }}
+              >
                 Review settings
               </button>
-              <button className="cw-btn cw-btn--ghost cw-btn--sm" onClick={() => setShowStartWarning(false)}>
+              <button
+                className="cw-btn cw-btn--ghost cw-btn--sm"
+                onClick={() => setShowStartWarning(false)}
+              >
                 Go Back
               </button>
             </div>

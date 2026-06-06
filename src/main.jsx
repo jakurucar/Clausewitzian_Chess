@@ -1,5 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import '@fontsource/opendyslexic/400.css';
+import '@fontsource/opendyslexic/700.css';
 import './styles/tokens.css';
 import './styles/kit.css';
 import App from './App';
@@ -14,6 +16,12 @@ if (import.meta.env.VITE_SENTRY_DSN) {
 const savedTheme = localStorage.getItem('cw-theme') || 'dark';
 if (savedTheme === 'light') {
   document.documentElement.dataset.theme = 'light';
+}
+if (localStorage.getItem('cw-colorblind') === 'true') {
+  document.documentElement.dataset.colorblind = 'true';
+}
+if (localStorage.getItem('cw-dyslexia') === 'true') {
+  document.documentElement.dataset.dyslexia = 'true';
 }
 
 createRoot(document.getElementById('root')).render(
