@@ -1,0 +1,22 @@
+# Normalize line endings so Windows checkouts stop showing every file as
+# modified. Text is stored LF in the repo and checked out per core.autocrlf.
+* text=auto
+
+# Files that must stay LF regardless of platform
+*.sh        text eol=lf
+Procfile    text eol=lf
+
+# Binaries — never touch these
+*.exe       binary
+*.pdf       binary
+*.png       binary
+*.jpg       binary
+*.jpeg      binary
+*.gif       binary
+*.ico       binary
+*.woff      binary
+*.woff2     binary
+*.ttf       binary
+*.otf       binary
+*.mp3       binary
+*.wav       binary
