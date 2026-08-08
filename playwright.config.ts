@@ -6,8 +6,8 @@ export default defineConfig({
   globalTeardown: './tests/e2e/global-teardown.ts',
   timeout: 30_000,
   expect: { timeout: 8_000 },
-  fullyParallel: false,   // two-player tests share a server — run serially
-  workers: 1,             // single worker prevents cross-file username conflicts
+  fullyParallel: false, // two-player tests share a server — run serially
+  workers: 1, // single worker prevents cross-file username conflicts
   retries: 1,
   reporter: 'list',
   outputDir: 'test-results',

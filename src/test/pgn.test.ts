@@ -10,12 +10,7 @@ const baseMeta: GameMeta = {
   startedAt: 1748217600000, // 2026-05-26T00:00:00Z
 };
 
-const basicMoves: MoveRecord[] = [
-  { san: 'e4' },
-  { san: 'e5' },
-  { san: 'Nf3' },
-  { san: 'Nc6' },
-];
+const basicMoves: MoveRecord[] = [{ san: 'e4' }, { san: 'e5' }, { san: 'Nf3' }, { san: 'Nc6' }];
 
 describe('toPgn', () => {
   it('produces a string containing [Event "Clausewitzian Chess"]', () => {
@@ -46,10 +41,7 @@ describe('toPgn', () => {
   });
 
   it('appends friction annotation as {fPd} comment after the annotated move', () => {
-    const moves: MoveRecord[] = [
-      { san: 'e4', friction: 'fPd' },
-      { san: 'e5' },
-    ];
+    const moves: MoveRecord[] = [{ san: 'e4', friction: 'fPd' }, { san: 'e5' }];
     const pgn = toPgn(moves, baseMeta);
     expect(pgn).toContain('e4 {fPd}');
   });

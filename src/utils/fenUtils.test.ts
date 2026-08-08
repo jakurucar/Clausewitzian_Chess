@@ -15,8 +15,14 @@ describe('PIECE_VALUES', () => {
 
   it('matches pieceCapabilitiesDefault values from piece-config.ts', () => {
     // Standard chess material values — these must stay in sync with piece-config
-    expect(PIECE_VALUES.P + PIECE_VALUES.N + PIECE_VALUES.B +
-           PIECE_VALUES.R + PIECE_VALUES.Q + PIECE_VALUES.K).toBe(23);
+    expect(
+      PIECE_VALUES.P +
+        PIECE_VALUES.N +
+        PIECE_VALUES.B +
+        PIECE_VALUES.R +
+        PIECE_VALUES.Q +
+        PIECE_VALUES.K
+    ).toBe(23);
   });
 });
 
@@ -84,16 +90,28 @@ describe('positionToFEN', () => {
 
   it('handles a full back rank', () => {
     const pos = {
-      a1: 'wR', b1: 'wN', c1: 'wB', d1: 'wQ',
-      e1: 'wK', f1: 'wB', g1: 'wN', h1: 'wR',
+      a1: 'wR',
+      b1: 'wN',
+      c1: 'wB',
+      d1: 'wQ',
+      e1: 'wK',
+      f1: 'wB',
+      g1: 'wN',
+      h1: 'wR',
     };
     expect(positionToFEN(pos).split('/')[7].split(' ')[0]).toBe('RNBQKBNR');
   });
 
   it('handles a full pawn rank', () => {
     const pos = {
-      a2: 'wP', b2: 'wP', c2: 'wP', d2: 'wP',
-      e2: 'wP', f2: 'wP', g2: 'wP', h2: 'wP',
+      a2: 'wP',
+      b2: 'wP',
+      c2: 'wP',
+      d2: 'wP',
+      e2: 'wP',
+      f2: 'wP',
+      g2: 'wP',
+      h2: 'wP',
     };
     expect(positionToFEN(pos).split('/')[6]).toBe('PPPPPPPP');
   });
@@ -108,19 +126,49 @@ describe('positionToFEN', () => {
 // ─── mergeFENs ───────────────────────────────────────────────────────────────
 
 describe('mergeFENs', () => {
-  const whitePieceFEN = positionToFEN({
-    a1: 'wR', b1: 'wN', c1: 'wB', d1: 'wQ',
-    e1: 'wK', f1: 'wB', g1: 'wN', h1: 'wR',
-    a2: 'wP', b2: 'wP', c2: 'wP', d2: 'wP',
-    e2: 'wP', f2: 'wP', g2: 'wP', h2: 'wP',
-  }, 'white');
+  const whitePieceFEN = positionToFEN(
+    {
+      a1: 'wR',
+      b1: 'wN',
+      c1: 'wB',
+      d1: 'wQ',
+      e1: 'wK',
+      f1: 'wB',
+      g1: 'wN',
+      h1: 'wR',
+      a2: 'wP',
+      b2: 'wP',
+      c2: 'wP',
+      d2: 'wP',
+      e2: 'wP',
+      f2: 'wP',
+      g2: 'wP',
+      h2: 'wP',
+    },
+    'white'
+  );
 
-  const blackPieceFEN = positionToFEN({
-    a8: 'bR', b8: 'bN', c8: 'bB', d8: 'bQ',
-    e8: 'bK', f8: 'bB', g8: 'bN', h8: 'bR',
-    a7: 'bP', b7: 'bP', c7: 'bP', d7: 'bP',
-    e7: 'bP', f7: 'bP', g7: 'bP', h7: 'bP',
-  }, 'black');
+  const blackPieceFEN = positionToFEN(
+    {
+      a8: 'bR',
+      b8: 'bN',
+      c8: 'bB',
+      d8: 'bQ',
+      e8: 'bK',
+      f8: 'bB',
+      g8: 'bN',
+      h8: 'bR',
+      a7: 'bP',
+      b7: 'bP',
+      c7: 'bP',
+      d7: 'bP',
+      e7: 'bP',
+      f7: 'bP',
+      g7: 'bP',
+      h7: 'bP',
+    },
+    'black'
+  );
 
   it('merges to the standard chess opening FEN when white merges', () => {
     const merged = mergeFENs(whitePieceFEN, blackPieceFEN, 'white');

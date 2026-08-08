@@ -65,9 +65,7 @@ describe('displayFEN selection', () => {
     const moveIdx = 1;
     const fogView = 'truth';
     const display =
-      fogView === 'truth' ? fenSequence[moveIdx]
-      : fogView === 'white' ? 'white-fen'
-      : 'black-fen';
+      fogView === 'truth' ? fenSequence[moveIdx] : fogView === 'white' ? 'white-fen' : 'black-fen';
     expect(display).toBe(fenSequence[1]);
   });
 
@@ -79,9 +77,11 @@ describe('displayFEN selection', () => {
 
     for (const fogView of ['truth', 'white', 'black'] as const) {
       const display =
-        fogView === 'truth' ? fenSequence[moveIdx]
-        : fogView === 'white' ? whiteFENs[moveIdx]
-        : blackFENs[moveIdx];
+        fogView === 'truth'
+          ? fenSequence[moveIdx]
+          : fogView === 'white'
+            ? whiteFENs[moveIdx]
+            : blackFENs[moveIdx];
 
       if (fogView === 'truth') expect(display).toBe('f2');
       if (fogView === 'white') expect(display).toBe('w2');

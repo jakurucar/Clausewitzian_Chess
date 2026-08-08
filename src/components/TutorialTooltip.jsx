@@ -28,7 +28,10 @@ export default function TutorialTooltip({ page }) {
       if (el) {
         const rect = el.getBoundingClientRect();
         if (rect.width === 0 && rect.height === 0) {
-          if (attempts >= MAX_ATTEMPTS) { setRect(null); clearInterval(id); }
+          if (attempts >= MAX_ATTEMPTS) {
+            setRect(null);
+            clearInterval(id);
+          }
           return;
         }
         setRect(rect);
@@ -79,11 +82,7 @@ export default function TutorialTooltip({ page }) {
 
   return (
     <div className="tut-backdrop" onClick={end} aria-hidden="true">
-      <div
-        className="tut-spotlight"
-        style={spotlightStyle}
-        onClick={(e) => e.stopPropagation()}
-      />
+      <div className="tut-spotlight" style={spotlightStyle} onClick={(e) => e.stopPropagation()} />
       <div
         role="dialog"
         aria-modal="true"
@@ -92,12 +91,16 @@ export default function TutorialTooltip({ page }) {
         style={cardStyle}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="tut-progress" aria-live="polite">{step + 1} / {steps.length}</div>
+        <div className="tut-progress" aria-live="polite">
+          {step + 1} / {steps.length}
+        </div>
         <div className="tut-card__title">{currentStep.title}</div>
         <div className="tut-card__body">{currentStep.body}</div>
         <div className="tut-card__footer">
           {step > 0 && (
-            <button className="tut-btn tut-btn--ghost" onClick={prev}>Back</button>
+            <button className="tut-btn tut-btn--ghost" onClick={prev}>
+              Back
+            </button>
           )}
           <button className="tut-btn" onClick={isLast ? end : next}>
             {isLast ? 'Done' : 'Next'}

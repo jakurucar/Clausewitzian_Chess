@@ -30,11 +30,13 @@ function isEngineAvailable(): boolean {
 function runPerft(variant: string, fen: string, depth: number, loadIni: boolean): Promise<number> {
   return new Promise((resolve, reject) => {
     if (!isEngineAvailable()) {
-      reject(new Error(
-        `Fairy-Stockfish not found at ${ENGINE_PATH}.\n` +
-        `Download from https://github.com/fairy-stockfish/Fairy-Stockfish/releases\n` +
-        `and place as tools/fairy-stockfish.exe`
-      ));
+      reject(
+        new Error(
+          `Fairy-Stockfish not found at ${ENGINE_PATH}.\n` +
+            `Download from https://github.com/fairy-stockfish/Fairy-Stockfish/releases\n` +
+            `and place as tools/fairy-stockfish.exe`
+        )
+      );
       return;
     }
 
@@ -55,10 +57,12 @@ function runPerft(variant: string, fen: string, depth: number, loadIni: boolean)
       if (nodes >= 0) {
         resolve(nodes);
       } else {
-        reject(new Error(
-          `Engine exited with code ${code}, no perft result found.\n` +
-          `stderr: ${errors.join('')}`
-        ));
+        reject(
+          new Error(
+            `Engine exited with code ${code}, no perft result found.\n` +
+              `stderr: ${errors.join('')}`
+          )
+        );
       }
     });
 

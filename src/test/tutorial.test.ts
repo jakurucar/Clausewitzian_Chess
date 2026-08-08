@@ -20,10 +20,18 @@ function makeLocalStorageStub() {
   const store: Record<string, string> = {};
   return {
     getItem: vi.fn((key: string) => store[key] ?? null),
-    setItem: vi.fn((key: string, value: string) => { store[key] = value; }),
-    removeItem: vi.fn((key: string) => { delete store[key]; }),
-    clear: vi.fn(() => { Object.keys(store).forEach(k => delete store[k]); }),
-    get length() { return Object.keys(store).length; },
+    setItem: vi.fn((key: string, value: string) => {
+      store[key] = value;
+    }),
+    removeItem: vi.fn((key: string) => {
+      delete store[key];
+    }),
+    clear: vi.fn(() => {
+      Object.keys(store).forEach((k) => delete store[k]);
+    }),
+    get length() {
+      return Object.keys(store).length;
+    },
     key: vi.fn((index: number) => Object.keys(store)[index] ?? null),
   };
 }
@@ -162,7 +170,9 @@ describe('tutorialStore — localStorage persistence', () => {
   });
 
   it('does not throw when localStorage.setItem throws (error resilience)', () => {
-    lsStub.setItem.mockImplementation(() => { throw new DOMException('QuotaExceededError'); });
+    lsStub.setItem.mockImplementation(() => {
+      throw new DOMException('QuotaExceededError');
+    });
     expect(() => useTutorialStore.getState().start('lobby')).not.toThrow();
   });
 });
@@ -170,7 +180,7 @@ describe('tutorialStore — localStorage persistence', () => {
 // ─── TUTORIAL_STEPS shape ────────────────────────────────────────────────────
 
 const PAGE_KEYS = ['lobby', 'setup', 'play', 'spectator', 'leaderboard', 'tournament'] as const;
-type PageKey = typeof PAGE_KEYS[number];
+type PageKey = (typeof PAGE_KEYS)[number];
 
 const MINIMUM_STEPS: Record<PageKey, number> = {
   lobby: 4,

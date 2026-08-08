@@ -77,7 +77,7 @@ services:
   mongo:
     image: mongo:7
     ports:
-      - "27017:27017"
+      - '27017:27017'
     volumes:
       - ./certs:/certs:ro
       - mongo_data:/data/db
@@ -111,6 +111,7 @@ node -e "require('dotenv').config(); const m = require('./database/mongo'); m.in
 ```
 
 Expected output:
+
 ```
 Initializing Mongo connection... please wait...
   TLS enabled for MongoDB connection

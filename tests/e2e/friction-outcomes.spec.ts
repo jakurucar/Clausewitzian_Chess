@@ -26,7 +26,9 @@ import { loginAndSetup } from './helpers';
 
 // ─── helpers ─────────────────────────────────────────────────────────────────
 
-async function readActualFEN(page: Parameters<typeof expect>[0] extends never ? never : import('@playwright/test').Page): Promise<string | null> {
+async function readActualFEN(
+  page: Parameters<typeof expect>[0] extends never ? never : import('@playwright/test').Page
+): Promise<string | null> {
   return (page as import('@playwright/test').Page).evaluate(() => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const store = (window as any).__gameStore;
@@ -42,12 +44,19 @@ async function readMoveNumber(page: import('@playwright/test').Page): Promise<nu
   });
 }
 
-async function setFrictionRngSequence(page: import('@playwright/test').Page, firstCall: number, secondCall: number): Promise<void> {
-  await page.evaluate(({ first, second }) => {
-    let count = 0;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (window as any).__setFrictionRandom(() => count++ === 0 ? first : second);
-  }, { first: firstCall, second: secondCall });
+async function setFrictionRngSequence(
+  page: import('@playwright/test').Page,
+  firstCall: number,
+  secondCall: number
+): Promise<void> {
+  await page.evaluate(
+    ({ first, second }) => {
+      let count = 0;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (window as any).__setFrictionRandom(() => (count++ === 0 ? first : second));
+    },
+    { first: firstCall, second: secondCall }
+  );
 }
 
 async function setFrictionRng(page: import('@playwright/test').Page, value: number): Promise<void> {
@@ -64,18 +73,29 @@ async function resetFrictionRng(page: import('@playwright/test').Page): Promise<
   });
 }
 
-async function attemptDrop(page: import('@playwright/test').Page, from: string, to: string): Promise<boolean> {
-  return page.evaluate(({ f, t }) => {
-    const fn = (window as unknown as { __onPieceDrop?: (a: string, b: string) => boolean }).__onPieceDrop;
-    if (!fn) throw new Error('__onPieceDrop not found — VITE_TEST_MODE required');
-    return fn(f, t);
-  }, { f: from, t: to });
+async function attemptDrop(
+  page: import('@playwright/test').Page,
+  from: string,
+  to: string
+): Promise<boolean> {
+  return page.evaluate(
+    ({ f, t }) => {
+      const fn = (window as unknown as { __onPieceDrop?: (a: string, b: string) => boolean })
+        .__onPieceDrop;
+      if (!fn) throw new Error('__onPieceDrop not found — VITE_TEST_MODE required');
+      return fn(f, t);
+    },
+    { f: from, t: to }
+  );
 }
 
 // ─── Tests ───────────────────────────────────────────────────────────────────
 
 test.describe('friction: blocked outcome', () => {
-  test('blocked roll: pawn does not move, toast appears, move number unchanged', async ({ alice, bob }) => {
+  test('blocked roll: pawn does not move, toast appears, move number unchanged', async ({
+    alice,
+    bob,
+  }) => {
     test.setTimeout(60_000);
     await loginAndSetup(alice, bob);
 
@@ -86,7 +106,9 @@ test.describe('friction: blocked outcome', () => {
     const fenBefore = await readActualFEN(alice);
 
     // Force friction piece = Pawn, roll = 0.9 (blocked)
-    await alice.evaluate(() => { (window as any).__frictionOverride('Pawn'); });
+    await alice.evaluate(() => {
+      (window as any).__frictionOverride('Pawn');
+    });
     await setFrictionRng(alice, 0.9);
 
     const moved = await attemptDrop(alice, 'a2', 'a4');
@@ -122,7 +144,9 @@ test.describe('friction: normal outcome (friction applies but roll is normal)', 
     await expect(alice.getByRole('button', { name: 'Pass turn' })).toBeEnabled({ timeout: 5_000 });
 
     // Force friction piece = Pawn, roll = 0.0 (normal — < 1/3)
-    await alice.evaluate(() => { (window as any).__frictionOverride('Pawn'); });
+    await alice.evaluate(() => {
+      (window as any).__frictionOverride('Pawn');
+    });
     await setFrictionRng(alice, 0.0);
 
     const moved = await attemptDrop(alice, 'a2', 'a4');
@@ -146,7 +170,10 @@ test.describe('friction: normal outcome (friction applies but roll is normal)', 
 });
 
 test.describe('friction: deviated outcome', () => {
-  test('deviated roll: pawn lands on a3 (not intended a4), toast visible', async ({ alice, bob }) => {
+  test('deviated roll: pawn lands on a3 (not intended a4), toast visible', async ({
+    alice,
+    bob,
+  }) => {
     test.setTimeout(60_000);
     await loginAndSetup(alice, bob);
 
@@ -154,7 +181,9 @@ test.describe('friction: deviated outcome', () => {
 
     // Force: first RNG call = 0.5 (deviated branch), second = 0.0 (pick candidate index 0)
     // Pawn a2 legal moves: [a3, a4]; intendedTo=a4 filtered; candidates=[a3]; index 0 → a3
-    await alice.evaluate(() => { (window as any).__frictionOverride('Pawn'); });
+    await alice.evaluate(() => {
+      (window as any).__frictionOverride('Pawn');
+    });
     await setFrictionRngSequence(alice, 0.5, 0.0);
 
     const moved = await attemptDrop(alice, 'a2', 'a4');

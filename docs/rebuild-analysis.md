@@ -2,7 +2,7 @@
 
 ## TL;DR Recommendation
 
-**Option C — full rewrite with a new, well-documented game logic layer — is the right call, but it is also the hardest one to execute.** The chess.js fork is not a serious technical liability (the modifications are small and localized), but it is a serious *pedagogical* liability: it is undocumented, opaque to a new student, and impossible to test in isolation. The teaching mission demands that every load-bearing concept be readable and extensible by someone who just arrived. A clean, documented `ClausewitzianRules` module — built on top of upstream chess.js 1.x (TypeScript, well-maintained, familiar) and owning only the fog, friction, and victory-condition logic — is the most teachable architecture possible. Option B produces the same technical outcome as Option C but keeps the opacity. Option A does not move the needle on the thing that matters most: student comprehension.
+**Option C — full rewrite with a new, well-documented game logic layer — is the right call, but it is also the hardest one to execute.** The chess.js fork is not a serious technical liability (the modifications are small and localized), but it is a serious _pedagogical_ liability: it is undocumented, opaque to a new student, and impossible to test in isolation. The teaching mission demands that every load-bearing concept be readable and extensible by someone who just arrived. A clean, documented `ClausewitzianRules` module — built on top of upstream chess.js 1.x (TypeScript, well-maintained, familiar) and owning only the fog, friction, and victory-condition logic — is the most teachable architecture possible. Option B produces the same technical outcome as Option C but keeps the opacity. Option A does not move the needle on the thing that matters most: student comprehension.
 
 ---
 
@@ -28,10 +28,12 @@ Clausewitzian Chess is a two-player, real-time chess variant originally built at
 ## Chess Libraries Considered
 
 ### 1. chess.js 1.x (upstream, TypeScript rewrite)
+
 **GitHub:** [jhlywa/chess.js](https://github.com/jhlywa/chess.js)
 **NPM:** [`chess.js`](https://www.npmjs.com/package/chess.js) — v1.4.0, last published ~8 months ago
 
 The upstream library that the fork is based on. Has been fully rewritten in TypeScript (v1.0.0+). Key 0.x to 1.x breaking changes relevant here:
+
 - Functions throw exceptions instead of returning null on error
 - `flags` field deprecated in favor of helper methods (`.isCapture()`, `.isEnPassant()`)
 - New methods: `attackers()`, `getCastlingRights()`, `isAttacked()`
@@ -42,6 +44,7 @@ The fork is based on chess.js 0.x (circa 2018). The custom modifications (four c
 **Assessment:** Strong base library. Not variant-aware on its own but excellent as a foundation. Familiar to any JS/TS developer who has touched chess programming. The right choice for Option C.
 
 ### 2. chessops (TypeScript, lichess-grade)
+
 **GitHub:** [niklasf/chessops](https://github.com/niklasf/chessops)
 **NPM:** [`chessops`](https://www.npmjs.com/package/chessops)
 
@@ -54,6 +57,7 @@ The TypeScript chess library powering lichess. Fully modular — imports are per
 **Assessment:** Powerful but overbuilt for this purpose. GPL-3.0 license adds friction (legally and practically). No fog support means writing the same custom layer regardless. Harder for a student to navigate than chess.js.
 
 ### 3. Fairy-Stockfish / ffish.js
+
 **GitHub:** [fairy-stockfish/Fairy-Stockfish](https://github.com/fairy-stockfish/Fairy-Stockfish)
 **Site:** [fairy-stockfish.github.io](https://fairy-stockfish.github.io/)
 
@@ -62,6 +66,7 @@ A C++ chess variant engine (derived from Stockfish) with a JavaScript/WASM bindi
 **Assessment:** Wrong tool for this project. This is an AI engine, not a rules library. WASM overhead, no concept of information hiding (it has full board visibility by definition), and the rule-definition model addresses piece-movement variants — not fog-of-war visibility filtering or stochastic friction effects. Not appropriate for a teaching codebase.
 
 ### 4. node-chess (Seikho, extensible engine)
+
 **GitHub:** [Seikho/node-chess](https://github.com/Seikho/node-chess)
 **NPM:** [`node-chess`](https://www.npmjs.com/package/node-chess)
 
@@ -70,9 +75,11 @@ Claims extensibility: "add your own rules and the analysis engine will factor th
 **Assessment:** Stale. The extensibility story is aimed at fairy-chess piece movements, not Clausewitzian-style variant semantics. Would not simplify the custom logic layer and adds a dependency on an unmaintained library.
 
 ### 5. The existing chess.js fork (status quo)
+
 **File:** `public/lib/chess.js` (1,811 lines, UMD, no types)
 
 The modifications are actually quite contained. Four custom API additions to the public interface:
+
 - `game_over(trigger=false)` — replaces standard checkmate/draw detection with a move-count check (`move_number > MAX_NUMBER_OF_MOVES`), with a force-trigger path for dual King Capture
 - `set_max_move_number(max_num)` — configures the ceiling that `game_over()` checks
 - `get_move_number()` — exposes the internal counter
@@ -89,12 +96,14 @@ The modifications are small. The opacity is not about the size of the changes �
 Keep the existing codebase structure. Upgrade dependencies (Express 5, Socket.io 4, MongoDB 6, React 19 frontend). The chess.js fork stays as-is; the fog and friction logic stays embedded in whatever becomes of `default.js`.
 
 ### Pros
+
 - Lowest initial effort — no logic rewrites
 - Lowest risk of introducing bugs in the game mechanics
 - The fork is already working; these rules have been playtested
 - Consistent with the "game logic is stable, don't touch it" framing
 
 ### Cons
+
 - The chess.js fork remains opaque and untestable — still a 1,811-line UMD blob with undocumented modifications
 - Fog-of-war, friction, and victory-condition logic will remain tangled inside whatever replaces `default.js`, now just tangled with React hooks instead of jQuery callbacks
 - Students who clone this to learn still face the same wall: where does the fog logic live? How does friction work? It is distributed across files with no clear seams
@@ -112,12 +121,14 @@ This option treats the codebase as a working game to be maintained, not as a tea
 Start fresh with a clean architecture — proper folder structure, separate modules for server, client, game logic, socket events. Keep the chess.js fork as the game logic engine but give it a cleaner home (`src/lib/chess.js`) and add the two-line ESM shim for Vite.
 
 ### Pros
+
 - Clean architecture is a genuine win: separation of concerns, testable modules, clear boundaries between socket transport, game state, and rendering
 - The fork's rules are known-good — zero risk of introducing logic bugs in the Clausewitzian mechanics
 - Avoids the audit cost of rewriting the move validation and pseudo-legal move generation from scratch
 - The ESM shim is genuinely two lines of work (`export { Chess }; export default Chess;`)
 
 ### Cons
+
 - The fork's opacity survives the rewrite unchanged. It is now in a cleaner location, but it is still a UMD blob with undocumented mutations
 - Still cannot be installed from npm, still has no types, still shows no separation between "standard chess rules" and "Clausewitzian extensions"
 - The possible king-capture-on-promotion bug (line 934–935) survives
@@ -135,6 +146,7 @@ A significant structural improvement over Option A, but it misses the point on t
 Start completely from scratch including replacing the chess.js fork. Re-implement Clausewitzian rules in a clean, documented, TypeScript-first module. Use upstream chess.js 1.x as the base for standard chess mechanics, then layer a `ClausewitzianRules` module on top.
 
 ### Pros
+
 - The game logic becomes a first-class module: readable, typed, tested, documented — the most teachable artifact in the codebase
 - Custom APIs (`game_over`, `pass`, `set_max_move_number`) are explicit, exported, named functions with JSDoc, not hidden mutations inside a vendored library
 - The fork's possible bug (kingCaptured set on pawn promotion) gets examined and resolved as a natural consequence
@@ -145,6 +157,7 @@ Start completely from scratch including replacing the chess.js fork. Re-implemen
 - No license complications: chess.js is BSD-2-Clause, compatible with this project's BSD-3-Clause
 
 ### Cons
+
 - Highest implementation cost: rewriting move validation, pseudo-legal move semantics, King capture semantics, pass-turn support, and the game_over override is several focused days of work
 - Highest regression risk: subtle behaviors in the fog/friction/rectification logic must be preserved exactly, and there are currently no tests to verify correctness
 - Requires careful auditing of the fork diff against upstream before writing a single line of new code
@@ -153,31 +166,31 @@ Start completely from scratch including replacing the chess.js fork. Re-implemen
 
 ### Candidate Libraries
 
-| Library | Link | License | Notes for Option C |
-|---|---|---|---|
-| chess.js 1.x | [jhlywa/chess.js](https://github.com/jhlywa/chess.js) | BSD-2-Clause | Recommended base. TypeScript, familiar, actively maintained, compatible license |
-| chessops | [niklasf/chessops](https://github.com/niklasf/chessops) | GPL-3.0 | Powerful but license-incompatible and overbuilt; skip |
-| Fairy-Stockfish / ffish.js | [fairy-stockfish](https://github.com/fairy-stockfish/Fairy-Stockfish) | GPL-3.0 | WASM engine, full-information only; not applicable |
-| node-chess | [Seikho/node-chess](https://github.com/Seikho/node-chess) | MIT | Stale; piece-type extensibility model, not variant semantics |
+| Library                    | Link                                                                  | License      | Notes for Option C                                                              |
+| -------------------------- | --------------------------------------------------------------------- | ------------ | ------------------------------------------------------------------------------- |
+| chess.js 1.x               | [jhlywa/chess.js](https://github.com/jhlywa/chess.js)                 | BSD-2-Clause | Recommended base. TypeScript, familiar, actively maintained, compatible license |
+| chessops                   | [niklasf/chessops](https://github.com/niklasf/chessops)               | GPL-3.0      | Powerful but license-incompatible and overbuilt; skip                           |
+| Fairy-Stockfish / ffish.js | [fairy-stockfish](https://github.com/fairy-stockfish/Fairy-Stockfish) | GPL-3.0      | WASM engine, full-information only; not applicable                              |
+| node-chess                 | [Seikho/node-chess](https://github.com/Seikho/node-chess)             | MIT          | Stale; piece-type extensibility model, not variant semantics                    |
 
 ---
 
 ## Comparison Table
 
-| Dimension | Option A — Upgrade in Place | Option B — Rewrite, Keep Fork | Option C — Rewrite, New Logic |
-|---|---|---|---|
-| Implementation effort | Low | Medium | High |
-| Bug regression risk | Low | Low-Medium | Medium (mitigated by pre-rewrite tests) |
-| Student readability | Poor | Poor-Fair | Good |
-| Extensibility (Scenario 3) | Poor | Fair | Good |
-| Testability | Poor | Fair | Good |
-| TypeScript coverage | Frontend only | Frontend only | Full stack |
-| Fork opacity | Unchanged | Unchanged | Eliminated |
-| Upstream chess.js alignment | None | None | Full |
-| Teaching mission fit | Fails | Partial | Meets |
-| Time to first working game | Weeks | Weeks-months | Months |
-| 5-year maintenance cost | High (opacity compounds) | Medium | Low |
-| Required prerequisite | Diff the fork first | Diff the fork first | Diff the fork first |
+| Dimension                   | Option A — Upgrade in Place | Option B — Rewrite, Keep Fork | Option C — Rewrite, New Logic           |
+| --------------------------- | --------------------------- | ----------------------------- | --------------------------------------- |
+| Implementation effort       | Low                         | Medium                        | High                                    |
+| Bug regression risk         | Low                         | Low-Medium                    | Medium (mitigated by pre-rewrite tests) |
+| Student readability         | Poor                        | Poor-Fair                     | Good                                    |
+| Extensibility (Scenario 3)  | Poor                        | Fair                          | Good                                    |
+| Testability                 | Poor                        | Fair                          | Good                                    |
+| TypeScript coverage         | Frontend only               | Frontend only                 | Full stack                              |
+| Fork opacity                | Unchanged                   | Unchanged                     | Eliminated                              |
+| Upstream chess.js alignment | None                        | None                          | Full                                    |
+| Teaching mission fit        | Fails                       | Partial                       | Meets                                   |
+| Time to first working game  | Weeks                       | Weeks-months                  | Months                                  |
+| 5-year maintenance cost     | High (opacity compounds)    | Medium                        | Low                                     |
+| Required prerequisite       | Diff the fork first         | Diff the fork first           | Diff the fork first                     |
 
 ---
 
@@ -203,7 +216,7 @@ The Elder's note: the sunk cost of the fork should not drive the architecture. T
 
 **Option C.** Full rewrite, replace the chess.js fork with a clean `ClausewitzianRules` layer on top of upstream chess.js 1.x.
 
-The discomfort of Option C is real — it is more work and more risk than Option B. But the teaching mission makes it the right call. The game logic is the *point* of this codebase. It models fog of war, friction, and asymmetric ends in a way that researchers have published and instructors have taught from. That logic deserves to be the clearest, most readable, most testable part of the system — not a modified vendored library nobody can npm-install.
+The discomfort of Option C is real — it is more work and more risk than Option B. But the teaching mission makes it the right call. The game logic is the _point_ of this codebase. It models fog of war, friction, and asymmetric ends in a way that researchers have published and instructors have taught from. That logic deserves to be the clearest, most readable, most testable part of the system — not a modified vendored library nobody can npm-install.
 
 **Execution prerequisites — before writing a single line of new logic:**
 
@@ -244,9 +257,10 @@ The `fog.ts`, `friction.ts`, `victory.ts`, and `rectify.ts` modules are the publ
 
 ---
 
-*Analysis synthesized from: codebase audit of `public/lib/chess.js`, `public/default.js`, `docs/game-design.md`, `docs/stack-decision.md`; game design paper `Clausewitzian_Chess_v6.pdf`; web research on available chess libraries and teaching context.*
+_Analysis synthesized from: codebase audit of `public/lib/chess.js`, `public/default.js`, `docs/game-design.md`, `docs/stack-decision.md`; game design paper `Clausewitzian_Chess_v6.pdf`; web research on available chess libraries and teaching context._
 
-*Sources:*
+_Sources:_
+
 - [mit-ll/Clausewitzian_Chess — GitHub](https://github.com/mit-ll/Clausewitzian_Chess)
 - [Clausewitzian Chess Variation — MIT Lincoln Laboratory](https://www.ll.mit.edu/partner-us/available-technologies/clausewitzian-chess-variation)
 - [LL EduCATE: Introduction to Engineering Concepts — MIT OCW](https://ocw.mit.edu/courses/res.ll-004-ll-educate-introduction-to-engineering-concepts-spring-2022/pages/clausewitzian-chess-introduction/)

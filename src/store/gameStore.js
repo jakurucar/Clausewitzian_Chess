@@ -2,10 +2,10 @@ import { create } from 'zustand';
 
 export const useGameStore = create((set) => ({
   // Play phase
-  moveHistory: [],              // SAN strings for every move in the game (own + opponent)
+  moveHistory: [], // SAN strings for every move in the game (own + opponent)
   actualFEN: null,
   visibleFEN: null,
-  currentFrictionPiece: null,   // FrictionPieceValue string e.g. 'Pawn'
+  currentFrictionPiece: null, // FrictionPieceValue string e.g. 'Pawn'
   nextFrictionPiece: null,
   pieceCapabilities: null,
   scores: { vcKing: false, vcChecks: 0, vcMaterial: 0, vcPieces: 0 },
@@ -15,8 +15,8 @@ export const useGameStore = create((set) => ({
   moveNumber: 1,
   dualKingCapture: false,
   sentScores: false,
-  gameEndReason: null,          // 'max_turns' | 'resign' | 'opponent_dropped' | 'king_capture' | null
-  resignedByMe: false,          // true when the local player initiated the resign
+  gameEndReason: null, // 'max_turns' | 'resign' | 'opponent_dropped' | 'king_capture' | null
+  resignedByMe: false, // true when the local player initiated the resign
   isMyTurn: false,
 
   // Setup phase
@@ -57,17 +57,34 @@ export const useGameStore = create((set) => ({
   setMaxVCs: (n) => set({ maxVCs: n }),
   setClockState: (c) => set({ clock: c }),
   setClockPreset: (p) => set({ clockPreset: p }),
-  resetGame: () => set({
-    moveHistory: [], actualFEN: null, visibleFEN: null,
-    currentFrictionPiece: null, nextFrictionPiece: null, pieceCapabilities: null,
-    scores: { vcKing: false, vcChecks: 0, vcMaterial: 0, vcPieces: 0 },
-    opponentScores: null, victoryConditions: [], gameOver: false,
-    moveNumber: 1, dualKingCapture: false, sentScores: false,
-    gameEndReason: null, resignedByMe: false, isMyTurn: false,
-    setupFEN: null, meReady: false, opponentReady: false, theirStartFEN: null,
-    maxBudget: 42, maxTurns: 20, maxVCs: 1,
-    clock: { white: null, black: null }, clockPreset: 'untimed',
-  }),
+  resetGame: () =>
+    set({
+      moveHistory: [],
+      actualFEN: null,
+      visibleFEN: null,
+      currentFrictionPiece: null,
+      nextFrictionPiece: null,
+      pieceCapabilities: null,
+      scores: { vcKing: false, vcChecks: 0, vcMaterial: 0, vcPieces: 0 },
+      opponentScores: null,
+      victoryConditions: [],
+      gameOver: false,
+      moveNumber: 1,
+      dualKingCapture: false,
+      sentScores: false,
+      gameEndReason: null,
+      resignedByMe: false,
+      isMyTurn: false,
+      setupFEN: null,
+      meReady: false,
+      opponentReady: false,
+      theirStartFEN: null,
+      maxBudget: 42,
+      maxTurns: 20,
+      maxVCs: 1,
+      clock: { white: null, black: null },
+      clockPreset: 'untimed',
+    }),
 }));
 
 // Expose for E2E test control — allows tests to override store state directly,

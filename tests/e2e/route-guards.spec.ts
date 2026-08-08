@@ -8,17 +8,23 @@ import { test, loginAs } from './fixtures';
 
 // ─── Unauthenticated redirect ─────────────────────────────────────────────────
 
-test('B1-01: unauthenticated user navigating to /lobby is redirected to /login', async ({ alice }) => {
+test('B1-01: unauthenticated user navigating to /lobby is redirected to /login', async ({
+  alice,
+}) => {
   await alice.goto('/lobby');
   await expect(alice).toHaveURL('/login', { timeout: 5_000 });
 });
 
-test('B1-02: unauthenticated user navigating to /setup is redirected to /login', async ({ alice }) => {
+test('B1-02: unauthenticated user navigating to /setup is redirected to /login', async ({
+  alice,
+}) => {
   await alice.goto('/setup');
   await expect(alice).toHaveURL('/login', { timeout: 5_000 });
 });
 
-test('B1-03: unauthenticated user navigating to /play is redirected to /login', async ({ alice }) => {
+test('B1-03: unauthenticated user navigating to /play is redirected to /login', async ({
+  alice,
+}) => {
   await alice.goto('/play');
   await expect(alice).toHaveURL('/login', { timeout: 5_000 });
 });

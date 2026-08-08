@@ -9,12 +9,14 @@ Running checklist for Sessions 17–19. Add to this file as deployment requireme
 Use nginx (or Caddy) as the public-facing reverse proxy. The Node server stays on localhost and is never directly exposed.
 
 **Why nginx:**
+
 - Terminates TLS (HTTPS/WSS) — Node handles plain HTTP/WS behind it
 - WebSocket upgrade: Socket.io works without code changes once TLS terminates at nginx
 - Static file caching (optional — Vite build output in `dist/`)
 - Rate limiting at network layer (supplement to in-app `isRateLimited`)
 
 **Minimum nginx config sketch:**
+
 ```nginx
 server {
     listen 443 ssl;
@@ -69,23 +71,23 @@ If deploying with Docker, do NOT publish port 27017 to the host with `-p 27017:2
 
 ## Environment variables to set before go-live
 
-| Variable | Required | Notes |
-|----------|----------|-------|
-| `DB_USER` | Yes | Mongo user — not the default |
-| `DB_PASS` | Yes | Strong password |
-| `DB_HOST` | No | Defaults to `localhost` |
-| `DB_NAME` | No | Defaults to `dcchess` |
-| `CORS_ORIGIN` | Yes | Exact production frontend URL |
-| `NODE_ENV` | Yes | Set to `production` |
-| `PORT` | No | Defaults to `3000` |
-| `DB_TLS` | Recommended | `true` if Node and Mongo on separate hosts |
+| Variable      | Required    | Notes                                      |
+| ------------- | ----------- | ------------------------------------------ |
+| `DB_USER`     | Yes         | Mongo user — not the default               |
+| `DB_PASS`     | Yes         | Strong password                            |
+| `DB_HOST`     | No          | Defaults to `localhost`                    |
+| `DB_NAME`     | No          | Defaults to `dcchess`                      |
+| `CORS_ORIGIN` | Yes         | Exact production frontend URL              |
+| `NODE_ENV`    | Yes         | Set to `production`                        |
+| `PORT`        | No          | Defaults to `3000`                         |
+| `DB_TLS`      | Recommended | `true` if Node and Mongo on separate hosts |
 
 ---
 
 ## Deferred from Session 14
 
-| Item | Notes |
-|------|-------|
-| Persistent rate limiting | Per-socket limiter resets on reconnect. Redis or similar needed for IP-based persistence. |
-| `sendscores` FEN validation | Type + length only — structural validation weaker than `isValidFenString`. Punted to Session 15. |
-| `inviterescinded` ownership check | Any valid username can be removed from quickMatchQueue. Session 15. |
+| Item                              | Notes                                                                                            |
+| --------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Persistent rate limiting          | Per-socket limiter resets on reconnect. Redis or similar needed for IP-based persistence.        |
+| `sendscores` FEN validation       | Type + length only — structural validation weaker than `isValidFenString`. Punted to Session 15. |
+| `inviterescinded` ownership check | Any valid username can be removed from quickMatchQueue. Session 15.                              |

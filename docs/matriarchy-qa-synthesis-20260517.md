@@ -1,5 +1,7 @@
 # Matriarchy QA Synthesis Report
+
 ## Clausewitzian Chess Test Suite
+
 ### Date: 2026-05-17
 
 ---
@@ -17,24 +19,31 @@ But the gaps that remain are load-bearing. The absence of server-side test cover
 These findings were raised by two or more clans independently. They carry the highest signal.
 
 ### 1. Server-side (app.js) has zero test coverage — all clans
+
 Clan A notes that `useGameEvents` tests a hand-rolled clone of the handler, not the real hook. Clan B identifies that real piece moves have never been executed through the full socket pipeline in an E2E test. Clan C is most explicit: all socket event handlers in `app.js` — resign, move, gameover, comparescores, kingcapture, readyup, tolobby, and the newly-added auth guards — have zero regression test coverage at any level. Every auth fix from sessions 10–11 is currently untestable without a live server and manual testing.
 
 ### 2. The E2E suite does not test the core game loop — Clans A and B
+
 No E2E test fires a real piece move from one player and verifies the opponent's board state updates. The closest approximation is a test that confirms a `__onPieceDrop` hook exists — not that a move completes. This is the most important missing test in the entire suite.
 
 ### 3. Vacuous and structurally non-failing tests are present — Clans A and B
+
 Clan A identifies that `useGameEvents.test.ts` tests a hand-written clone of the production handler, rendering its 10 tests structurally invisible to real regressions. Clan B identifies multiple E2E assertions that cannot logically fail: the rectify test that accepts two outcomes when one is the correct regression guard; the spectator "navigate away and back" assertion that is a logical tautology; the score panel test gated behind a `count() > 0` check that escapes via annotation if the selector matches nothing. These tests pass, but they do not test.
 
 ### 4. Property tests are parameterized tests in fast-check clothing — Clans A and C
+
 Multiple "property" tests use `fc.constantFrom(...)` over three to six known inputs, or `fc.constant(null)` with `numRuns: 1`. These exercise fixed, pre-determined cases. They do not benefit from fast-check's shrinking, generative exploration, or failure-minimization. They are `it.each()` tests with extra runtime overhead.
 
 ### 5. Mutation testing is incomplete — Clans A and C
+
 `victory.ts` has zero mutation survivors (confirmed by Stryker). `fog.ts` has 21 claimed-equivalent survivors — several of which are debatable. The remaining four modules (`friction.ts`, `rectify.ts`, `clausewitzian-rules.ts`, `piece-config.ts`) have never been subjected to mutation testing. Two tie-case mutations (Most Pieces `>` → `>=`, Most Material `>` → `>=`) are noted as surviving in findings from Clans A and C, though the independent audit (session 10+) shows victory.ts reaching 100% mutation score, suggesting these were fixed. Clans A and C flagged them as still at risk in their reviews — the exact session boundary matters for resolving this discrepancy; it is preserved here as raised.
 
 ### 6. No CI artifact or lcov coverage output — Clans A and C
+
 There is no `lcov` or JSON coverage reporter configured. No CI artifact is produced. Coverage numbers are visible locally but not tracked over time, not integrated with any tooling, and not verifiable in a PR review context.
 
 ### 7. Username collision risk in E2E from static "Alice"/"Bob" naming — Clans A and B
+
 Error-flows, game-play, setup, spectator, and king-capture specs all use static usernames. Socket disconnect cleanup is asynchronous. On a CI runner that runs tests faster than server-side cleanup completes, these collide. `game-mechanics.spec.ts` uses unique suffixes — that pattern exists in the codebase but is not applied consistently.
 
 ---
@@ -142,6 +151,7 @@ Clan C's focus was the testing infrastructure, configuration, server-side covera
 These findings were raised by a single clan and were not echoed by others. They are preserved on record.
 
 **Clan A only:**
+
 - `fog.ts` Chebyshev vs. Euclidean viewRange distinction: a switch from `<=` to Euclidean distance would silently break fog. No test guards this invariant.
 - `getMoves` with castling rights: the test verifies castling moves are absent (stripped) but does not verify whether castling-rights presence would have changed threat visibility — a semantic gap, not a coverage gap.
 - `fog.ts` `getVisibleGrid` for black player: the `isOwn` check `grid[i][j] === grid[i][j].toLowerCase()` would treat `-` as "own" — safe because the `'-'` guard fires first, but fragile. No test exercises a mixed-case grid from black's perspective simultaneously.
@@ -151,11 +161,13 @@ These findings were raised by a single clan and were not echoed by others. They 
 - `perft.test.ts` mid-game depth-3 anchor has `// TO BE FILLED` — it is a self-referential consistency check, not a true regression anchor.
 
 **Clan B only:**
+
 - `drag-approaches.spec.ts` dead helpers are a maintenance hazard — `runKingMarch` and `dragPieceKeyboard` are defined but never called.
 - `game-play.spec.ts` 50-iteration loops without `test.setTimeout` — flakiness risk on slow CI runners.
 - Promotion end-to-end is entirely unexercised at E2E level.
 
 **Clan C only:**
+
 - `test:slow` glob broken on Windows — this is a platform-specific infrastructure failure that affects JK's local environment.
 - `playwright.config.ts` `expect.timeout 5s` is effectively dead — purely cosmetic config.
 - No screenshot-on-failure in Playwright — CI debugging friction.
@@ -165,7 +177,7 @@ These findings were raised by a single clan and were not echoed by others. They 
 
 ## Elder's Long View
 
-*Spoken as the Elder — the voice of long-term consequence and unrepresented stakeholders.*
+_Spoken as the Elder — the voice of long-term consequence and unrepresented stakeholders._
 
 Six months from now, the people who will encounter these gaps most painfully will not be the reviewers who wrote these reports. They will be the students.
 
@@ -189,28 +201,28 @@ The one thing I ask be honored going forward: every new socket handler must arri
 
 ## Prioritized Action List
 
-| Priority | Finding | Clan(s) | Fix Complexity | Why it matters |
-|----------|---------|---------|----------------|----------------|
-| P1 | `useGameEvents.test.ts` tests a clone, not the real hook | A, C | Medium — export handler factory, rewrite 10 tests | Most-trafficked code path. Tests pass while real regressions are invisible. |
-| P2 | No E2E test exercises a real piece move through the full socket pipeline | A, B, C | High — 2–3h, requires `hookDrop` + opponent state assertion | Core game loop has zero E2E regression guard. |
-| P3 | All socket auth guards have zero regression coverage | C | High — requires either integration harness or E2E scripts | Every session 10–11 security fix can be silently reverted. |
-| P4 | `settingsResolve` has zero tests | C | High — complex server logic, needs unit decomposition | Most complex server function, no floor beneath student contributions. |
-| P5 | Rectify E2E accepts snap-back OR d1 as equivalent outcomes | B | Low — 30 min, remove second branch from assertion | Core Clausewitzian mechanic can regress silently through demo. |
-| P6 | Spectator and error-flows assertions are logical tautologies | B | Low — 30 min each, rewrite assertions | These tests cannot fail under any code state. |
-| P7 | Static username collision risk across 5+ spec files | A, B | Low — 30 min, apply unique-suffix pattern from game-mechanics.spec.ts | Real CI flakiness window; masks other failures. |
-| P8 | Property tests are parameterized tests in fast-check costume | A, C | Low-Medium — 2h, convert to `it.each()` or add real generators | False confidence in property-based coverage; fast-check shrinking never fires. |
-| P9 | `perft-oracle.ts` poisons coverage aggregate | C | Low — 5 min, add to `coverage.exclude` | 93.37% overall is misleading; true game logic coverage is ~100%. |
-| P10 | No lcov/JSON coverage reporter; no CI artifact | C | Low — 15 min config change | Coverage not trackable over time; PR reviews blind to regression. |
-| P11 | `fog-integration.test.ts` uses only static FEN positions | A | Medium — 2h, add move-sequence driven tests | Fog pipeline is untested; `getMoves` context never exercised in integration. |
-| P12 | `test:all` identical to `test`; `test:slow` glob broken on Windows | C | Low — 20 min config fix | Developer ergonomics; broken scripts teach wrong habits. |
-| P13 | Black-captures-white-king path untested in king-capture E2E | B | Low — 1h | High-risk regression path with thin coverage; asymmetry in test cases. |
-| P14 | `game-play.spec.ts` T-02 asserts wrong element for "Both win" | B | Low — 15 min, find correct selector | Test passes for wrong reason; real game-over display can break silently. |
-| P15 | Dead helpers in `drag-approaches.spec.ts` | B | Low — 30 min, delete or implement | Maintenance noise; confuses students reading the spec. |
-| P16 | No screenshot-on-failure in Playwright | C | Low — 10 min config | CI investigation requires local reproduction. |
-| P17 | Cross-mechanic interaction tests (fog×friction, friction×rectify) absent | C | High — multiple days | Defining Clausewitzian mechanics never tested together in a live game context. |
-| P18 | `squareToGridIndex` mutations survive (no direct tests) | C | Low — 30 min | Known gap from session 7; coordinate mapping bug would corrupt fog. |
-| P19 | Mid-game perft depth-3 anchor is self-referential, not a true regression anchor | A | Low — 30 min, run slow suite and pin count | Move generation bug at non-starting positions would not be caught. |
-| P20 | `FrictionState` module-level vs. instance-level contract undocumented | C | Low — 30 min, add clarifying test | Source of potential intermittent test flakiness; confusing to students. |
+| Priority | Finding                                                                         | Clan(s) | Fix Complexity                                                        | Why it matters                                                                 |
+| -------- | ------------------------------------------------------------------------------- | ------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| P1       | `useGameEvents.test.ts` tests a clone, not the real hook                        | A, C    | Medium — export handler factory, rewrite 10 tests                     | Most-trafficked code path. Tests pass while real regressions are invisible.    |
+| P2       | No E2E test exercises a real piece move through the full socket pipeline        | A, B, C | High — 2–3h, requires `hookDrop` + opponent state assertion           | Core game loop has zero E2E regression guard.                                  |
+| P3       | All socket auth guards have zero regression coverage                            | C       | High — requires either integration harness or E2E scripts             | Every session 10–11 security fix can be silently reverted.                     |
+| P4       | `settingsResolve` has zero tests                                                | C       | High — complex server logic, needs unit decomposition                 | Most complex server function, no floor beneath student contributions.          |
+| P5       | Rectify E2E accepts snap-back OR d1 as equivalent outcomes                      | B       | Low — 30 min, remove second branch from assertion                     | Core Clausewitzian mechanic can regress silently through demo.                 |
+| P6       | Spectator and error-flows assertions are logical tautologies                    | B       | Low — 30 min each, rewrite assertions                                 | These tests cannot fail under any code state.                                  |
+| P7       | Static username collision risk across 5+ spec files                             | A, B    | Low — 30 min, apply unique-suffix pattern from game-mechanics.spec.ts | Real CI flakiness window; masks other failures.                                |
+| P8       | Property tests are parameterized tests in fast-check costume                    | A, C    | Low-Medium — 2h, convert to `it.each()` or add real generators        | False confidence in property-based coverage; fast-check shrinking never fires. |
+| P9       | `perft-oracle.ts` poisons coverage aggregate                                    | C       | Low — 5 min, add to `coverage.exclude`                                | 93.37% overall is misleading; true game logic coverage is ~100%.               |
+| P10      | No lcov/JSON coverage reporter; no CI artifact                                  | C       | Low — 15 min config change                                            | Coverage not trackable over time; PR reviews blind to regression.              |
+| P11      | `fog-integration.test.ts` uses only static FEN positions                        | A       | Medium — 2h, add move-sequence driven tests                           | Fog pipeline is untested; `getMoves` context never exercised in integration.   |
+| P12      | `test:all` identical to `test`; `test:slow` glob broken on Windows              | C       | Low — 20 min config fix                                               | Developer ergonomics; broken scripts teach wrong habits.                       |
+| P13      | Black-captures-white-king path untested in king-capture E2E                     | B       | Low — 1h                                                              | High-risk regression path with thin coverage; asymmetry in test cases.         |
+| P14      | `game-play.spec.ts` T-02 asserts wrong element for "Both win"                   | B       | Low — 15 min, find correct selector                                   | Test passes for wrong reason; real game-over display can break silently.       |
+| P15      | Dead helpers in `drag-approaches.spec.ts`                                       | B       | Low — 30 min, delete or implement                                     | Maintenance noise; confuses students reading the spec.                         |
+| P16      | No screenshot-on-failure in Playwright                                          | C       | Low — 10 min config                                                   | CI investigation requires local reproduction.                                  |
+| P17      | Cross-mechanic interaction tests (fog×friction, friction×rectify) absent        | C       | High — multiple days                                                  | Defining Clausewitzian mechanics never tested together in a live game context. |
+| P18      | `squareToGridIndex` mutations survive (no direct tests)                         | C       | Low — 30 min                                                          | Known gap from session 7; coordinate mapping bug would corrupt fog.            |
+| P19      | Mid-game perft depth-3 anchor is self-referential, not a true regression anchor | A       | Low — 30 min, run slow suite and pin count                            | Move generation bug at non-starting positions would not be caught.             |
+| P20      | `FrictionState` module-level vs. instance-level contract undocumented           | C       | Low — 30 min, add clarifying test                                     | Source of potential intermittent test flakiness; confusing to students.        |
 
 ---
 

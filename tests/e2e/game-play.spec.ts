@@ -30,24 +30,24 @@ test('each player sees their own fog view — boards are not identical', async (
   const aliceColor = await alice.evaluate(() => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const store = (window as any).__connectionStore;
-    if (!store) throw new Error('__connectionStore not exposed — production build missing test hook');
+    if (!store)
+      throw new Error('__connectionStore not exposed — production build missing test hook');
     return store.getState().playerColor as string | null;
   });
   expect(aliceColor, '__connectionStore.playerColor null for Alice').not.toBeNull();
   const aliceKingSquare = aliceColor === 'white' ? 'e1' : 'e8';
-  expect(await alice.locator(`[data-square="${aliceKingSquare}"] [data-piece]`).count())
-    .toBe(1);
+  expect(await alice.locator(`[data-square="${aliceKingSquare}"] [data-piece]`).count()).toBe(1);
 
   const bobColor = await bob.evaluate(() => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const store = (window as any).__connectionStore;
-    if (!store) throw new Error('__connectionStore not exposed — production build missing test hook');
+    if (!store)
+      throw new Error('__connectionStore not exposed — production build missing test hook');
     return store.getState().playerColor as string | null;
   });
   expect(bobColor, '__connectionStore.playerColor null for Bob').not.toBeNull();
   const bobKingSquare = bobColor === 'white' ? 'e1' : 'e8';
-  expect(await bob.locator(`[data-square="${bobKingSquare}"] [data-piece]`).count())
-    .toBe(1);
+  expect(await bob.locator(`[data-square="${bobKingSquare}"] [data-piece]`).count()).toBe(1);
 });
 
 test('play page renders Friction panel and Scores panel', async ({ alice, bob }) => {
@@ -103,7 +103,7 @@ test('game ends at maxTurns — game-over modal appears with scores', async ({ a
   // We wait for the modal to appear; the loop terminates early once it does.
   for (let i = 0; i < 50; i++) {
     const aliceModal = alice.locator('.mo-card');
-    if (await aliceModal.count() > 0) break;
+    if ((await aliceModal.count()) > 0) break;
 
     // Determine whose turn it is and have them pass
     const aliceCanPass = await alice.getByRole('button', { name: 'Pass turn' }).isEnabled();
@@ -128,7 +128,10 @@ test('game ends at maxTurns — game-over modal appears with scores', async ({ a
 
 // ─── Resign labels (P-02, P-13) ──────────────────────────────────────────────
 
-test('P-13: Alice resigns — Alice sees "You resigned.", Bob sees "Opponent resigned."', async ({ alice, bob }) => {
+test('P-13: Alice resigns — Alice sees "You resigned.", Bob sees "Opponent resigned."', async ({
+  alice,
+  bob,
+}) => {
   await loginAndSetup(alice, bob);
 
   await alice.getByRole('button', { name: 'Resign' }).click();
@@ -141,7 +144,7 @@ test('P-13: Alice resigns — Alice sees "You resigned.", Bob sees "Opponent res
   await expect(bob.locator('text=Victory condition:').first()).toBeVisible();
 });
 
-test('P-02: resign modal shows Bob\'s VC alongside Alice\'s VC', async ({ alice, bob }) => {
+test("P-02: resign modal shows Bob's VC alongside Alice's VC", async ({ alice, bob }) => {
   await loginAndSetup(alice, bob);
 
   await alice.getByRole('button', { name: 'Resign' }).click();
@@ -161,7 +164,10 @@ test('P-02: resign modal shows Bob\'s VC alongside Alice\'s VC', async ({ alice,
 
 // ─── Back to lobby (L-05) ────────────────────────────────────────────────────
 
-test('L-05: Back to Lobby returns both players to /lobby with clean invite state', async ({ alice, bob }) => {
+test('L-05: Back to Lobby returns both players to /lobby with clean invite state', async ({
+  alice,
+  bob,
+}) => {
   await loginAndSetup(alice, bob);
 
   // End the game quickly via resign
@@ -173,10 +179,7 @@ test('L-05: Back to Lobby returns both players to /lobby with clean invite state
   await alice.getByRole('button', { name: 'Back to lobby' }).click();
   await bob.getByRole('button', { name: 'Back to lobby' }).click();
 
-  await Promise.all([
-    alice.waitForURL('/lobby'),
-    bob.waitForURL('/lobby'),
-  ]);
+  await Promise.all([alice.waitForURL('/lobby'), bob.waitForURL('/lobby')]);
 
   // L-05: invite state is clean — neither player should see a banner or modal
   await expect(alice.getByText(/Waiting on/)).not.toBeVisible();
@@ -197,9 +200,7 @@ test('L-05: Back to Lobby returns both players to /lobby with clean invite state
  */
 async function whoseTurn(alice: Page, bob: Page): Promise<{ active: Page; waiting: Page }> {
   const aliceEnabled = await alice.getByRole('button', { name: 'Pass turn' }).isEnabled();
-  return aliceEnabled
-    ? { active: alice, waiting: bob }
-    : { active: bob, waiting: alice };
+  return aliceEnabled ? { active: alice, waiting: bob } : { active: bob, waiting: alice };
 }
 
 /**
@@ -212,7 +213,7 @@ async function whoseTurn(alice: Page, bob: Page): Promise<{ active: Page; waitin
  */
 async function passActiveTurn(alice: Page, bob: Page): Promise<boolean> {
   const aliceEnabled = await alice.getByRole('button', { name: 'Pass turn' }).isEnabled();
-  const bobEnabled   = await bob.getByRole('button', { name: 'Pass turn' }).isEnabled();
+  const bobEnabled = await bob.getByRole('button', { name: 'Pass turn' }).isEnabled();
   if (!aliceEnabled && !bobEnabled) return false;
   const active = aliceEnabled ? alice : bob;
   await active.getByRole('button', { name: 'Pass turn' }).click();
@@ -228,7 +229,10 @@ async function passActiveTurn(alice: Page, bob: Page): Promise<boolean> {
  * NOTE: each player picks their VC independently — call this on BOTH pages to
  * align them, or on just one to test asymmetric VC outcomes.
  */
-async function overrideVC(page: Page, vc: 'King Capture' | 'Three Check' | 'Most Material' | 'Most Pieces'): Promise<void> {
+async function overrideVC(
+  page: Page,
+  vc: 'King Capture' | 'Three Check' | 'Most Material' | 'Most Pieces'
+): Promise<void> {
   await page.evaluate((value) => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const store = (window as any).__gameStore;
@@ -242,7 +246,10 @@ async function overrideVC(page: Page, vc: 'King Capture' | 'Three Check' | 'Most
  * (Three Check, Most Material, Most Pieces) without driving the full move
  * sequence.
  */
-async function overrideScores(page: Page, scores: { vcKing?: boolean; vcChecks?: number; vcMaterial?: number; vcPieces?: number }): Promise<void> {
+async function overrideScores(
+  page: Page,
+  scores: { vcKing?: boolean; vcChecks?: number; vcMaterial?: number; vcPieces?: number }
+): Promise<void> {
   await page.evaluate((s) => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const store = (window as any).__gameStore;
@@ -289,29 +296,43 @@ async function readVC(page: Page): Promise<string | null> {
   return page.evaluate(() => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const store = (window as any).__gameStore;
-    return store ? (store.getState().victoryConditions?.[0] ?? null) : null;
+    return store ? store.getState().victoryConditions?.[0] ?? null : null;
   });
 }
 
 // ─── T-01: Match settings (maxTurns) propagation ─────────────────────────────
 
 test.describe('T-01: maxTurns sync (Match tab)', () => {
-  test('Alice changes maxTurns from 20 to 5 — Bob reads 5 in setup before start', async ({ alice, bob }) => {
+  test('Alice changes maxTurns from 20 to 5 — Bob reads 5 in setup before start', async ({
+    alice,
+    bob,
+  }) => {
     // Reach setup
     const _aliceName = await loginAs(alice);
     const bobName = await loginAs(bob);
-    await expect(alice.getByRole('listitem').filter({ hasText: bobName })).toBeVisible({ timeout: 5_000 });
-    await alice.getByRole('listitem').filter({ hasText: bobName }).getByRole('button', { name: 'Invite' }).click();
+    await expect(alice.getByRole('listitem').filter({ hasText: bobName })).toBeVisible({
+      timeout: 5_000,
+    });
+    await alice
+      .getByRole('listitem')
+      .filter({ hasText: bobName })
+      .getByRole('button', { name: 'Invite' })
+      .click();
     await bob.locator('button.lb-hub-btn').click();
     await bob.getByRole('button', { name: 'Accept' }).click();
     await Promise.all([alice.waitForURL('/setup'), bob.waitForURL('/setup')]);
 
     // Alice opens Game Settings → Match tab and drives turns slider to 5
     await alice.getByRole('button', { name: /Game Settings/i }).click();
-    await expect(alice.getByRole('heading', { name: /Configure the/i })).toBeVisible({ timeout: 5_000 });
+    await expect(alice.getByRole('heading', { name: /Configure the/i })).toBeVisible({
+      timeout: 5_000,
+    });
     const turnsSlider = alice.locator('input[type="range"]').first();
     await turnsSlider.evaluate((el, v) => {
-      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!;
+      const setter = Object.getOwnPropertyDescriptor(
+        window.HTMLInputElement.prototype,
+        'value'
+      )!.set!;
       setter.call(el, String(v));
       el.dispatchEvent(new Event('input', { bubbles: true }));
       el.dispatchEvent(new Event('change', { bubbles: true }));
@@ -332,14 +353,23 @@ test.describe('T-01: maxTurns sync (Match tab)', () => {
 // ─── F17: maxTurns set via GameSettingsModal → game-over after N passes ──────
 
 test.describe('F17: maxTurns set via slider triggers game-over', () => {
-  test('set maxTurns=4 in setup, play 4 full pass rounds → game-over modal appears', async ({ alice, bob }) => {
+  test('set maxTurns=4 in setup, play 4 full pass rounds → game-over modal appears', async ({
+    alice,
+    bob,
+  }) => {
     test.setTimeout(90_000);
 
     // Reach /setup
     const _aliceName = await loginAs(alice);
     const bobName = await loginAs(bob);
-    await expect(alice.getByRole('listitem').filter({ hasText: bobName })).toBeVisible({ timeout: 5_000 });
-    await alice.getByRole('listitem').filter({ hasText: bobName }).getByRole('button', { name: 'Invite' }).click();
+    await expect(alice.getByRole('listitem').filter({ hasText: bobName })).toBeVisible({
+      timeout: 5_000,
+    });
+    await alice
+      .getByRole('listitem')
+      .filter({ hasText: bobName })
+      .getByRole('button', { name: 'Invite' })
+      .click();
     await bob.locator('button.lb-hub-btn').click();
     await bob.getByRole('button', { name: 'Accept' }).click();
     await Promise.all([alice.waitForURL('/setup'), bob.waitForURL('/setup')]);
@@ -352,10 +382,15 @@ test.describe('F17: maxTurns set via slider triggers game-over', () => {
     // are promoted to live; without this, Start Game shows an "Unreviewed settings"
     // warning and the game never starts.
     await alice.getByRole('button', { name: /Game Settings/i }).click();
-    await expect(alice.getByRole('heading', { name: /Configure the/i })).toBeVisible({ timeout: 5_000 });
+    await expect(alice.getByRole('heading', { name: /Configure the/i })).toBeVisible({
+      timeout: 5_000,
+    });
     const turnsSlider = alice.locator('input[type="range"]').first();
     await turnsSlider.evaluate((el, v) => {
-      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!;
+      const setter = Object.getOwnPropertyDescriptor(
+        window.HTMLInputElement.prototype,
+        'value'
+      )!.set!;
       setter.call(el, String(v));
       el.dispatchEvent(new Event('input', { bubbles: true }));
       el.dispatchEvent(new Event('change', { bubbles: true }));
@@ -368,22 +403,29 @@ test.describe('F17: maxTurns set via slider triggers game-over', () => {
     await alice.getByRole('button', { name: 'Close' }).click();
 
     // Wait for Bob's store to reflect maxTurns=4 before starting
-    await expect.poll(
-      () => bob.evaluate(() => {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const s = (window as any).__gameStore;
-        return s ? s.getState().maxTurns : null;
-      }),
-      { timeout: 5_000 }
-    ).toBe(4);
+    await expect
+      .poll(
+        () =>
+          bob.evaluate(() => {
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const s = (window as any).__gameStore;
+            return s ? s.getState().maxTurns : null;
+          }),
+        { timeout: 5_000 }
+      )
+      .toBe(4);
 
     // Bob opens settings and marks ready — when both are ready the modal auto-closes
     // and settingsPending becomes false, unblocking Start Game.
     await bob.getByRole('button', { name: /Game Settings/i }).click();
-    await expect(bob.getByRole('heading', { name: /Configure the/i })).toBeVisible({ timeout: 5_000 });
+    await expect(bob.getByRole('heading', { name: /Configure the/i })).toBeVisible({
+      timeout: 5_000,
+    });
     await bob.getByRole('button', { name: 'Ready up' }).click();
     // Modal auto-closes when both are ready; wait for it to disappear
-    await expect(bob.getByRole('heading', { name: /Configure the/i })).not.toBeVisible({ timeout: 5_000 });
+    await expect(bob.getByRole('heading', { name: /Configure the/i })).not.toBeVisible({
+      timeout: 5_000,
+    });
 
     // Start game
     await alice.getByRole('button', { name: 'Start Game' }).click();
@@ -393,18 +435,18 @@ test.describe('F17: maxTurns set via slider triggers game-over', () => {
     // Drive 4 full pass rounds (8 half-moves). maxTurns=4 means game ends after
     // move number reaches 4 (black's 4th turn). Play alternating passes.
     const alicePass = alice.getByRole('button', { name: 'Pass turn' });
-    const bobPass   = bob.getByRole('button', { name: 'Pass turn' });
+    const bobPass = bob.getByRole('button', { name: 'Pass turn' });
 
     for (let round = 0; round < 5; round++) {
       // Check if game-over modal already appeared
-      if (await alice.locator('.mo-card').count() > 0) break;
+      if ((await alice.locator('.mo-card').count()) > 0) break;
 
       // White passes
       if (await alicePass.isEnabled()) {
         await alicePass.click();
         await alice.waitForTimeout(300);
       }
-      if (await alice.locator('.mo-card').count() > 0) break;
+      if ((await alice.locator('.mo-card').count()) > 0) break;
 
       // Black passes
       if (await bobPass.isEnabled()) {
@@ -418,7 +460,9 @@ test.describe('F17: maxTurns set via slider triggers game-over', () => {
     await expect(bob.locator('.mo-card')).toBeVisible({ timeout: 10_000 });
 
     // Reason must be turn limit (not resign)
-    await expect(alice.locator('.mo-card').getByText('Maximum turns reached.')).toBeVisible({ timeout: 3_000 });
+    await expect(alice.locator('.mo-card').getByText('Maximum turns reached.')).toBeVisible({
+      timeout: 3_000,
+    });
   });
 });
 
@@ -451,7 +495,10 @@ test.describe("Elder's FEN sync: both players share authoritative truth", () => 
 // ─── T-03: both players lose (turn limit, no VC met) ─────────────────────────
 
 test.describe('T-03: turn limit with no VC met — both lose', () => {
-  test('maxTurns reached after all passes → game-over modal, NO Victory both sides', async ({ alice, bob }) => {
+  test('maxTurns reached after all passes → game-over modal, NO Victory both sides', async ({
+    alice,
+    bob,
+  }) => {
     test.setTimeout(90_000);
     await loginAndSetup(alice, bob);
 
@@ -464,7 +511,7 @@ test.describe('T-03: turn limit with no VC met — both lose', () => {
     // since neither moves a piece — both reach max_turns with no scoring.
     for (let i = 0; i < 50; i++) {
       const aliceModal = alice.locator('.mo-card');
-      if (await aliceModal.count() > 0) break;
+      if ((await aliceModal.count()) > 0) break;
       const advanced = await passActiveTurn(alice, bob);
       if (!advanced) break;
     }
@@ -488,7 +535,10 @@ test.describe('T-03: turn limit with no VC met — both lose', () => {
 // ─── T-04: Three Check VC — one player wins ──────────────────────────────────
 
 test.describe('T-04: Three Check VC — Alice wins on 3 checks', () => {
-  test('Alice reaches vcChecks=3 with Three Check VC → Alice = VICTORY, Bob = NO Victory', async ({ alice, bob }) => {
+  test('Alice reaches vcChecks=3 with Three Check VC → Alice = VICTORY, Bob = NO Victory', async ({
+    alice,
+    bob,
+  }) => {
     await loginAndSetup(alice, bob);
 
     // Override BOTH players to use 'Three Check' VC. In the real game each side
@@ -512,14 +562,26 @@ test.describe('T-04: Three Check VC — Alice wins on 3 checks', () => {
     await expect(bob.locator('.mo-card')).toBeVisible({ timeout: 8_000 });
 
     // Alice's score grid shows 3/3 checks
-    await expect(alice.locator('.mo-card').getByText('3 / 3 Checks')).toBeVisible({ timeout: 3_000 });
+    await expect(alice.locator('.mo-card').getByText('3 / 3 Checks')).toBeVisible({
+      timeout: 3_000,
+    });
 
     // Bob sees Alice's scores in the opponent column → 3 / 3 Checks visible
     await expect(bob.locator('.mo-card').getByText('3 / 3 Checks')).toBeVisible({ timeout: 3_000 });
 
     // Victory condition label appears for Three Check on both sides
-    await expect(alice.locator('.mo-card').getByText(/Three Check/i).first()).toBeVisible();
-    await expect(bob.locator('.mo-card').getByText(/Three Check/i).first()).toBeVisible();
+    await expect(
+      alice
+        .locator('.mo-card')
+        .getByText(/Three Check/i)
+        .first()
+    ).toBeVisible();
+    await expect(
+      bob
+        .locator('.mo-card')
+        .getByText(/Three Check/i)
+        .first()
+    ).toBeVisible();
   });
 });
 
@@ -562,7 +624,10 @@ test.describe('T-02: both players reach Three Check VC simultaneously', () => {
 // ─── Most Material / Most Pieces VC end-state ────────────────────────────────
 
 test.describe('Most Material VC end-state', () => {
-  test('Alice has higher vcMaterial → Alice = VICTORY, Bob = NO Victory', async ({ alice, bob }) => {
+  test('Alice has higher vcMaterial → Alice = VICTORY, Bob = NO Victory', async ({
+    alice,
+    bob,
+  }) => {
     await loginAndSetup(alice, bob);
 
     await overrideVC(alice, 'Most Material');
@@ -580,8 +645,18 @@ test.describe('Most Material VC end-state', () => {
     await expect(bob.locator('.mo-card').getByText('10 Material').first()).toBeVisible();
 
     // VC label visible on both
-    await expect(alice.locator('.mo-card').getByText(/Most Material/i).first()).toBeVisible();
-    await expect(bob.locator('.mo-card').getByText(/Most Material/i).first()).toBeVisible();
+    await expect(
+      alice
+        .locator('.mo-card')
+        .getByText(/Most Material/i)
+        .first()
+    ).toBeVisible();
+    await expect(
+      bob
+        .locator('.mo-card')
+        .getByText(/Most Material/i)
+        .first()
+    ).toBeVisible();
   });
 });
 
@@ -602,8 +677,18 @@ test.describe('Most Pieces VC end-state', () => {
     await expect(alice.locator('.mo-card').getByText('5 Pieces').first()).toBeVisible();
     await expect(bob.locator('.mo-card').getByText('5 Pieces').first()).toBeVisible();
 
-    await expect(alice.locator('.mo-card').getByText(/Most Pieces/i).first()).toBeVisible();
-    await expect(bob.locator('.mo-card').getByText(/Most Pieces/i).first()).toBeVisible();
+    await expect(
+      alice
+        .locator('.mo-card')
+        .getByText(/Most Pieces/i)
+        .first()
+    ).toBeVisible();
+    await expect(
+      bob
+        .locator('.mo-card')
+        .getByText(/Most Pieces/i)
+        .first()
+    ).toBeVisible();
   });
 });
 
@@ -621,8 +706,8 @@ async function placeKingAndRooks(page: Page): Promise<void> {
   await expect(spare).toBeVisible({ timeout: 8_000 });
 
   const isWhite = (await spare.locator('button:has-text("♔")').count()) > 0;
-  const kingSym   = isWhite ? '♔' : '♚';
-  const rookSym   = isWhite ? '♖' : '♜';
+  const kingSym = isWhite ? '♔' : '♚';
+  const rookSym = isWhite ? '♖' : '♜';
   const kingSquare = isWhite ? 'e1' : 'e8';
   const rookSquares = isWhite ? ['a1', 'h1'] : ['a8', 'h8'];
 
@@ -657,7 +742,7 @@ test.describe('Real capture via game pipeline', () => {
     await loginAndSetupRooks(alice, bob);
 
     const alicePass = alice.getByRole('button', { name: 'Pass turn' });
-    const bobPass   = bob.getByRole('button', { name: 'Pass turn' });
+    const bobPass = bob.getByRole('button', { name: 'Pass turn' });
 
     // Read scores before the capture
     const scoresBefore = await alice.evaluate(() => {
@@ -681,10 +766,13 @@ test.describe('Real capture via game pipeline', () => {
       }
 
       moved = await alice.evaluate(() => {
-        const fn = (window as unknown as {
-          __onPieceDrop?: (f: string, t: string) => boolean;
-        }).__onPieceDrop;
-        if (!fn) throw new Error('__onPieceDrop hook missing — was VITE_TEST_MODE set at build time?');
+        const fn = (
+          window as unknown as {
+            __onPieceDrop?: (f: string, t: string) => boolean;
+          }
+        ).__onPieceDrop;
+        if (!fn)
+          throw new Error('__onPieceDrop hook missing — was VITE_TEST_MODE set at build time?');
         return fn('a1', 'a8');
       });
 
@@ -720,7 +808,7 @@ test.describe('Real capture via game pipeline', () => {
     // receives actualFEN → checkScores runs → store updates.
     expect(
       scoresAfter!.vcMaterial,
-      `vcMaterial should be > ${materialBefore} after capturing a rook`,
+      `vcMaterial should be > ${materialBefore} after capturing a rook`
     ).toBeGreaterThan(materialBefore);
   });
 });
@@ -765,15 +853,22 @@ test.describe('Game-over modal: required content', () => {
     await expect(bob.locator('.mo-card')).toBeVisible({ timeout: 8_000 });
 
     // After socket round-trip, "Opponent scores" column is rendered on both
-    await expect(alice.locator('.mo-card').getByText('Opponent scores')).toBeVisible({ timeout: 3_000 });
-    await expect(bob.locator('.mo-card').getByText('Opponent scores')).toBeVisible({ timeout: 3_000 });
+    await expect(alice.locator('.mo-card').getByText('Opponent scores')).toBeVisible({
+      timeout: 3_000,
+    });
+    await expect(bob.locator('.mo-card').getByText('Opponent scores')).toBeVisible({
+      timeout: 3_000,
+    });
   });
 });
 
 // ─── Socket timing: Pass button reflects active turn ─────────────────────────
 
 test.describe('Socket timing: turn-gated controls', () => {
-  test('Pass button enabled only on active player; disabled on waiting player', async ({ alice, bob }) => {
+  test('Pass button enabled only on active player; disabled on waiting player', async ({
+    alice,
+    bob,
+  }) => {
     await loginAndSetup(alice, bob);
 
     // Identify who moves first via Pass enablement
@@ -791,7 +886,10 @@ test.describe('Socket timing: turn-gated controls', () => {
     await expect(waiting.getByRole('button', { name: 'Pass turn' })).toBeEnabled();
   });
 
-  test('clicking Pass on the waiting player is a no-op (button disabled)', async ({ alice, bob }) => {
+  test('clicking Pass on the waiting player is a no-op (button disabled)', async ({
+    alice,
+    bob,
+  }) => {
     await loginAndSetup(alice, bob);
 
     const aliceFirst = await alice.getByRole('button', { name: 'Pass turn' }).isEnabled();
@@ -854,11 +952,14 @@ test('C18: move history panel toggles open and updates after a move', async ({ a
   await expect(alice.locator('.gp-history-panel__empty')).toBeVisible();
 
   // Disable friction so the move is never blocked.
-  await alice.evaluate(() => { (window as any).__frictionOverride(null); }); // eslint-disable-line @typescript-eslint/no-explicit-any
+  await alice.evaluate(() => {
+    (window as any).__frictionOverride(null);
+  }); // eslint-disable-line @typescript-eslint/no-explicit-any
 
   // Make a move via the __onPieceDrop hook.
   const moved = await alice.evaluate(() => {
-    const fn = (window as unknown as { __onPieceDrop?: (f: string, t: string) => boolean }).__onPieceDrop;
+    const fn = (window as unknown as { __onPieceDrop?: (f: string, t: string) => boolean })
+      .__onPieceDrop;
     if (!fn) throw new Error('__onPieceDrop not found');
     return fn('a2', 'a4');
   });
@@ -881,7 +982,10 @@ test('C18: move history panel toggles open and updates after a move', async ({ a
 
 // ─── C22: Connection indicator ────────────────────────────────────────────────
 
-test('C22: connection dot appears near opponent name and is green by default', async ({ alice, bob }) => {
+test('C22: connection dot appears near opponent name and is green by default', async ({
+  alice,
+  bob,
+}) => {
   await loginAndSetup(alice, bob);
 
   // Wait for the game to be live.

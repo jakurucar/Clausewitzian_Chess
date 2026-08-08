@@ -37,7 +37,16 @@ export function isMyZone(square, playerColor) {
  * @param {function(string): number} getPieceValue - Returns point cost for a piece code
  * @returns {{ ok: boolean, reason?: 'zone'|'budget'|'king'|'limit' }}
  */
-export function canPlacePiece(piece, square, position, playerColor, budget, maxBudget, pieceCount, getPieceValue) {
+export function canPlacePiece(
+  piece,
+  square,
+  position,
+  playerColor,
+  budget,
+  maxBudget,
+  pieceCount,
+  getPieceValue
+) {
   if (!isMyZone(square, playerColor)) {
     return { ok: false, reason: 'zone' };
   }

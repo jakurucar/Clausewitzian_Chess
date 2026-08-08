@@ -14,14 +14,14 @@ The core thesis: if you can make these concepts tangible in chess, you can make 
 
 ### The Clausewitz concepts it models
 
-Named after Carl Von Clausewitz (*On War*, 1832), the game models four principles from military theory:
+Named after Carl Von Clausewitz (_On War_, 1832), the game models four principles from military theory:
 
-| Concept | Clausewitz definition | Game implementation |
-|---|---|---|
-| **Fog of war** | Hidden or uncertain information about friendly and adversary units | Per-piece visibility range; opponent pieces outside range are hidden |
-| **Friction** | The inability to receive or execute an order as desired | One piece class per turn is blocked from moving at random |
-| **Chance** | The unpredictable element in all conflict | Friction pieces are random; victory conditions are randomly assigned |
-| **Asymmetric ends** | Limited vs. total warfare; actors with different goals and stakes | Each player gets a secret, randomly assigned victory condition; the game is non-zero-sum |
+| Concept             | Clausewitz definition                                              | Game implementation                                                                      |
+| ------------------- | ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
+| **Fog of war**      | Hidden or uncertain information about friendly and adversary units | Per-piece visibility range; opponent pieces outside range are hidden                     |
+| **Friction**        | The inability to receive or execute an order as desired            | One piece class per turn is blocked from moving at random                                |
+| **Chance**          | The unpredictable element in all conflict                          | Friction pieces are random; victory conditions are randomly assigned                     |
+| **Asymmetric ends** | Limited vs. total warfare; actors with different goals and stakes  | Each player gets a secret, randomly assigned victory condition; the game is non-zero-sum |
 
 ### MIT/DARPA context
 
@@ -68,13 +68,14 @@ getVisibleFEN(actualFEN)
 
 1. **Range test** — `runRangeTest(grid, i, j, playerColor)`: iterates every friendly piece on the board, checks if the opponent piece is within that friendly piece's `viewRange` using Chebyshev distance (`xDist <= viewRange && yDist <= viewRange`). Tracks the maximum `jammingValue` encountered among all in-range friendlies.
 
-2. **Jamming check** — if in range, the piece is visible only if the opponent piece's `sightStrength` (belonging to the *viewing* friendly piece) is `>= maxJamming` of the *observed* opponent piece. Note: the variable naming in the code uses the opponent piece's `sightStrength` vs the friendly's `jammingValue` — the comparison is `pCaps.sightStrength >= maxJamming`.
+2. **Jamming check** — if in range, the piece is visible only if the opponent piece's `sightStrength` (belonging to the _viewing_ friendly piece) is `>= maxJamming` of the _observed_ opponent piece. Note: the variable naming in the code uses the opponent piece's `sightStrength` vs the friendly's `jammingValue` — the comparison is `pCaps.sightStrength >= maxJamming`.
 
 3. **Threat override** — even if out of range/jammed, a piece is revealed if:
+
    - `showThreatening` is true on the piece AND it has a legal capture move against a friendly piece (`isThreatening`)
    - `showThreatened` is true on the attacking friendly piece AND a friendly piece can legally capture it (`isThreatened`)
 
-   **Note (2026-05-01):** The `isThreatening`/`isThreatened` conditions as implemented in `default.js` do not exactly match this description. The code checks the *target* piece's `showThreatening` attribute rather than the attacker's. See `docs/behavior-specs.md §Group 2 — getVisibleGrid` for the authoritative spec derived from the actual implementation. When in doubt, the behavior spec takes precedence over this document.
+   **Note (2026-05-01):** The `isThreatening`/`isThreatened` conditions as implemented in `default.js` do not exactly match this description. The code checks the _target_ piece's `showThreatening` attribute rather than the attacker's. See `docs/behavior-specs.md §Group 2 — getVisibleGrid` for the authoritative spec derived from the actual implementation. When in doubt, the behavior spec takes precedence over this document.
 
 4. **Hidden pieces** — if none of the above make it visible, the grid cell is set to `"-"` (empty).
 
@@ -92,27 +93,31 @@ getVisibleFEN(actualFEN)
 **Implementation:**
 
 ```js
-var currentFrictionPiece;   // e.g., "Pawn", "Rook"
-var nextFrictionPiece;      // pre-selected for next turn
+var currentFrictionPiece; // e.g., "Pawn", "Rook"
+var nextFrictionPiece; // pre-selected for next turn
 ```
 
 Both are drawn from `chessPieces` (`{p: "Pawn", r: "Rook", b: "Bishop", n: "Knight", q: "Queen", k: "King"}`) using `getNextFP()`, which calls `getRandomInt(0, 6)` — fully random with no constraint against repetition.
 
 **Friction cycle:** On each successfully executed move (in `executeMove()`):
+
 ```js
-setCurrentFrictionPiece(nextFrictionPiece);  // advance: next becomes current
-setNextFrictionPiece();                       // draw a new next randomly
+setCurrentFrictionPiece(nextFrictionPiece); // advance: next becomes current
+setNextFrictionPiece(); // draw a new next randomly
 ```
 
 **Enforcement** — in `onDrop()`, before the move is validated:
+
 ```js
-var sourceType = (playerColor[0] === "w")
-  ? game.get(source).type.toUpperCase()
-  : game.get(source).type.toLowerCase();
+var sourceType =
+  playerColor[0] === 'w'
+    ? game.get(source).type.toUpperCase()
+    : game.get(source).type.toLowerCase();
 
 if (sourceType.toLowerCase() === getFrictionPieceByVal(currentFrictionPiece)) {
   var fpCap = getPieceStats(sourceType);
-  if (fpCap.friction) {           // friction: true/false per piece type
+  if (fpCap.friction) {
+    // friction: true/false per piece type
     return 'snapback';
   }
 }
@@ -134,16 +139,17 @@ Budget defaults: `maxBudget = 42`, `maxTurns = 20`. These live in `const maxBudg
 
 Piece values (default):
 
-| Piece | Value |
-|---|---|
-| Pawn | 1 |
-| Knight | 3 |
-| Bishop | 3 |
-| Rook | 5 |
-| Queen | 9 |
-| King | 2 |
+| Piece  | Value |
+| ------ | ----- |
+| Pawn   | 1     |
+| Knight | 3     |
+| Bishop | 3     |
+| Rook   | 5     |
+| Queen  | 9     |
+| King   | 2     |
 
 **Setup board** is a separate `ChessBoard` instance (`setupBoard`) with `sparePieces: true`. Drag-drop rules enforced in `onDragStartSetup()` and `onDropSetup()`:
+
 - White pieces: ranks 1 and 2 only
 - Black pieces: ranks 7 and 8 only
 - If placing a piece from spare would exceed `maxBudget`, the drag is rejected before it starts
@@ -173,12 +179,12 @@ Middle ranks (3–6) are always empty at game start.
 
 **The four conditions:**
 
-| Condition | Code key | Win criteria | Difficulty |
-|---|---|---|---|
-| King Capture | `KINGCAPTURE` | Physically capture opponent's King | Hardest |
-| Three Check | `THREECHECK` | Put opponent's King in check 3+ times | Easiest |
-| Most Material | `MATERIAL` | Capture more total material value than opponent at game end | Moderate |
-| Most Pieces | `PIECES` | Capture more total pieces (count) than opponent at game end | Moderate |
+| Condition     | Code key      | Win criteria                                                | Difficulty |
+| ------------- | ------------- | ----------------------------------------------------------- | ---------- |
+| King Capture  | `KINGCAPTURE` | Physically capture opponent's King                          | Hardest    |
+| Three Check   | `THREECHECK`  | Put opponent's King in check 3+ times                       | Easiest    |
+| Most Material | `MATERIAL`    | Capture more total material value than opponent at game end | Moderate   |
+| Most Pieces   | `PIECES`      | Capture more total pieces (count) than opponent at game end | Moderate   |
 
 Note: this game does **not** enforce check or checkmate. The King is captured like any other piece. There is no notification of check, and players are not required to move out of check. This is intentional — it simplifies rules and prevents the check status from leaking information about board state.
 
@@ -187,13 +193,14 @@ Note: this game does **not** enforce check or checkmate. The King is captured li
 **Score tracking (client-side only):**
 
 ```js
-var vcKing = false;    // became true when opponent's King was captured
-var vcChecks = 0;      // count of checks delivered
-var vcMaterial = 0;    // total material value captured
-var vcPieces = 0;      // total number of pieces captured
+var vcKing = false; // became true when opponent's King was captured
+var vcChecks = 0; // count of checks delivered
+var vcMaterial = 0; // total material value captured
+var vcPieces = 0; // total number of pieces captured
 ```
 
 Updated in `checkScores(eMove)` after every move:
+
 - Capture detected via `eMove.captured`
 - Check detected via `game.in_check()` after the move
 - King capture sets `vcKing = true` when `eMove.captured.toLowerCase() === "k"`
@@ -234,12 +241,14 @@ The net effect: a piece moving through hidden opposition "bounces" to the square
 ### Complete lifecycle
 
 **1. Login**
+
 - Player enters a username and clicks Login
 - `socket.emit('login', username)` → server associates socket with username
 - Player lands in the lobby with a list of online players and active games
 - No authentication — usernames are trust-based
 
 **2. Lobby and invite**
+
 - Player clicks another user's name → `socket.emit('sendinvite', user)`
 - Inviting player sees "Awaiting invitation response" with a Rescind option
 - Invited player sees a Yes/No dialog
@@ -247,6 +256,7 @@ The net effect: a piece moving through hidden opposition "bounces" to the square
 - Deny: `socket.emit('invitedenied', fromUser)` → initiator's dialog closes
 
 **3. Piece setup**
+
 - Both players land on the setup view (`setupBoard` rendered, `#set-board` visible)
 - Players optionally open Piece Configuration or Admin Configuration panels (chat is available for coordination)
 - Players drag pieces from the spare row onto their back two ranks within budget
@@ -254,6 +264,7 @@ The net effect: a piece moving through hidden opposition "bounces" to the square
 - When both players have emitted `readyup`, both receive the other's FEN → `initGame()` fires
 
 **4. Active play**
+
 - `initGame()`: merges the two start FENs, creates chess.js `game` object, sets `actualFEN`, computes `visibleFEN`, renders board, initializes friction pieces and scores
 - White moves first
 - Each player's turn:
@@ -265,6 +276,7 @@ The net effect: a piece moving through hidden opposition "bounces" to the square
 - The board always displays `visibleFEN`, never `actualFEN` directly
 
 **5. Game end**
+
 - **Normal end**: `game.game_over()` returns true (max turns reached) → `socket.emit('gameover')` + `socket.emit('comparescores')` → both players display victory outcomes
 - **Dual King Capture**: `game.game_over(true)` called directly when the King is captured with `dualKingCapture = true`
 - **Resign**: `socket.emit('resign')` → opponent receives resign event → both shown game-over popup → both return to lobby
@@ -277,16 +289,16 @@ The net effect: a piece moving through hidden opposition "bounces" to the square
 
 Opened via the "Admin Configuration" button. Both players share all settings except Victory Condition (which is player-local and never synced).
 
-| Setting | Variable | Default | Notes |
-|---|---|---|---|
-| Maximum Turns | `maxTurns` | 20 | A "turn" = one move by each player; white always goes first |
-| Maximum Budget | `maxBudget` | 42 | Applied during setup only |
-| Victory Condition | `myVictoryCondition` | random | Player-local, not synced via `adminupdate` |
-| Show Scores | `showScores` | true | Displays player's own vcKing, vcChecks, vcMaterial, vcPieces |
-| Show Current Friction | `showCurrentFP` | true | Shows friction piece for this turn |
-| Show Next Friction | `showNextFP` | true | Shows friction piece for next turn |
-| Show Captured Pieces | `showPiecesCaptured` | true | Running list of captured piece names |
-| Show Adversary Scores | `showAdversaryScores` | false | Shows opponent's score values (not their VC) |
+| Setting               | Variable              | Default | Notes                                                        |
+| --------------------- | --------------------- | ------- | ------------------------------------------------------------ |
+| Maximum Turns         | `maxTurns`            | 20      | A "turn" = one move by each player; white always goes first  |
+| Maximum Budget        | `maxBudget`           | 42      | Applied during setup only                                    |
+| Victory Condition     | `myVictoryCondition`  | random  | Player-local, not synced via `adminupdate`                   |
+| Show Scores           | `showScores`          | true    | Displays player's own vcKing, vcChecks, vcMaterial, vcPieces |
+| Show Current Friction | `showCurrentFP`       | true    | Shows friction piece for this turn                           |
+| Show Next Friction    | `showNextFP`          | true    | Shows friction piece for next turn                           |
+| Show Captured Pieces  | `showPiecesCaptured`  | true    | Running list of captured piece names                         |
+| Show Adversary Scores | `showAdversaryScores` | false   | Shows opponent's score values (not their VC)                 |
 
 Config changes are broadcast immediately via `socket.emit('adminupdate', {...})`. The receiving player's `adminupdate` handler applies all values and refreshes the display.
 
@@ -317,11 +329,13 @@ Future suggestion from the PDF: add move perturbation (move 1–2 squares off th
 ### Finding 3: Asymmetric victory conditions worked
 
 Non-zero-sum outcomes and secret victory conditions produced emergent strategic behaviors not seen in standard chess:
+
 - Players attempted to deduce opponent's condition from move patterns
 - Players used deceptive maneuvers to obscure their own condition
 - Both players winning or losing simultaneously led to genuinely novel game states
 
 Condition difficulty balance as observed:
+
 - **Three Check** — easiest to achieve, but also easiest for the opponent to detect and disrupt once suspected
 - **Most Pieces / Most Material** — moderate difficulty, harder to detect and defend against
 - **King Capture** — significantly harder; players with this condition felt the game was unfair when their opponent had an easier condition. The researchers noted this mirrors how nations have differing stakes in real conflicts.
@@ -363,6 +377,7 @@ Victory conditions must remain: randomized at game start, secret from the oppone
 The two-rank placement zone, per-piece value system, budget cap, and King requirement are load-bearing game rules, not UI choices.
 
 **Special pawn and castling rules**
+
 - No castling (intentional — too complex with custom setup)
 - Pawns on rank 1/8 (back rank) get only a single-square move, not the double push
 - Pawns on rank 2/7 get the standard double push and en passant

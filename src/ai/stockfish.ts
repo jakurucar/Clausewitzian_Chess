@@ -27,7 +27,11 @@ function resolveBinaryPath(): string {
 
 function killProc(): void {
   if (proc) {
-    try { proc.kill(); } catch { /* already dead */ }
+    try {
+      proc.kill();
+    } catch {
+      /* already dead */
+    }
     proc = null;
   }
   buffer = '';
@@ -36,7 +40,10 @@ function killProc(): void {
 function waitForLine(keyword: string, timeoutMs: number): Promise<string> {
   return new Promise((resolve, reject) => {
     const current = proc;
-    if (!current) { reject(new Error('no process')); return; }
+    if (!current) {
+      reject(new Error('no process'));
+      return;
+    }
 
     const timer = setTimeout(() => {
       current.stdout.off('data', onData);
@@ -76,8 +83,13 @@ async function spawnAndHandshake(): Promise<boolean> {
   proc = child as unknown as StockfishProc;
   buffer = '';
 
-  child.on('error', () => { killProc(); });
-  child.on('exit', () => { proc = null; buffer = ''; });
+  child.on('error', () => {
+    killProc();
+  });
+  child.on('exit', () => {
+    proc = null;
+    buffer = '';
+  });
 
   try {
     child.stdin!.write('uci\n');

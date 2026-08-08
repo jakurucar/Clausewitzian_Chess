@@ -14,22 +14,28 @@ export async function getBotMove(
   try {
     const movePromise = (async () => {
       switch (difficulty) {
-        case 'random': return randomMove(rules);
+        case 'random':
+          return randomMove(rules);
         case 'minimax': {
           try {
             // Lazy require — compiled by pretest tsc step
             const { getBestMove } = require('../../dist/ai/minimax');
             return getBestMove(rules, _color, 3);
-          } catch { return fallback(); }
+          } catch {
+            return fallback();
+          }
         }
         case 'stockfish': {
           try {
             const { getStockfishMove } = require('../../dist/ai/stockfish');
             const result = await getStockfishMove(rules.fen(), 2000);
             return result ?? fallback();
-          } catch { return fallback(); }
+          } catch {
+            return fallback();
+          }
         }
-        default: return fallback();
+        default:
+          return fallback();
       }
     })();
 

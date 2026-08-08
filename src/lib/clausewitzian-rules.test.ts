@@ -98,7 +98,7 @@ describe('ClausewitzianRules', () => {
     it('overrides Inf ceiling: subsequent numeric call takes precedence', () => {
       const game = new ClausewitzianRules();
       game.set_max_move_number('Inf'); // internal max → 300
-      game.set_max_move_number(3);    // internal max → 3, not 300
+      game.set_max_move_number(3); // internal max → 3, not 300
       makeFullMoves(game, 3);
       // moveNumber is now 4, which is > 3
       expect(game.game_over()).toBe(true);
@@ -295,7 +295,10 @@ describe('ClausewitzianRules', () => {
     it('returns moves even when in checkmate (legal filter disabled)', () => {
       // Scholar's mate: f3, e5, g4, Qh4# — white is checkmated
       const game = new ClausewitzianRules();
-      game.move('f3'); game.move('e5'); game.move('g4'); game.move('Qh4');
+      game.move('f3');
+      game.move('e5');
+      game.move('g4');
+      game.move('Qh4');
       // chess.js legal moves: 0 (checkmate). Clausewitzian pseudo-legal: >0
       expect(game.moves().length).toBeGreaterThan(0);
     });
@@ -317,7 +320,9 @@ describe('ClausewitzianRules', () => {
 
   describe('move("pass") and undo()', () => {
     let game: ClausewitzianRules;
-    beforeEach(() => { game = new ClausewitzianRules(); });
+    beforeEach(() => {
+      game = new ClausewitzianRules();
+    });
 
     it('returns "passed" string, not null or a Move object', () => {
       expect(game.move('pass')).toBe('passed');
@@ -350,7 +355,7 @@ describe('ClausewitzianRules', () => {
       game.move('pass');
       const fenAfter = game.fen().split(' ');
       expect(fenAfter[0]).toBe(fenBefore[0]); // pieces unchanged
-      expect(fenAfter[1]).toBe('b');           // turn flipped
+      expect(fenAfter[1]).toBe('b'); // turn flipped
       expect(fenAfter[2]).toBe(fenBefore[2]); // castling unchanged
       expect(fenAfter[3]).toBe(fenBefore[3]); // ep square unchanged
       expect(fenAfter[4]).toBe(fenBefore[4]); // half-moves unchanged
@@ -393,9 +398,9 @@ describe('ClausewitzianRules', () => {
     });
 
     it('chess move before pass is still undoable after undo of pass', () => {
-      game.move('e4');  // white chess move
+      game.move('e4'); // white chess move
       game.move('pass'); // black pass
-      game.undo();       // undo pass
+      game.undo(); // undo pass
       const undone = game.undo(); // undo e4
       expect(typeof undone).toBe('object');
       expect((undone as { san: string }).san).toBe('e4');
@@ -655,7 +660,7 @@ describe('ClausewitzianRules', () => {
       expect(game.get_move_number()).toBe(2);
     });
 
-    it('pass on black\'s turn (after white move) flips turn and increments moveNumber', () => {
+    it("pass on black's turn (after white move) flips turn and increments moveNumber", () => {
       const game = new ClausewitzianRules();
       game.move({ from: 'e2', to: 'e4' }); // white plays
       expect(game.turn()).toBe('b');
@@ -992,9 +997,11 @@ describe('ClausewitzianRules', () => {
     it('chess.js exposes _moves, _epSquare, _halfMoves, _turn — required by ClausewitzianRules.move("pass")', () => {
       const game = new ClausewitzianRules();
       // Access the private internals through the same `as unknown as` cast used by the source
-      const internal = (game as unknown as {
-        chess: { _moves: unknown; _epSquare: unknown; _halfMoves: unknown; _turn: unknown };
-      }).chess;
+      const internal = (
+        game as unknown as {
+          chess: { _moves: unknown; _epSquare: unknown; _halfMoves: unknown; _turn: unknown };
+        }
+      ).chess;
       const reason =
         'chess.js private API broken — check version. ClausewitzianRules.move("pass") depends on _moves, _epSquare, _halfMoves, and _turn being accessible on the Chess instance.';
       expect(typeof internal._moves, reason).toBe('function');
@@ -1007,9 +1014,11 @@ describe('ClausewitzianRules', () => {
 
     it('chess.js _moves({ legal: false }) returns an array', () => {
       const game = new ClausewitzianRules();
-      const internal = (game as unknown as {
-        chess: { _moves: (opts: { legal: boolean }) => unknown[] };
-      }).chess;
+      const internal = (
+        game as unknown as {
+          chess: { _moves: (opts: { legal: boolean }) => unknown[] };
+        }
+      ).chess;
       const result = internal._moves({ legal: false });
       expect(Array.isArray(result)).toBe(true);
       // Starting position has 20 legal moves
@@ -1018,17 +1027,21 @@ describe('ClausewitzianRules', () => {
 
     it('chess.js _makeMove exists as a function', () => {
       const game = new ClausewitzianRules();
-      const internal = (game as unknown as {
-        chess: { _makeMove: unknown };
-      }).chess;
+      const internal = (
+        game as unknown as {
+          chess: { _makeMove: unknown };
+        }
+      ).chess;
       expect(typeof internal._makeMove).toBe('function');
     });
 
     it('chess.js _turn is writable (used in pass-in-check catch branch)', () => {
       const game = new ClausewitzianRules();
-      const internal = (game as unknown as {
-        chess: { _turn: string };
-      }).chess;
+      const internal = (
+        game as unknown as {
+          chess: { _turn: string };
+        }
+      ).chess;
       const originalTurn = internal._turn;
       internal._turn = originalTurn === 'w' ? 'b' : 'w';
       expect(game.turn()).not.toBe(originalTurn);

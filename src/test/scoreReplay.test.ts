@@ -137,65 +137,111 @@ describe('detectMismatches — clean match', () => {
 
 describe('detectMismatches — king capture mismatch', () => {
   it('flags when client claims king capture (number 1) but replay disagrees', () => {
-    const replayed = { threeCheck: { white: 0, black: 0 }, kingCapture: false, material: { white: 0, black: 0 }, pieces: { white: 16, black: 16 } };
+    const replayed = {
+      threeCheck: { white: 0, black: 0 },
+      kingCapture: false,
+      material: { white: 0, black: 0 },
+      pieces: { white: 16, black: 16 },
+    };
     const reported = { KINGCAPTURE: 1, THREECHECK: 0, MATERIAL: 0, PIECES: 16, pColor: 'white' };
     const m = detectMismatches(replayed, reported);
-    expect(m.some(s => s.includes('KINGCAPTURE'))).toBe(true);
+    expect(m.some((s) => s.includes('KINGCAPTURE'))).toBe(true);
   });
 
   it('flags when client claims king capture (boolean true) but replay disagrees', () => {
-    const replayed = { threeCheck: { white: 0, black: 0 }, kingCapture: false, material: { white: 0, black: 0 }, pieces: { white: 16, black: 16 } };
+    const replayed = {
+      threeCheck: { white: 0, black: 0 },
+      kingCapture: false,
+      material: { white: 0, black: 0 },
+      pieces: { white: 16, black: 16 },
+    };
     const reported = { KINGCAPTURE: true, THREECHECK: 0, MATERIAL: 0, PIECES: 16, pColor: 'white' };
     const m = detectMismatches(replayed, reported);
-    expect(m.some(s => s.includes('KINGCAPTURE'))).toBe(true);
+    expect(m.some((s) => s.includes('KINGCAPTURE'))).toBe(true);
   });
 
   it('does not flag when client boolean false matches replay false', () => {
-    const replayed = { threeCheck: { white: 0, black: 0 }, kingCapture: false, material: { white: 0, black: 0 }, pieces: { white: 16, black: 16 } };
-    const reported = { KINGCAPTURE: false, THREECHECK: 0, MATERIAL: 0, PIECES: 16, pColor: 'white' };
+    const replayed = {
+      threeCheck: { white: 0, black: 0 },
+      kingCapture: false,
+      material: { white: 0, black: 0 },
+      pieces: { white: 16, black: 16 },
+    };
+    const reported = {
+      KINGCAPTURE: false,
+      THREECHECK: 0,
+      MATERIAL: 0,
+      PIECES: 16,
+      pColor: 'white',
+    };
     const m = detectMismatches(replayed, reported);
-    expect(m.some(s => s.includes('KINGCAPTURE'))).toBe(false);
+    expect(m.some((s) => s.includes('KINGCAPTURE'))).toBe(false);
   });
 
   it('does not flag when client boolean true matches replay true', () => {
-    const replayed = { threeCheck: { white: 0, black: 0 }, kingCapture: true, material: { white: 0, black: 0 }, pieces: { white: 16, black: 16 } };
+    const replayed = {
+      threeCheck: { white: 0, black: 0 },
+      kingCapture: true,
+      material: { white: 0, black: 0 },
+      pieces: { white: 16, black: 16 },
+    };
     const reported = { KINGCAPTURE: true, THREECHECK: 0, MATERIAL: 0, PIECES: 16, pColor: 'white' };
     const m = detectMismatches(replayed, reported);
-    expect(m.some(s => s.includes('KINGCAPTURE'))).toBe(false);
+    expect(m.some((s) => s.includes('KINGCAPTURE'))).toBe(false);
   });
 });
 
 describe('detectMismatches — three check mismatch beyond tolerance', () => {
   it('flags when difference > 1', () => {
-    const replayed = { threeCheck: { white: 0, black: 0 }, kingCapture: false, material: { white: 0, black: 0 }, pieces: { white: 16, black: 16 } };
+    const replayed = {
+      threeCheck: { white: 0, black: 0 },
+      kingCapture: false,
+      material: { white: 0, black: 0 },
+      pieces: { white: 16, black: 16 },
+    };
     const reported = { KINGCAPTURE: 0, THREECHECK: 5, MATERIAL: 0, PIECES: 16, pColor: 'white' };
     const m = detectMismatches(replayed, reported);
-    expect(m.some(s => s.includes('THREECHECK'))).toBe(true);
+    expect(m.some((s) => s.includes('THREECHECK'))).toBe(true);
   });
 
   it('does not flag when difference is exactly 1 (tolerance)', () => {
-    const replayed = { threeCheck: { white: 2, black: 0 }, kingCapture: false, material: { white: 0, black: 0 }, pieces: { white: 16, black: 16 } };
+    const replayed = {
+      threeCheck: { white: 2, black: 0 },
+      kingCapture: false,
+      material: { white: 0, black: 0 },
+      pieces: { white: 16, black: 16 },
+    };
     const reported = { KINGCAPTURE: 0, THREECHECK: 3, MATERIAL: 0, PIECES: 16, pColor: 'white' };
     const m = detectMismatches(replayed, reported);
-    expect(m.some(s => s.includes('THREECHECK'))).toBe(false);
+    expect(m.some((s) => s.includes('THREECHECK'))).toBe(false);
   });
 });
 
 describe('detectMismatches — material mismatch beyond tolerance', () => {
   it('flags when difference > 2', () => {
-    const replayed = { threeCheck: { white: 0, black: 0 }, kingCapture: false, material: { white: 0, black: 0 }, pieces: { white: 16, black: 16 } };
+    const replayed = {
+      threeCheck: { white: 0, black: 0 },
+      kingCapture: false,
+      material: { white: 0, black: 0 },
+      pieces: { white: 16, black: 16 },
+    };
     const reported = { KINGCAPTURE: 0, THREECHECK: 0, MATERIAL: 10, PIECES: 16, pColor: 'white' };
     const m = detectMismatches(replayed, reported);
-    expect(m.some(s => s.includes('MATERIAL'))).toBe(true);
+    expect(m.some((s) => s.includes('MATERIAL'))).toBe(true);
   });
 });
 
 describe('detectMismatches — missing pColor', () => {
   it('skips per-color checks when pColor not provided', () => {
-    const replayed = { threeCheck: { white: 0, black: 0 }, kingCapture: false, material: { white: 0, black: 0 }, pieces: { white: 16, black: 16 } };
+    const replayed = {
+      threeCheck: { white: 0, black: 0 },
+      kingCapture: false,
+      material: { white: 0, black: 0 },
+      pieces: { white: 16, black: 16 },
+    };
     const reported = { KINGCAPTURE: 0, THREECHECK: 99, MATERIAL: 99 };
     const m = detectMismatches(replayed, reported);
     // No pColor → per-color checks skipped → only KINGCAPTURE checked
-    expect(m.every(s => !s.includes('THREECHECK') && !s.includes('MATERIAL'))).toBe(true);
+    expect(m.every((s) => !s.includes('THREECHECK') && !s.includes('MATERIAL'))).toBe(true);
   });
 });

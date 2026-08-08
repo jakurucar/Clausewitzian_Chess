@@ -67,11 +67,15 @@ export class ClausewitzianRules {
     this.moveNumber = n;
   }
 
-  move(moveSpec: string | { from: string; to: string; promotion?: string }): Move | 'passed' | null {
+  move(
+    moveSpec: string | { from: string; to: string; promotion?: string }
+  ): Move | 'passed' | null {
     if (moveSpec === 'pass') {
       const color = this.chess.turn();
       const internal = this.chess as unknown as {
-        _epSquare: number; _halfMoves: number; _turn: Color;
+        _epSquare: number;
+        _halfMoves: number;
+        _turn: Color;
       };
       const savedEp = internal._epSquare;
       const savedHalf = internal._halfMoves;
@@ -100,7 +104,9 @@ export class ClausewitzianRules {
       _makeMove(m: unknown): void;
     };
     const rawMoves = internal._moves({ legal: false });
-    const prettyMoves = rawMoves.map((m) => new Move(this.chess, m as ConstructorParameters<typeof Move>[1]));
+    const prettyMoves = rawMoves.map(
+      (m) => new Move(this.chess, m as ConstructorParameters<typeof Move>[1])
+    );
 
     let matchedRaw: unknown = null;
     let matchedPretty: Move | null = null;
@@ -190,22 +196,40 @@ export class ClausewitzianRules {
   moves(options: { verbose?: false | undefined; square?: Square }): string[];
   moves(options?: { verbose?: boolean; square?: Square }): string[] | Move[] {
     // Access private _moves() for pseudo-legal moves — check/checkmate intentionally not enforced
-    const raw: unknown[] = (this.chess as unknown as {
-      _moves(opts: { legal: boolean; square?: Square }): unknown[];
-    })._moves({ legal: false, square: options?.square });
-    const verbose = raw.map((m) => new Move(this.chess, m as ConstructorParameters<typeof Move>[1]));
+    const raw: unknown[] = (
+      this.chess as unknown as {
+        _moves(opts: { legal: boolean; square?: Square }): unknown[];
+      }
+    )._moves({ legal: false, square: options?.square });
+    const verbose = raw.map(
+      (m) => new Move(this.chess, m as ConstructorParameters<typeof Move>[1])
+    );
     return options?.verbose ? verbose : verbose.map((m) => m.san);
   }
 
   // --- Standard chess.js proxy methods ---
 
-  fen(): string { return this.chess.fen(); }
-  turn(): Color { return this.chess.turn(); }
-  board(): ({ square: Square; type: PieceSymbol; color: Color } | null)[][] { return this.chess.board(); }
-  inCheck(): boolean { return this.chess.inCheck(); }
-  pgn(): string { return this.chess.pgn(); }
-  history(): string[] { return this.chess.history(); }
-  get(square: Square) { return this.chess.get(square); }
+  fen(): string {
+    return this.chess.fen();
+  }
+  turn(): Color {
+    return this.chess.turn();
+  }
+  board(): ({ square: Square; type: PieceSymbol; color: Color } | null)[][] {
+    return this.chess.board();
+  }
+  inCheck(): boolean {
+    return this.chess.inCheck();
+  }
+  pgn(): string {
+    return this.chess.pgn();
+  }
+  history(): string[] {
+    return this.chess.history();
+  }
+  get(square: Square) {
+    return this.chess.get(square);
+  }
   put(piece: { type: PieceSymbol; color: Color }, square: Square): boolean {
     const result = this.chess.put(piece, square);
     if (result) this.kings = this._scanKings();
@@ -245,7 +269,9 @@ export class ClausewitzianRules {
 
   // --- King capture state (for fog/victory modules) ---
 
-  getKings(): KingState { return { ...this.kings }; }
+  getKings(): KingState {
+    return { ...this.kings };
+  }
 
   // --- Private helpers ---
 

@@ -130,7 +130,7 @@ describe('pipeline — friction advances in sync', () => {
     // and makes each phase's sequence independent and readable.
     const makeSeededRng = () => {
       let c = 0;
-      return () => ((c++ * 0.137) % 1);
+      return () => (c++ * 0.137) % 1;
     };
 
     // Create state1 with its own RNG sequence
@@ -176,14 +176,9 @@ describe('pipeline — friction advances in sync', () => {
       'e4',
       'white',
       pieceCapabilitiesDefault,
-      game,
+      game
     );
-    const bobBlocked = bobFriction.isFrictionBlocked(
-      'e4',
-      'white',
-      pieceCapabilitiesDefault,
-      game,
-    );
+    const bobBlocked = bobFriction.isFrictionBlocked('e4', 'white', pieceCapabilitiesDefault, game);
 
     expect(aliceBlocked).toBe(bobBlocked);
     expect(aliceBlocked).toBe(true);
@@ -248,14 +243,18 @@ describe('pipeline — socket serialization round-trip', () => {
 
     // Simulate socket serialization: promotion is nested inside msg.move
     const payload = JSON.parse(
-      JSON.stringify({ move: { from: move!.from, to: move!.to, promotion: move!.promotion } }),
+      JSON.stringify({ move: { from: move!.from, to: move!.to, promotion: move!.promotion } })
     );
 
     // Promotion field must survive the round-trip
     expect(payload.move.promotion).toBe('q');
 
     // Bob applies the deserialized move including promotion
-    bob.move({ from: payload.move.from, to: payload.move.to, promotion: payload.move.promotion as string });
+    bob.move({
+      from: payload.move.from,
+      to: payload.move.to,
+      promotion: payload.move.promotion as string,
+    });
 
     expect(alice.fen()).toBe(bob.fen());
   });

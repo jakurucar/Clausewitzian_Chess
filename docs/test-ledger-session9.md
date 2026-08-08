@@ -1,4 +1,5 @@
 # Test Ledger — Session 9
+
 **Date:** 2026-05-15  
 **Baseline at session start:** 530 unit tests, ~109 E2E tests  
 **Baseline at session end:** 626 unit tests, ~127 E2E tests
@@ -8,226 +9,242 @@
 ## Unit Tests Added This Session (530 → 626)
 
 ### Wave 1 — Uncovered Lines (530 → 537)
-| Test | File | What it proves |
-|---|---|---|
-| `undo() returns null on fresh game (no history)` | clausewitzian-rules.test.ts | Line 121 recovery: undo on empty stack |
-| `undo() returns null after undoing all moves` | clausewitzian-rules.test.ts | Same path from a different starting state |
-| `black attacker branch — color=b uses toLowerCase` | fog.test.ts | Line 171: isThreatened for black attacker |
-| `getMoves returns move objects with from/to/san (inner map arrow)` | fog.test.ts | Arrow function coverage inside getMoves |
-| `isFrictionBlocked returns false when caps missing piece key` | friction.test.ts | Line 73: !fpCap null guard |
-| `showVictories default branch — unknown myVC → 'NO Victory!'` | victory.test.ts | Line 84-87: TypeScript never guard |
-| `showVictories default branch — unknown Condition → 'NO Victory!'` | victory.test.ts | Line 106-109: TypeScript never guard |
 
-*Note: rectify.ts line 26 marked `/* v8 ignore next */` (dead code by arithmetic invariant — no test written)*
+| Test                                                               | File                        | What it proves                            |
+| ------------------------------------------------------------------ | --------------------------- | ----------------------------------------- |
+| `undo() returns null on fresh game (no history)`                   | clausewitzian-rules.test.ts | Line 121 recovery: undo on empty stack    |
+| `undo() returns null after undoing all moves`                      | clausewitzian-rules.test.ts | Same path from a different starting state |
+| `black attacker branch — color=b uses toLowerCase`                 | fog.test.ts                 | Line 171: isThreatened for black attacker |
+| `getMoves returns move objects with from/to/san (inner map arrow)` | fog.test.ts                 | Arrow function coverage inside getMoves   |
+| `isFrictionBlocked returns false when caps missing piece key`      | friction.test.ts            | Line 73: !fpCap null guard                |
+| `showVictories default branch — unknown myVC → 'NO Victory!'`      | victory.test.ts             | Line 84-87: TypeScript never guard        |
+| `showVictories default branch — unknown Condition → 'NO Victory!'` | victory.test.ts             | Line 106-109: TypeScript never guard      |
+
+_Note: rectify.ts line 26 marked `/_ v8 ignore next _/` (dead code by arithmetic invariant — no test written)_
 
 ### Wave 2 — Error Paths + Integration (537 → 541)
-| Test | File | What it proves |
-|---|---|---|
-| `getMoves returns [] when FEN has no kings (Chess throws)` | fog.test.ts | Recovery catch branch |
-| `getVisibleFEN returns valid FEN when Chess throws (fallback tempGame)` | fog.test.ts | Threat-revelation path disabled gracefully |
-| `fog × capture — pseudo-legal capture works on hidden piece` | clausewitzian-rules.test.ts | Capture succeeds regardless of fog state |
-| `fog × rectify — hidden blocker still causes rectification` | rectify.test.ts | Physical board state trumps fog visibility |
+
+| Test                                                                    | File                        | What it proves                             |
+| ----------------------------------------------------------------------- | --------------------------- | ------------------------------------------ |
+| `getMoves returns [] when FEN has no kings (Chess throws)`              | fog.test.ts                 | Recovery catch branch                      |
+| `getVisibleFEN returns valid FEN when Chess throws (fallback tempGame)` | fog.test.ts                 | Threat-revelation path disabled gracefully |
+| `fog × capture — pseudo-legal capture works on hidden piece`            | clausewitzian-rules.test.ts | Capture succeeds regardless of fog state   |
+| `fog × rectify — hidden blocker still causes rectification`             | rectify.test.ts             | Physical board state trumps fog visibility |
 
 ### Perft Regression Suite — New File (541 → 551)
-| Test | File | What it proves |
-|---|---|---|
-| Starting position depth 1: 20 moves (determinism × 5 runs) | perft.test.ts | Move count correct; no randomness |
-| Starting position depth 2: 400 positions (determinism × 5 runs) | perft.test.ts | Depth-2 consistency |
-| Starting position depth 3: 8902 positions | perft.test.ts | Full pseudo-legal baseline locked |
-| pass move not in moves() — architectural doc | perft.test.ts | moves() never returns '--' |
-| perft == perftNoPass (identical output) | perft.test.ts | Confirms no '--' filtering needed |
-| Mid-game position (Ruy Lopez) depth 1: 34 (determinism × 5) | perft.test.ts | Non-starting position baseline |
-| Mid-game position depth 2: determinism × 5 | perft.test.ts | Depth-2 mid-game consistency |
-| Near-promotion depth 1: determinism × 5 | perft.test.ts | Promotion generates 4 moves per square |
-| Promotion generates 4 separate moves (q/r/b/n) | perft.test.ts | Promotion move enumeration correct |
-| Near-promotion depth 2: determinism × 5 | perft.test.ts | Depth-2 promotion consistency |
-| Divide: sum equals perft(2) | perft.test.ts | Divide internal consistency |
-| Divide: all values positive integers | perft.test.ts | No negative or fractional node counts |
-| Divide: exactly 20 keys, no '--' | perft.test.ts | Pass not generated by moves() confirmed |
-| Symmetry: white and black starting perft(2) equal | perft.test.ts | Move generation is symmetric |
-| Friction at app layer — moves() unaffected | perft.test.ts | Architecture: friction is socket-layer concern |
-| Friction test: moves count documented | perft.test.ts | Documents where friction enforcement lives |
-| Perft depth 1 baseline regression anchor | perft.test.ts | Hardcoded anchor for CI regression detection |
+
+| Test                                                            | File          | What it proves                                 |
+| --------------------------------------------------------------- | ------------- | ---------------------------------------------- |
+| Starting position depth 1: 20 moves (determinism × 5 runs)      | perft.test.ts | Move count correct; no randomness              |
+| Starting position depth 2: 400 positions (determinism × 5 runs) | perft.test.ts | Depth-2 consistency                            |
+| Starting position depth 3: 8902 positions                       | perft.test.ts | Full pseudo-legal baseline locked              |
+| pass move not in moves() — architectural doc                    | perft.test.ts | moves() never returns '--'                     |
+| perft == perftNoPass (identical output)                         | perft.test.ts | Confirms no '--' filtering needed              |
+| Mid-game position (Ruy Lopez) depth 1: 34 (determinism × 5)     | perft.test.ts | Non-starting position baseline                 |
+| Mid-game position depth 2: determinism × 5                      | perft.test.ts | Depth-2 mid-game consistency                   |
+| Near-promotion depth 1: determinism × 5                         | perft.test.ts | Promotion generates 4 moves per square         |
+| Promotion generates 4 separate moves (q/r/b/n)                  | perft.test.ts | Promotion move enumeration correct             |
+| Near-promotion depth 2: determinism × 5                         | perft.test.ts | Depth-2 promotion consistency                  |
+| Divide: sum equals perft(2)                                     | perft.test.ts | Divide internal consistency                    |
+| Divide: all values positive integers                            | perft.test.ts | No negative or fractional node counts          |
+| Divide: exactly 20 keys, no '--'                                | perft.test.ts | Pass not generated by moves() confirmed        |
+| Symmetry: white and black starting perft(2) equal               | perft.test.ts | Move generation is symmetric                   |
+| Friction at app layer — moves() unaffected                      | perft.test.ts | Architecture: friction is socket-layer concern |
+| Friction test: moves count documented                           | perft.test.ts | Documents where friction enforcement lives     |
+| Perft depth 1 baseline regression anchor                        | perft.test.ts | Hardcoded anchor for CI regression detection   |
 
 ### Wave 3 — ClausewitzianRules Gaps (551 → 570)
-| Test | File | What it proves |
-|---|---|---|
-| `put() white king on d4 → getKings().w = 'd4'` | clausewitzian-rules.test.ts | Bug fix: put() now calls _scanKings() |
-| `remove() white king → getKings().w = null` | clausewitzian-rules.test.ts | Bug fix: remove() now calls _scanKings() |
-| `put() black king on a8 → getKings().b = 'a8'` | clausewitzian-rules.test.ts | Same for black |
-| `remove() black king → getKings().b = null` | clausewitzian-rules.test.ts | Same for black |
-| `reset() after forceEnd() → game_over() false, moveNumber 1` | clausewitzian-rules.test.ts | Full reset clears forced-end state |
-| `reset() restores kings to starting position` | clausewitzian-rules.test.ts | Kings re-scanned on reset |
-| `load() syncs moveNumber to FEN counter` | clausewitzian-rules.test.ts | FEN full-move counter read correctly |
-| `load() re-scans kings to new positions` | clausewitzian-rules.test.ts | Kings rescanned on load |
-| `moves({ square: 'e2' }) returns e3 and e4 only` | clausewitzian-rules.test.ts | Square-scoped overload |
-| `inCheck() true — king attacked by queen` | clausewitzian-rules.test.ts | Direct check detection |
-| `inCheck() false — starting position` | clausewitzian-rules.test.ts | No false positives |
-| `inCheck() true — black king attacked by rook` | clausewitzian-rules.test.ts | Check detection from opponent's side |
-| `history() length 1 after one move` | clausewitzian-rules.test.ts | Proxy passthrough correct |
-| `pgn() contains SAN of move made` | clausewitzian-rules.test.ts | PGN proxy works |
-| `get('e2') returns white pawn from start` | clausewitzian-rules.test.ts | get() proxy works |
-| `get('e5') returns falsy from start` | clausewitzian-rules.test.ts | Empty square returns falsy |
-| `undo() black move decrements moveNumber, restores turn` | clausewitzian-rules.test.ts | Black undo explicitly tested |
-| `game_over() true when moveNumber exceeds maxMoveNumber` | clausewitzian-rules.test.ts | Turn limit boundary (>) |
-| `game_over() false when moveNumber equals maxMoveNumber` | clausewitzian-rules.test.ts | Confirms > not >= |
-| `move() accepts pseudo-legal move (friction at app layer)` | clausewitzian-rules.test.ts | Architecture doc: no friction in rules engine |
+
+| Test                                                         | File                        | What it proves                                |
+| ------------------------------------------------------------ | --------------------------- | --------------------------------------------- |
+| `put() white king on d4 → getKings().w = 'd4'`               | clausewitzian-rules.test.ts | Bug fix: put() now calls \_scanKings()        |
+| `remove() white king → getKings().w = null`                  | clausewitzian-rules.test.ts | Bug fix: remove() now calls \_scanKings()     |
+| `put() black king on a8 → getKings().b = 'a8'`               | clausewitzian-rules.test.ts | Same for black                                |
+| `remove() black king → getKings().b = null`                  | clausewitzian-rules.test.ts | Same for black                                |
+| `reset() after forceEnd() → game_over() false, moveNumber 1` | clausewitzian-rules.test.ts | Full reset clears forced-end state            |
+| `reset() restores kings to starting position`                | clausewitzian-rules.test.ts | Kings re-scanned on reset                     |
+| `load() syncs moveNumber to FEN counter`                     | clausewitzian-rules.test.ts | FEN full-move counter read correctly          |
+| `load() re-scans kings to new positions`                     | clausewitzian-rules.test.ts | Kings rescanned on load                       |
+| `moves({ square: 'e2' }) returns e3 and e4 only`             | clausewitzian-rules.test.ts | Square-scoped overload                        |
+| `inCheck() true — king attacked by queen`                    | clausewitzian-rules.test.ts | Direct check detection                        |
+| `inCheck() false — starting position`                        | clausewitzian-rules.test.ts | No false positives                            |
+| `inCheck() true — black king attacked by rook`               | clausewitzian-rules.test.ts | Check detection from opponent's side          |
+| `history() length 1 after one move`                          | clausewitzian-rules.test.ts | Proxy passthrough correct                     |
+| `pgn() contains SAN of move made`                            | clausewitzian-rules.test.ts | PGN proxy works                               |
+| `get('e2') returns white pawn from start`                    | clausewitzian-rules.test.ts | get() proxy works                             |
+| `get('e5') returns falsy from start`                         | clausewitzian-rules.test.ts | Empty square returns falsy                    |
+| `undo() black move decrements moveNumber, restores turn`     | clausewitzian-rules.test.ts | Black undo explicitly tested                  |
+| `game_over() true when moveNumber exceeds maxMoveNumber`     | clausewitzian-rules.test.ts | Turn limit boundary (>)                       |
+| `game_over() false when moveNumber equals maxMoveNumber`     | clausewitzian-rules.test.ts | Confirms > not >=                             |
+| `move() accepts pseudo-legal move (friction at app layer)`   | clausewitzian-rules.test.ts | Architecture doc: no friction in rules engine |
 
 ### Wave 3 — Fog Gaps (570 → 589)
-| Test | File | What it proves |
-|---|---|---|
-| `squareToGridIndex: a1 → [7,0]` | fog.test.ts | Corner correct |
-| `squareToGridIndex: a8 → [0,0]` | fog.test.ts | Corner correct |
-| `squareToGridIndex: h1 → [7,7]` | fog.test.ts | Corner correct |
-| `squareToGridIndex: h8 → [0,7]` | fog.test.ts | Corner correct |
-| `squareToGridIndex: e4 → [4,4]` | fog.test.ts | Center correct |
-| `squareToGridIndex: d5 → [3,3]` | fog.test.ts | Off-center correct |
-| `squareToGridIndex: a9 invalid rank → row -1` | fog.test.ts | Invalid input documented |
-| `squareToGridIndex: z1 invalid file → col NaN` | fog.test.ts | Invalid input documented |
-| Round-trip: all [row,col] pairs (64 assertions) | fog.test.ts | Full bijection property |
-| `isThreatened: ep move, attacker showThreatened=true` | fog.test.ts | En-passant flag path exercised |
-| `isThreatening: black pawn ep capture` | fog.test.ts | EP for black side |
-| `getVisibleFEN showThreatening=true reveals attacker at viewRange=0` | fog.test.ts | Threat-only visibility |
-| `getVisibleFEN showThreatened=true reveals defended piece` | fog.test.ts | Threatened-only visibility |
-| `getMoves starting FEN: 20 white moves` | fog.test.ts | Color override with castling rights |
-| `getMoves starting FEN: 20 black moves` | fog.test.ts | Same for black |
-| `getMoves mid-game FEN: does not throw` | fog.test.ts | Castling rights don't break getMoves |
-| `getMoves returns [] when FEN has no kings` | fog.test.ts | Catch branch (moved from wave 2) |
-| `getVisibleFEN fallback tempGame on no-king FEN` | fog.test.ts | Graceful degradation |
+
+| Test                                                                 | File        | What it proves                       |
+| -------------------------------------------------------------------- | ----------- | ------------------------------------ |
+| `squareToGridIndex: a1 → [7,0]`                                      | fog.test.ts | Corner correct                       |
+| `squareToGridIndex: a8 → [0,0]`                                      | fog.test.ts | Corner correct                       |
+| `squareToGridIndex: h1 → [7,7]`                                      | fog.test.ts | Corner correct                       |
+| `squareToGridIndex: h8 → [0,7]`                                      | fog.test.ts | Corner correct                       |
+| `squareToGridIndex: e4 → [4,4]`                                      | fog.test.ts | Center correct                       |
+| `squareToGridIndex: d5 → [3,3]`                                      | fog.test.ts | Off-center correct                   |
+| `squareToGridIndex: a9 invalid rank → row -1`                        | fog.test.ts | Invalid input documented             |
+| `squareToGridIndex: z1 invalid file → col NaN`                       | fog.test.ts | Invalid input documented             |
+| Round-trip: all [row,col] pairs (64 assertions)                      | fog.test.ts | Full bijection property              |
+| `isThreatened: ep move, attacker showThreatened=true`                | fog.test.ts | En-passant flag path exercised       |
+| `isThreatening: black pawn ep capture`                               | fog.test.ts | EP for black side                    |
+| `getVisibleFEN showThreatening=true reveals attacker at viewRange=0` | fog.test.ts | Threat-only visibility               |
+| `getVisibleFEN showThreatened=true reveals defended piece`           | fog.test.ts | Threatened-only visibility           |
+| `getMoves starting FEN: 20 white moves`                              | fog.test.ts | Color override with castling rights  |
+| `getMoves starting FEN: 20 black moves`                              | fog.test.ts | Same for black                       |
+| `getMoves mid-game FEN: does not throw`                              | fog.test.ts | Castling rights don't break getMoves |
+| `getMoves returns [] when FEN has no kings`                          | fog.test.ts | Catch branch (moved from wave 2)     |
+| `getVisibleFEN fallback tempGame on no-king FEN`                     | fog.test.ts | Graceful degradation                 |
 
 ### Wave 3 — Friction Gaps (589 → 604)
-| Test | File | What it proves |
-|---|---|---|
-| `resetFriction() → currentPiece = 'Pawn'` | friction.test.ts | Reset clears current |
-| `resetFriction() → nextPiece = 'Pawn'` | friction.test.ts | Reset clears next |
-| `resetFriction() clears both in one call` | friction.test.ts | Atomicity |
-| Seeded index 0 → 'Pawn' | friction.test.ts | Deterministic RNG index 0 |
-| Seeded index 1 → 'Rook' | friction.test.ts | Deterministic RNG index 1 |
-| Seeded index 2 → 'Bishop' | friction.test.ts | Deterministic RNG index 2 |
-| Seeded index 3 → 'Knight' | friction.test.ts | Deterministic RNG index 3 |
-| Seeded index 4 → 'Queen' | friction.test.ts | Deterministic RNG index 4 |
-| Seeded index 5 → 'King' | friction.test.ts | Deterministic RNG index 5 |
-| Boundary: random=0 → 'Pawn' | friction.test.ts | Zero boundary |
-| Boundary: random=0.9999 → 'King' | friction.test.ts | Max boundary |
-| `isFrictionBlocked` black rook reads R caps (asymmetry doc) | friction.test.ts | Documents wrong behavior |
-| Inverse asymmetry: R.friction=false → black not blocked | friction.test.ts | Confirms asymmetry direction |
-| State isolation: each test starts with 'Pawn' | friction.test.ts | beforeEach reset effective |
-| State change doesn't leak to next test | friction.test.ts | Confirms isolation |
+
+| Test                                                        | File             | What it proves               |
+| ----------------------------------------------------------- | ---------------- | ---------------------------- |
+| `resetFriction() → currentPiece = 'Pawn'`                   | friction.test.ts | Reset clears current         |
+| `resetFriction() → nextPiece = 'Pawn'`                      | friction.test.ts | Reset clears next            |
+| `resetFriction() clears both in one call`                   | friction.test.ts | Atomicity                    |
+| Seeded index 0 → 'Pawn'                                     | friction.test.ts | Deterministic RNG index 0    |
+| Seeded index 1 → 'Rook'                                     | friction.test.ts | Deterministic RNG index 1    |
+| Seeded index 2 → 'Bishop'                                   | friction.test.ts | Deterministic RNG index 2    |
+| Seeded index 3 → 'Knight'                                   | friction.test.ts | Deterministic RNG index 3    |
+| Seeded index 4 → 'Queen'                                    | friction.test.ts | Deterministic RNG index 4    |
+| Seeded index 5 → 'King'                                     | friction.test.ts | Deterministic RNG index 5    |
+| Boundary: random=0 → 'Pawn'                                 | friction.test.ts | Zero boundary                |
+| Boundary: random=0.9999 → 'King'                            | friction.test.ts | Max boundary                 |
+| `isFrictionBlocked` black rook reads R caps (asymmetry doc) | friction.test.ts | Documents wrong behavior     |
+| Inverse asymmetry: R.friction=false → black not blocked     | friction.test.ts | Confirms asymmetry direction |
+| State isolation: each test starts with 'Pawn'               | friction.test.ts | beforeEach reset effective   |
+| State change doesn't leak to next test                      | friction.test.ts | Confirms isolation           |
 
 ### Wave 3 — Victory Gaps (604 → 617)
-| Test | File | What it proves |
-|---|---|---|
-| `checkScores` throws when caps missing piece key | victory.test.ts | Crash path documented |
-| `dualKingCapture=true + rook capture → forceEnd NOT called` | victory.test.ts | Non-king capture with dual mode |
-| `dualKingCapture=true + queen capture → forceEnd NOT called` | victory.test.ts | Same for queen |
-| `showVictories Three Check vcChecks=4 → VICTORY!` | victory.test.ts | Over-boundary (>= 3) |
-| `showVictories opponent THREECHECK=4 → VICTORY!` | victory.test.ts | Same from opponent side |
-| `showVictories vcChecks=2 → NOT VICTORY!` | victory.test.ts | Below threshold |
-| P/p value matches (symmetry) | victory.test.ts | Black/white pawn values equal |
-| N/n value matches | victory.test.ts | Knight |
-| B/b value matches | victory.test.ts | Bishop |
-| R/r value matches | victory.test.ts | Rook |
-| Q/q value matches | victory.test.ts | Queen |
-| K/k value matches | victory.test.ts | King |
+
+| Test                                                         | File            | What it proves                  |
+| ------------------------------------------------------------ | --------------- | ------------------------------- |
+| `checkScores` throws when caps missing piece key             | victory.test.ts | Crash path documented           |
+| `dualKingCapture=true + rook capture → forceEnd NOT called`  | victory.test.ts | Non-king capture with dual mode |
+| `dualKingCapture=true + queen capture → forceEnd NOT called` | victory.test.ts | Same for queen                  |
+| `showVictories Three Check vcChecks=4 → VICTORY!`            | victory.test.ts | Over-boundary (>= 3)            |
+| `showVictories opponent THREECHECK=4 → VICTORY!`             | victory.test.ts | Same from opponent side         |
+| `showVictories vcChecks=2 → NOT VICTORY!`                    | victory.test.ts | Below threshold                 |
+| P/p value matches (symmetry)                                 | victory.test.ts | Black/white pawn values equal   |
+| N/n value matches                                            | victory.test.ts | Knight                          |
+| B/b value matches                                            | victory.test.ts | Bishop                          |
+| R/r value matches                                            | victory.test.ts | Rook                            |
+| Q/q value matches                                            | victory.test.ts | Queen                           |
+| K/k value matches                                            | victory.test.ts | King                            |
 
 ### Wave 3 — Additional Integrations (617 → 626)
-| Test | File | What it proves |
-|---|---|---|
-| `fog × capture: pseudo-legal capture on hidden piece` | clausewitzian-rules.test.ts | Core Clausewitzian mechanic |
-| `put()/remove() update kings (bug fix verification)` ×4 | clausewitzian-rules.test.ts | Bug fix: was silently stale |
-| `fog × rectify: hidden blocker still causes bounce` | rectify.test.ts | Real board state trumps visibility |
+
+| Test                                                    | File                        | What it proves                     |
+| ------------------------------------------------------- | --------------------------- | ---------------------------------- |
+| `fog × capture: pseudo-legal capture on hidden piece`   | clausewitzian-rules.test.ts | Core Clausewitzian mechanic        |
+| `put()/remove() update kings (bug fix verification)` ×4 | clausewitzian-rules.test.ts | Bug fix: was silently stale        |
+| `fog × rectify: hidden blocker still causes bounce`     | rectify.test.ts             | Real board state trumps visibility |
 
 ---
 
 ## E2E Tests Added This Session
 
 ### spectator.spec.ts (new file — 7 tests, never yet run)
-| Test | Status |
-|---|---|
-| /spectator loads with empty state | Written, not run |
-| Game appears in rail after game starts | Written, not run |
-| Clicking card makes it featured game | Written, not run |
-| Board updates after pass move (real-time) | Written, not run |
-| Gameover → match-ended state in featured panel | Written, not run |
-| No active games → empty rail | Written, not run |
+
+| Test                                                    | Status           |
+| ------------------------------------------------------- | ---------------- |
+| /spectator loads with empty state                       | Written, not run |
+| Game appears in rail after game starts                  | Written, not run |
+| Clicking card makes it featured game                    | Written, not run |
+| Board updates after pass move (real-time)               | Written, not run |
+| Gameover → match-ended state in featured panel          | Written, not run |
+| No active games → empty rail                            | Written, not run |
 | Navigate away and back — no crash (stale closure guard) | Written, not run |
 
 ### error-flows.spec.ts (new file — 10 tests, never yet run)
-| Test | Status | Quality |
-|---|---|---|
-| Empty username → stays on /login | Written, not run | Valid |
-| Whitespace-only username → rejected | Written, not run | Valid |
-| Very long username (500 chars) → no crash | Written, not run | ⚠️ VACUOUS — assert always true |
-| XSS name → not executed | Written, not run | ⚠️ VACUOUS — skips if login fails |
-| Duplicate username → rejected or warned | Written, not run | ⚠️ VACUOUS — assert always true |
-| Invite decline → both return to lobby | Written, not run | Valid |
-| Invite rescind → both stay in lobby | Written, not run | Valid (conditional on UI) |
-| Opponent disconnects → "opponent dropped" | Written, not run | Valid |
-| Out-of-turn player has Pass disabled | Written, not run | Valid |
+
+| Test                                      | Status           | Quality                           |
+| ----------------------------------------- | ---------------- | --------------------------------- |
+| Empty username → stays on /login          | Written, not run | Valid                             |
+| Whitespace-only username → rejected       | Written, not run | Valid                             |
+| Very long username (500 chars) → no crash | Written, not run | ⚠️ VACUOUS — assert always true   |
+| XSS name → not executed                   | Written, not run | ⚠️ VACUOUS — skips if login fails |
+| Duplicate username → rejected or warned   | Written, not run | ⚠️ VACUOUS — assert always true   |
+| Invite decline → both return to lobby     | Written, not run | Valid                             |
+| Invite rescind → both stay in lobby       | Written, not run | Valid (conditional on UI)         |
+| Opponent disconnects → "opponent dropped" | Written, not run | Valid                             |
+| Out-of-turn player has Pass disabled      | Written, not run | Valid                             |
 
 ### setup.spec.ts (additions — 2 new tests)
-| Test | Status |
-|---|---|
+
+| Test                                   | Status  |
+| -------------------------------------- | ------- |
 | Start Game blocked when no king placed | Written |
-| Quit Setup returns to lobby | Written |
+| Quit Setup returns to lobby            | Written |
 
 ---
 
 ## Tests Planned / Not Yet Written
 
 ### Priority 1 — High value, clearly scoped
-| Test | File | Effort | Blocks |
-|---|---|---|---|
-| Real piece move E2E (drag e2→e4, both boards update) | game-play.spec.ts | 2h | nothing |
-| Fog update after move E2E (piece enters opponent's range → visible) | game-play.spec.ts | 1h | nothing |
-| Score accumulation E2E (capture → vcMaterial incremented in UI) | game-play.spec.ts | 1h | nothing |
-| King capture un-skip (B-11 regression) | king-capture.spec.ts | 4h | S-05 fix |
-| victory.ts line 103: Most Pieces theirOutcome 'NO Victory!' | victory.test.ts | 5 min | nothing |
-| Most Material tie: vcMaterial == MATERIAL → 'NO Victory!' | victory.test.ts | 10 min | nothing |
-| checkScores: capture + check simultaneously | victory.test.ts | 15 min | nothing |
-| forceEnd() immediate effect: game_over() true without moves | clausewitzian-rules.test.ts | 10 min | nothing |
-| undo() of pass move returns 'passed' string | clausewitzian-rules.test.ts | 5 min | nothing |
-| moves({ verbose: true }) returns Move objects | clausewitzian-rules.test.ts | 10 min | nothing |
-| Rewrite 3 vacuous error-flows tests | error-flows.spec.ts | 1h | decision on server behavior |
-| Player 2 turn counter regression E2E | game-play.spec.ts | 1h | nothing |
+
+| Test                                                                | File                        | Effort | Blocks                      |
+| ------------------------------------------------------------------- | --------------------------- | ------ | --------------------------- |
+| Real piece move E2E (drag e2→e4, both boards update)                | game-play.spec.ts           | 2h     | nothing                     |
+| Fog update after move E2E (piece enters opponent's range → visible) | game-play.spec.ts           | 1h     | nothing                     |
+| Score accumulation E2E (capture → vcMaterial incremented in UI)     | game-play.spec.ts           | 1h     | nothing                     |
+| King capture un-skip (B-11 regression)                              | king-capture.spec.ts        | 4h     | S-05 fix                    |
+| victory.ts line 103: Most Pieces theirOutcome 'NO Victory!'         | victory.test.ts             | 5 min  | nothing                     |
+| Most Material tie: vcMaterial == MATERIAL → 'NO Victory!'           | victory.test.ts             | 10 min | nothing                     |
+| checkScores: capture + check simultaneously                         | victory.test.ts             | 15 min | nothing                     |
+| forceEnd() immediate effect: game_over() true without moves         | clausewitzian-rules.test.ts | 10 min | nothing                     |
+| undo() of pass move returns 'passed' string                         | clausewitzian-rules.test.ts | 5 min  | nothing                     |
+| moves({ verbose: true }) returns Move objects                       | clausewitzian-rules.test.ts | 10 min | nothing                     |
+| Rewrite 3 vacuous error-flows tests                                 | error-flows.spec.ts         | 1h     | decision on server behavior |
+| Player 2 turn counter regression E2E                                | game-play.spec.ts           | 1h     | nothing                     |
 
 ### Priority 2 — Correctness gaps
-| Test | File | Effort | Notes |
-|---|---|---|---|
-| Fix isFrictionBlocked + rewrite tests to assert correct behavior | friction.test.ts + source | 2h | Fix code first, then tests |
-| getFrictionPieceByVal with invalid value | friction.test.ts | 15 min | Document undefined behavior |
-| getMoves with castling FEN: assert castling NOT in list | fog.test.ts | 20 min | Documents intentional limitation |
-| checkScores guard for missing caps key (source fix) | victory.ts + test | 30 min | Add ?. guard, test graceful |
-| Game Settings → game ends at configured maxTurns E2E | game-play.spec.ts | 1h | Full game loop E2E |
-| Spectator real-time board update (verify board reflects moves) | spectator.spec.ts | 2h | Socket timing |
-| _updateKingsAfterMove when king moves (not captures) | clausewitzian-rules.test.ts | 15 min | King move tracking |
-| set_move_number() public API | clausewitzian-rules.test.ts | 10 min | Used by fog/victory |
-| rectify.ts out-of-bounds walk guard | rectify.test.ts + source | 30 min | Add bounds check |
+
+| Test                                                             | File                        | Effort | Notes                            |
+| ---------------------------------------------------------------- | --------------------------- | ------ | -------------------------------- |
+| Fix isFrictionBlocked + rewrite tests to assert correct behavior | friction.test.ts + source   | 2h     | Fix code first, then tests       |
+| getFrictionPieceByVal with invalid value                         | friction.test.ts            | 15 min | Document undefined behavior      |
+| getMoves with castling FEN: assert castling NOT in list          | fog.test.ts                 | 20 min | Documents intentional limitation |
+| checkScores guard for missing caps key (source fix)              | victory.ts + test           | 30 min | Add ?. guard, test graceful      |
+| Game Settings → game ends at configured maxTurns E2E             | game-play.spec.ts           | 1h     | Full game loop E2E               |
+| Spectator real-time board update (verify board reflects moves)   | spectator.spec.ts           | 2h     | Socket timing                    |
+| \_updateKingsAfterMove when king moves (not captures)            | clausewitzian-rules.test.ts | 15 min | King move tracking               |
+| set_move_number() public API                                     | clausewitzian-rules.test.ts | 10 min | Used by fog/victory              |
+| rectify.ts out-of-bounds walk guard                              | rectify.test.ts + source    | 30 min | Add bounds check                 |
 
 ### Priority 3 — Exhaustiveness / tooling
-| Test | File | Effort | Notes |
-|---|---|---|---|
-| Property-based tests (fast-check) for squareToGridIndex | fog.test.ts | 2h | Install fast-check first |
-| Property-based tests for checkScores invariants | victory.test.ts | 2h | vcMaterial always ≥ 0, etc. |
-| Game settings combinatorial: viewRange=0, viewRange=8, sightStrength=0 | fog.test.ts | 3h | Cross-property combinations |
-| Random play E2E (5 seeds, baseline) | random-play.spec.ts | 3h | Design exists; needs baseline run |
-| Friction integration at socket layer (live game, blocked piece stays blocked) | game-mechanics.spec.ts | 2h | True end-to-end friction |
-| Stryker mutation audit on victory.ts | — | 4h | Install Stryker first |
-| Stryker mutation audit on fog.ts | — | 4h | Same |
-| Move perft depth-3 to npm run test:perft:slow | perft.test.ts | 30 min | CI bloat fix |
+
+| Test                                                                          | File                   | Effort | Notes                             |
+| ----------------------------------------------------------------------------- | ---------------------- | ------ | --------------------------------- |
+| Property-based tests (fast-check) for squareToGridIndex                       | fog.test.ts            | 2h     | Install fast-check first          |
+| Property-based tests for checkScores invariants                               | victory.test.ts        | 2h     | vcMaterial always ≥ 0, etc.       |
+| Game settings combinatorial: viewRange=0, viewRange=8, sightStrength=0        | fog.test.ts            | 3h     | Cross-property combinations       |
+| Random play E2E (5 seeds, baseline)                                           | random-play.spec.ts    | 3h     | Design exists; needs baseline run |
+| Friction integration at socket layer (live game, blocked piece stays blocked) | game-mechanics.spec.ts | 2h     | True end-to-end friction          |
+| Stryker mutation audit on victory.ts                                          | —                      | 4h     | Install Stryker first             |
+| Stryker mutation audit on fog.ts                                              | —                      | 4h     | Same                              |
+| Move perft depth-3 to npm run test:perft:slow                                 | perft.test.ts          | 30 min | CI bloat fix                      |
 
 ---
 
 ## Infrastructure Changes This Session
-| Item | Status |
-|---|---|
-| `src/lib/perft.test.ts` — new file | Created, 626 tests passing |
-| `src/test/perft-oracle.ts` — Fairy-Stockfish oracle | Created, not yet exercisable (binary not installed) |
-| `src/variants/clausewitzian.ini` — engine variant definition | Created |
-| `tools/` directory — for engine binaries | Created, gitignored |
-| `.gitignore` — added `tools/*.exe`, `tools/*.bin` | Updated |
+
+| Item                                                         | Status                                              |
+| ------------------------------------------------------------ | --------------------------------------------------- |
+| `src/lib/perft.test.ts` — new file                           | Created, 626 tests passing                          |
+| `src/test/perft-oracle.ts` — Fairy-Stockfish oracle          | Created, not yet exercisable (binary not installed) |
+| `src/variants/clausewitzian.ini` — engine variant definition | Created                                             |
+| `tools/` directory — for engine binaries                     | Created, gitignored                                 |
+| `.gitignore` — added `tools/*.exe`, `tools/*.bin`            | Updated                                             |
 
 ## Known Issues in Test Suite (must fix before Session 12 quality gate)
+
 1. ⚠️ 3 vacuous E2E tests in error-flows.spec.ts (cannot fail)
 2. ⚠️ spectator.spec.ts and error-flows.spec.ts never run — unknown if they boot
 3. ⚠️ king-capture.spec.ts still skipped — binding date: Session 10

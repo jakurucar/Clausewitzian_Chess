@@ -10,7 +10,7 @@ import { test, loginAs } from './fixtures';
 
 test('C31-01: unauthenticated user hitting unknown route sees 404 page', async ({ alice }) => {
   await alice.goto('/nonexistent-route-xyz');
-  await expect(alice.locator('text=You\'ve moved into fog')).toBeVisible({ timeout: 5_000 });
+  await expect(alice.locator("text=You've moved into fog")).toBeVisible({ timeout: 5_000 });
 });
 
 test('C31-02: unauthenticated 404 page has back-to-login button', async ({ alice }) => {
@@ -30,7 +30,7 @@ test('C31-03: unauthenticated 404 back-to-login button navigates to /login', asy
 test('C31-04: authenticated user hitting unknown route sees 404 page', async ({ alice }) => {
   await loginAs(alice);
   await alice.goto('/nonexistent-route-xyz');
-  await expect(alice.locator('text=You\'ve moved into fog')).toBeVisible({ timeout: 5_000 });
+  await expect(alice.locator("text=You've moved into fog")).toBeVisible({ timeout: 5_000 });
 });
 
 test('C31-05: authenticated 404 page has back-to-lobby button', async ({ alice }) => {
@@ -51,7 +51,7 @@ test('C31-06: authenticated 404 back-to-lobby button navigates to /lobby', async
 
 test('C31-07: deeply nested unknown route also shows 404', async ({ alice }) => {
   await alice.goto('/game/abc123/spectate/extra/path');
-  await expect(alice.locator('text=You\'ve moved into fog')).toBeVisible({ timeout: 5_000 });
+  await expect(alice.locator("text=You've moved into fog")).toBeVisible({ timeout: 5_000 });
 });
 
 // ─── C29 — /replay 404 state ──────────────────────────────────────────────────

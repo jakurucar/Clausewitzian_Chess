@@ -6,7 +6,10 @@ export default function NotFound() {
   const playerName = useConnectionStore((s) => s.playerName);
 
   return (
-    <div className="cw-page lg-page" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+    <div
+      className="cw-page lg-page"
+      style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+    >
       <div className="cw-card" style={{ maxWidth: 420, textAlign: 'center', padding: '48px 40px' }}>
         <div style={{ fontSize: 48, lineHeight: 1, marginBottom: 20 }}>♟︎</div>
         <h1 style={{ fontSize: 20, fontWeight: 700, marginBottom: 8 }}>You've moved into fog</h1>

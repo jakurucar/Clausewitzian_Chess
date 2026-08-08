@@ -1,81 +1,75 @@
 # Clausewitzian Chess — CLAUDE.md
 
-## Project
-Fog-of-war and friction chess variant (multiplayer, real-time). Original MIT/DARPA research prototype (BSD-3-Clause). Used in MIT's LL EduCATE curriculum to teach systems-of-systems reasoning. Personal fork undergoing a full rewrite: new frontend, new game logic module, modernized backend. Game rules are solid — the implementation is what's changing.
+## What This Is
+
+A fog-and-friction chess variant — multiplayer, real-time. Originally an MIT/DARPA research prototype (BSD-3-Clause, 2019), used in MIT LL's EduCATE curriculum to teach systems-of-systems reasoning. This is JK's personal fork, rewritten end to end.
 
 **GitHub:** jakurucar/Clausewitzian_Chess (private)
-**Stack:** Node 24 / Express 5 / Socket.io 4.x / MongoDB 6.x (raw driver) / React 19 + Vite + react-chessboard
+**Stack:** Node 24 · Express 5 · Socket.io 4.x · MongoDB 6.x (raw driver) · React 19 + Vite + Zustand + react-chessboard
 
-## Goals
-1. **Frontend replacement** — redo `public/` entirely with React 19 + Vite + react-chessboard + Zustand. Stack locked 2026-05-01.
-2. **Game logic rewrite (Option C)** — replace the chess.js fork with a clean, TypeScript-first `ClausewitzianRules` module layered on top of upstream chess.js 1.x. Fog, friction, and variant logic become first-class readable modules. Decided 2026-05-01.
-3. **Backend modernization** — Express 5, Socket.io 4.x, MongoDB driver 6.x. DB credentials moved to `.env` (done). Root route fixed (done).
-4. **Socket.io event contracts stay stable** — event names and payloads are the stable interface throughout. The Socket.io library version changes; the application-level API does not.
+## The Four Themes
+
+These are load-bearing concepts, not UI labels. Keep the terms consistent across code, docs, and copy; never drop one or rename one without discussing it.
+
+1. **Fog** — incomplete board information. The term is `fog`, never "fog of war".
+2. **Friction** — one random piece class refuses to move each turn.
+3. **Victory conditions** — secret, randomly drawn per player, non-zero-sum. Spell it out in user-facing copy; never "fates", never "VC".
+4. **Force composition** — budget-based piece placement before play. Also `point budget`, `points used`, `point value`. This one went missing from copy repeatedly — don't let it.
+
+**Voice: social and warm. No military framing, ever.** No callsigns, field reports, doctrine language, operational tone, or headquarters metaphors — and don't offer them as options. JK is deliberately moving the project away from its DARPA-prototype aesthetic. The "Fog · Friction · Fates" trinity was dropped as too reductionist; don't resurrect it or propose a replacement. Approved copy for all nine pages: `docs/copy-handoff.md`.
 
 ## Architecture
 
-### Server (`app.js`)
-- Express serves static files from `public/` (legacy) and `dist/` (React build)
-- All gameplay communication is Socket.io — no REST API
-- In-memory state: `lobbyUsers`, `users`, `activeGames` (lost on server restart — known limitation; persistence is **out of scope** until explicitly added to goals)
-- MongoDB persists events/moves for replay/analytics but does not recover full game state
+**Server (`app.js`)** — CommonJS. Express serves static files from `dist/` (the Vite build). All gameplay is Socket.io; there is no REST API. In-memory state (`lobbyUsers`, `users`, `activeGames`) is lost on restart — a known limitation, out of scope. MongoDB persists events and moves for replay and analytics (`games`, `tournaments`, `errors`), credentials in `.env`.
 
-### Routes
-- `GET /` — serves `public/index.html` (root route fixed in onboarding session)
-### Socket.io Event Map
-**Server-side handlers** (what `app.js` listens for via `socket.on(...)`):
-`error`, `disconnecting`, `disconnect`, `login`, `lobby`, `invite`, `sendinvite`, `inviteaccepted`, `invitedenied`, `inviterescinded`, `readyup`, `resign`, `tolobby`, `gameover`, `move`, `configupdate`, `adminupdate`, `comparescores`, `sendscores`, `kingcapture`
+`activeGames[gameId].rules` holds a `ClausewitzianRules` instance per game — server-side authoritative board state, decided 2026-05-31.
 
-**Server emissions** (what `app.js` sends to clients via `socket.broadcast.emit(...)` or `io.emit(...)`):
-`leavelobby`, `opponentdropped`, `logout`
+**Socket.io event names and payloads are the stable interface.** The library version can change; the application-level API does not.
 
-Note: `configupdate` and `adminupdate` are game settings events used during Setup. The old admin dashboard (`dashboard/`) has been removed — it was superseded by the React spectator feature (`/spectator`, `Spectator.jsx`).
+**Frontend (`src/`)** — React 19 + Vite + Zustand, JSX pages with TypeScript game logic. `dist/lib/clausewitzian-rules.js` is required by `app.js` at runtime, so the client build is a server dependency.
 
-### Frontend (current — to be replaced)
-- `public/index.html` — single HTML file, multiple pages via CSS show/hide
-- `public/default.js` — 2,486 lines, all client logic, communicates with server exclusively via Socket.io
-- `public/default.css` — 237 lines
-- `public/lib/` — vendored jQuery 1.11.1, jQuery UI, WinJS 4.0, chessboard.js, chess.js fork, socket.io client 1.2.0
+Other load-bearing details: `"pretest": "tsc"` compiles TypeScript before Vitest; `vitest.config.ts` merges in `@vitejs/plugin-react` for JSX in component tests; `jsdom` is needed for DOM-dependent tests; bot games run through `botGames` + `scheduleBotMove`, with tournament bots via `runBotVsBotGame()`; the Fairy-Stockfish binary lives at `tools/fairy-stockfish.exe`.
 
-### chess.js Fork (to be replaced)
-- `public/lib/chess.js` — 1,811-line UMD blob, based on chess.js 0.x, with undocumented Clausewitzian modifications
-- Custom APIs: `game_over(trigger)`, `set_max_move_number()`, `get_move_number()`, `move("pass")`
-- Legal move filter disabled (pseudo-legal moves only — check/checkmate not enforced)
-- **This file is being replaced** by a `ClausewitzianRules` module on top of upstream chess.js 1.x. Do not extend or modify the fork — any new game logic goes in the new module.
-- See `docs/rebuild-analysis.md` for full rationale and `docs/stack-decision.md` for the proposed module structure.
+## Conventions
 
-### Database (`database/mongo.js`)
-- MongoDB raw driver, no ODM
-- Collections (actively written): `games`, `tournaments`, `errors`
-- Credentials moved to `.env` (done — see `.env.example`)
-- Setup instructions in `database/README.md`
+- Backend is CommonJS (`require`), frontend is ESM/Vite. The split is intentional.
+- Game logic (`src/lib/clausewitzian-rules.ts`, `src/game/`) is TypeScript. `app.js` stays JavaScript — decided 2026-05-01; the boundary is JSDoc imports or a light `src/types/` package.
+- **Audience is top high-school through junior-year college.** Clear types are good; skip generics and injection patterns that need advanced background to read.
+- `npm run lint` and `npm run format` (ESLint + Prettier).
+- No explanatory comments. Comment only non-obvious *why* — hidden constraints, subtle invariants.
 
-## Known Issues / Tech Debt
-- Express 4.10.2, Socket.io 1.3.5 (server) / 1.2.0 (client) — upgrading as part of backend modernization
-- No tests anywhere — writing tests against the chess.js fork is a required prerequisite before the game logic rewrite begins
-- In-memory game state lost on server restart (out of scope unless explicitly added to goals)
+## Running Tests
 
-## Local Dev Setup
+**E2E needs `npm run build:e2e`, not `build:client`.** The e2e build sets `VITE_TEST_MODE=true`, which exposes `window.__gameStore`, `window.__socket`, and `window.__onPieceDrop`. A `build:client` build strips those hooks and the king-capture, game-mechanics, and pgn-replay tests fail *silently*. The build takes about two seconds.
+
+MongoDB runs in Docker as container `mongo7` on port 27017. Check before starting — JK usually leaves it up:
+
 ```bash
-# Requires Node 20+, MongoDB running locally
-npm install
-node app.js
-# → http://localhost:3000
+docker ps --filter name=mongo7 --format "{{.Status}}"   # only start if empty
+docker start mongo7
 ```
-MongoDB user setup: see `database/README.md`.
 
-## Decisions (all closed 2026-05-01)
-- **TypeScript on backend:** No. `app.js` stays CommonJS JavaScript. Game logic modules are TypeScript; boundary is JSDoc imports or a lightweight `src/types/` package.
-- **Primary audience:** Top high school / freshman–junior college. Clear TypeScript types are fine; avoid generics and injection patterns that need advanced background to read.
-- **Scenario 3 extensibility:** Extend by forking. Clean seams, no plugin interface.
-- **Mongoose ODM:** Raw driver stays.
+The e2e server needs: `NODE_ENV=test TEST_RATE_LIMIT_DISABLE=true TEST_COLOR=inviter VITE_TEST_VC=0 node app.js`
 
-## Coding Conventions
-- Backend: CommonJS (`require`, not `import`); frontend: ESM/Vite. This split is intentional.
-- Game logic module (`src/lib/clausewitzian-rules.ts` and `src/game/`): TypeScript
-- ESLint + Prettier configured — run `npm run lint` and `npm run format`
-- No explanatory comments; only comment non-obvious WHY (hidden constraints, subtle invariants)
-- Git: Conventional Commits, human-sounding (see global CLAUDE.md)
+## Current State
 
-## License
-BSD-3-Clause (MIT/DARPA, 2019). See `README.md` for full text.
+**1476/1476 unit tests passing. All planned feature work is complete**, including the accessibility pass added 2026-06-05 (colorblind-safe palette for deuteranopia/protanopia, OpenDyslexic font via `@fontsource`).
+
+Deploy plan — sessions 1–4 done (leaderboard pagination, tech debt sweep, quality pass, and the 26-bug hunt), plus the `app.js` monolith extraction completed 2026-06-02.
+
+| # | Session | Status |
+|---|---|---|
+| 5 | Security hardening | Not started — HMAC and the `TEST_*` guard landed as hotfixes, but the full checklist hasn't been run |
+| 6 | JK testing | **In progress** |
+| 7 | Bug fixes from JK testing | Not started |
+| 8 | Infrastructure decision | Not started |
+| 9–11 | Pre-deploy prep, infra setup, verify + go live | Not started |
+
+Closed decisions: server-side victory-condition assignment is an accepted documented limitation (classroom use, not adversarial); mobile responsiveness and the custom bot tournament are out of scope for this deploy; Sentry is deferred to session 8; recommended hosting is Render ($7/mo) + Atlas M0 (free).
+
+Detailed state, the tech-debt register, the session-4 bug hunt, and the session-14 security audit are in this project's memory store.
+
+## Notes
+
+- `.claude/worktrees/` holds 28 locked agent worktrees from earlier subagent runs (~1.4 GB). **27 of them contain uncommitted work** — new test files, `src/lib/pgn.ts`, `ReplayViewer.jsx`, `lastGameStore.js`, and others. Don't remove them without triaging what's inside first.
+- License: BSD-3-Clause (MIT/DARPA, 2019). Full text in `README.md`.

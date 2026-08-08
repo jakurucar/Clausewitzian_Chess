@@ -39,13 +39,15 @@ import { loginAndSetup } from './helpers';
 async function dropPiece(page: Page, from: string, to: string): Promise<boolean> {
   return page.evaluate(
     ([f, t]) => {
-      const fn = (window as unknown as {
-        __onPieceDrop?: (f: string, t: string) => boolean;
-      }).__onPieceDrop;
+      const fn = (
+        window as unknown as {
+          __onPieceDrop?: (f: string, t: string) => boolean;
+        }
+      ).__onPieceDrop;
       if (!fn) throw new Error('__onPieceDrop not found — was VITE_TEST_MODE set at build time?');
       return fn(f, t);
     },
-    [from, to] as const,
+    [from, to] as const
   );
 }
 
@@ -54,9 +56,11 @@ async function dropPiece(page: Page, from: string, to: string): Promise<boolean>
  */
 async function readScores(page: Page): Promise<{ vcMaterial: number; vcPieces: number }> {
   return page.evaluate(() => {
-    const store = (window as unknown as {
-      __gameStore?: { getState: () => { scores: { vcMaterial: number; vcPieces: number } } };
-    }).__gameStore;
+    const store = (
+      window as unknown as {
+        __gameStore?: { getState: () => { scores: { vcMaterial: number; vcPieces: number } } };
+      }
+    ).__gameStore;
     if (!store) throw new Error('__gameStore not exposed — was VITE_TEST_MODE set at build time?');
     const { vcMaterial, vcPieces } = store.getState().scores;
     return { vcMaterial, vcPieces };
@@ -66,7 +70,10 @@ async function readScores(page: Page): Promise<{ vcMaterial: number; vcPieces: n
 // ─── Test ────────────────────────────────────────────────────────────────────
 
 test.describe('Score accumulation after pawn capture', () => {
-  test('vcMaterial and vcPieces increase after White captures a Black pawn', async ({ alice, bob }) => {
+  test('vcMaterial and vcPieces increase after White captures a Black pawn', async ({
+    alice,
+    bob,
+  }) => {
     // Friction can block pieces on any given turn; the full sequence may take
     // more retries than nominal (4 white moves). Cap at 20 iterations.
     test.setTimeout(60_000);
@@ -85,8 +92,12 @@ test.describe('Score accumulation after pawn capture', () => {
     // Disable friction on both boards so pawn moves are never blocked.
     // null is sticky — advanceFriction no-ops when currentPiece is null,
     // so no re-application is needed after each move.
-    await alice.evaluate(() => { (window as any).__frictionOverride(null); }); // eslint-disable-line @typescript-eslint/no-explicit-any
-    await bob.evaluate(() => { (window as any).__frictionOverride(null); });   // eslint-disable-line @typescript-eslint/no-explicit-any
+    await alice.evaluate(() => {
+      (window as any).__frictionOverride(null);
+    }); // eslint-disable-line @typescript-eslint/no-explicit-any
+    await bob.evaluate(() => {
+      (window as any).__frictionOverride(null);
+    }); // eslint-disable-line @typescript-eslint/no-explicit-any
 
     // Confirm scores are at baseline before any captures.
     const before = await readScores(alice);
@@ -111,7 +122,7 @@ test.describe('Score accumulation after pawn capture', () => {
     ];
 
     const alicePass = alice.getByRole('button', { name: 'Pass turn' });
-    const bobPass   = bob.getByRole('button', { name: 'Pass turn' });
+    const bobPass = bob.getByRole('button', { name: 'Pass turn' });
 
     let pathIdx = 0;
     const MAX_ITERS = 20;
@@ -147,7 +158,7 @@ test.describe('Score accumulation after pawn capture', () => {
     if (pathIdx < alicePath.length) {
       throw new Error(
         `Pawn capture sequence did not complete within ${MAX_ITERS} iterations ` +
-        `(stuck at step ${pathIdx}: ${alicePath[pathIdx]?.join('→') ?? 'unknown'})`,
+          `(stuck at step ${pathIdx}: ${alicePath[pathIdx]?.join('→') ?? 'unknown'})`
       );
     }
 
@@ -177,8 +188,6 @@ test.describe('Score accumulation after pawn capture', () => {
     // The Material label and value live inside .gp-cap:last-child. Match the
     // numeric "1" specifically inside the Material cap block to avoid false
     // positives from the Checks counter "0 / 3" on the other side.
-    await expect(
-      materialStrip.locator('.gp-cap').last().locator('.gp-cap__list'),
-    ).toHaveText('1');
+    await expect(materialStrip.locator('.gp-cap').last().locator('.gp-cap__list')).toHaveText('1');
   });
 });

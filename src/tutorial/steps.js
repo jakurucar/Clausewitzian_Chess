@@ -114,7 +114,7 @@ export const TUTORIAL_STEPS = {
     {
       selector: '.sp-featured',
       title: 'Ground truth board',
-      body: 'Spectators see the full board — no fog. The ground truth view shows every piece. Below it, you can see each player\'s fogged view as they actually see it.',
+      body: "Spectators see the full board — no fog. The ground truth view shows every piece. Below it, you can see each player's fogged view as they actually see it.",
       position: 'bottom',
     },
     {

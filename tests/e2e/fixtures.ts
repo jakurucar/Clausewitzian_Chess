@@ -43,14 +43,16 @@ export async function loginAs(page: Page): Promise<string> {
       // Re-roll and wait for DOM to reflect new names before next attempt.
       const prevName = name;
       await page.click('button:has-text("Re-roll")').catch(() => {});
-      await page.waitForFunction(
-        (prev: string) => {
-          const el = document.querySelector('.lg-username-option');
-          return el ? (el.textContent?.trim() ?? '') !== prev : false;
-        },
-        prevName,
-        { timeout: 3_000 },
-      ).catch(() => {});
+      await page
+        .waitForFunction(
+          (prev: string) => {
+            const el = document.querySelector('.lg-username-option');
+            return el ? (el.textContent?.trim() ?? '') !== prev : false;
+          },
+          prevName,
+          { timeout: 3_000 }
+        )
+        .catch(() => {});
     }
   }
   throw new Error('loginAs: could not log in after 15 re-rolls');
@@ -88,7 +90,8 @@ export const test = base.extend<TwoPlayerFixtures>({
     await ctx.close();
   },
 
-  seed: async ({}, use) => {    // eslint-disable-line @typescript-eslint/no-unused-vars
+  seed: async ({}, use) => {
+    // eslint-disable-line @typescript-eslint/no-unused-vars
     await use(SEED);
   },
 });

@@ -2,7 +2,7 @@
 
 ## TL;DR Recommendation
 
-**Keep Socket.io/WebSockets. The Red Team arguments are real but they target the wrong threat model.** Clausewitzian Chess is not a high-throughput trading system or an IoT sensor network — it is a fog-of-war chess variant where players push events in human time, the server tracks secret game state, and both directions of communication are load-bearing (client submits moves, server pushes state updates only visible to that player). Every serious open-source chess platform — lichess, virtually every chess GitHub project — converges on WebSockets without exception. The strongest case *against* Socket.io is not that WebSockets is wrong, but that Socket.io's abstraction layer adds needless overhead and lock-in on top of perfectly adequate raw WS. For this project specifically, that overhead is acceptable because the teaching context benefits from Socket.io's event naming conventions, reconnection logic, and Node.js integration — all of which reduce cognitive load for students. The upgrade path (Socket.io 1.x → 4.x) is the real risk, not the protocol itself.
+**Keep Socket.io/WebSockets. The Red Team arguments are real but they target the wrong threat model.** Clausewitzian Chess is not a high-throughput trading system or an IoT sensor network — it is a fog-of-war chess variant where players push events in human time, the server tracks secret game state, and both directions of communication are load-bearing (client submits moves, server pushes state updates only visible to that player). Every serious open-source chess platform — lichess, virtually every chess GitHub project — converges on WebSockets without exception. The strongest case _against_ Socket.io is not that WebSockets is wrong, but that Socket.io's abstraction layer adds needless overhead and lock-in on top of perfectly adequate raw WS. For this project specifically, that overhead is acceptable because the teaching context benefits from Socket.io's event naming conventions, reconnection logic, and Node.js integration — all of which reduce cognitive load for students. The upgrade path (Socket.io 1.x → 4.x) is the real risk, not the protocol itself.
 
 ---
 
@@ -10,7 +10,7 @@
 
 Clausewitzian Chess is a fog-of-war chess variant where each player sees only the squares and pieces they can legally observe. The game runs multiplayer and real-time in the browser; all game logic and the authoritative game state live on the server. The current stack is Node 20 / Express / Socket.io / MongoDB.
 
-**Why protocol matters here more than in most apps:** because fog-of-war requires the server to send *different board states to different clients* — what White sees is not what Black sees, and neither player should be able to derive the other's hidden state by inspecting network traffic. This is not a broadcast problem. It is a targeted, player-specific push problem. The protocol must support server-initiated, player-addressed messages without polling. That constraint eliminates most REST/polling architectures immediately and is not satisfied by naïve SSE (which typically streams to a channel, not a specific user).
+**Why protocol matters here more than in most apps:** because fog-of-war requires the server to send _different board states to different clients_ — what White sees is not what Black sees, and neither player should be able to derive the other's hidden state by inspecting network traffic. This is not a broadcast problem. It is a targeted, player-specific push problem. The protocol must support server-initiated, player-addressed messages without polling. That constraint eliminates most REST/polling architectures immediately and is not satisfied by naïve SSE (which typically streams to a channel, not a specific user).
 
 **Teaching context:** This is an MIT/DARPA research prototype being modernized. Readability, debuggability, and Node.js ecosystem fit matter as much as raw performance.
 
@@ -26,14 +26,14 @@ Chess is not a first-person shooter. A typical correspondence-speed game produce
 
 ### 2. Socket.io specifically is the wrong library
 
-Socket.io is not WebSockets. It is a custom protocol *on top of* WebSockets that is **incompatible with the standard WebSocket API** ([Ably, 2024](https://ably.com/topic/socketio-vs-websocket)). A standard WebSocket client cannot connect to a Socket.io server. The library:
+Socket.io is not WebSockets. It is a custom protocol _on top of_ WebSockets that is **incompatible with the standard WebSocket API** ([Ably, 2024](https://ably.com/topic/socketio-vs-websocket)). A standard WebSocket client cannot connect to a Socket.io server. The library:
 
 - Wraps every message in its own event-framing structure, adding serialization overhead
 - Provides automatic fallback to long-polling (useful in 2014, a liability in 2024 — it hides connection failures that should be surfaced)
 - Has a JavaScript-first ecosystem with limited support outside Node.js
 - Has historically lagged behind its own changelog: v1.x (which this project used) had documented protocol incompatibilities with v2.x and v4.x, and the client/server must match major versions exactly
 
-The project was running Socket.io 1.3.5 on the server and 1.2.0 on the client — *already mismatched* — and the upgrade to v4.x is a breaking protocol change. That is a real migration cost Socket.io imposed through its custom protocol layer, not a WebSocket problem.
+The project was running Socket.io 1.3.5 on the server and 1.2.0 on the client — _already mismatched_ — and the upgrade to v4.x is a breaking protocol change. That is a real migration cost Socket.io imposed through its custom protocol layer, not a WebSocket problem.
 
 **Verdict:** This is the strongest Red Team argument. Socket.io's protocol lock-in and version coupling created exactly the debt this modernization project is paying off. Raw WebSockets or a lighter wrapper (e.g., `ws` on Node) would not have imposed this.
 
@@ -61,15 +61,15 @@ WebSockets do not enforce Same-Origin Policy by default. Without explicit Origin
 
 ### 1. Fog-of-war requires server-push; REST polling fails the core requirement
 
-The defining constraint of Clausewitzian Chess is that the server must push state *to a specific player* the moment something changes that is visible to them — without that player polling. REST polling introduces latency proportional to poll interval, wastes bandwidth on empty polls, and creates a disclosure risk: if you poll a shared channel, you can observe timing metadata even if payload is encrypted. Server-initiated push over a persistent connection is the architecturally correct solution.
+The defining constraint of Clausewitzian Chess is that the server must push state _to a specific player_ the moment something changes that is visible to them — without that player polling. REST polling introduces latency proportional to poll interval, wastes bandwidth on empty polls, and creates a disclosure risk: if you poll a shared channel, you can observe timing metadata even if payload is encrypted. Server-initiated push over a persistent connection is the architecturally correct solution.
 
 ### 2. Chess.com and lichess both chose WebSockets — independently
 
-These are the two largest production chess platforms in the world. Chess.com migrated *from* long-polling *to* WebSockets and explicitly documented the improvement ([chess.com forum, 2021](https://www.chess.com/forum/view/suggestions/new-live-chess-connection-type-websocket)). Lichess runs a dedicated WebSocket service (`lila-ws`) written in Scala with Akka, isolated from its main application specifically for reliability and scalability. Nearly every open-source chess project on GitHub — [gochess](https://github.com/jonpchin/gochess), [socket-chess](https://github.com/M0r13n/socket-chess), [websocket-chess](https://github.com/stefanocudini/websocket-chess), [wschess](https://github.com/xaviripo/wschess) — uses WebSockets. This is not a coincidence; it is convergent engineering.
+These are the two largest production chess platforms in the world. Chess.com migrated _from_ long-polling _to_ WebSockets and explicitly documented the improvement ([chess.com forum, 2021](https://www.chess.com/forum/view/suggestions/new-live-chess-connection-type-websocket)). Lichess runs a dedicated WebSocket service (`lila-ws`) written in Scala with Akka, isolated from its main application specifically for reliability and scalability. Nearly every open-source chess project on GitHub — [gochess](https://github.com/jonpchin/gochess), [socket-chess](https://github.com/M0r13n/socket-chess), [websocket-chess](https://github.com/stefanocudini/websocket-chess), [wschess](https://github.com/xaviripo/wschess) — uses WebSockets. This is not a coincidence; it is convergent engineering.
 
 ### 3. SSE + REST is the closest viable alternative — but breaks on move delivery
 
-SSE would handle server-to-client push adequately. The gap is client-to-server: with SSE, moves must be submitted via HTTP POST. That creates a two-channel architecture (SSE stream + REST API), which is more complex to reason about than a single WebSocket channel, and introduces ordering ambiguity (can a POST arrive *before* a queued SSE message completes processing?). For a teaching project, explaining one bidirectional protocol is simpler than explaining the composition of two unidirectional ones.
+SSE would handle server-to-client push adequately. The gap is client-to-server: with SSE, moves must be submitted via HTTP POST. That creates a two-channel architecture (SSE stream + REST API), which is more complex to reason about than a single WebSocket channel, and introduces ordering ambiguity (can a POST arrive _before_ a queued SSE message completes processing?). For a teaching project, explaining one bidirectional protocol is simpler than explaining the composition of two unidirectional ones.
 
 ### 4. Socket.io specifically is defensible for Node.js teaching
 
@@ -85,82 +85,82 @@ The protocol decision guide at websocket.org identifies four key questions ([web
 
 ### REST Polling
 
-| Factor | Assessment |
-|---|---|
-| Bidirectional | No — client polls for updates |
-| Latency | Bounded by poll interval (500ms–5s typical); noticeable for blitz chess |
-| Fog-of-war fit | Poor — each player would poll their personalized state endpoint; workable but wasteful |
-| Teaching value | High — students know HTTP; easy to debug with browser DevTools |
-| Complexity | Low server complexity; high traffic overhead |
-| Verdict | Functional but wrong: produces visibly sluggish updates in blitz, wastes connections on idle polls |
+| Factor         | Assessment                                                                                         |
+| -------------- | -------------------------------------------------------------------------------------------------- |
+| Bidirectional  | No — client polls for updates                                                                      |
+| Latency        | Bounded by poll interval (500ms–5s typical); noticeable for blitz chess                            |
+| Fog-of-war fit | Poor — each player would poll their personalized state endpoint; workable but wasteful             |
+| Teaching value | High — students know HTTP; easy to debug with browser DevTools                                     |
+| Complexity     | Low server complexity; high traffic overhead                                                       |
+| Verdict        | Functional but wrong: produces visibly sluggish updates in blitz, wastes connections on idle polls |
 
 ### Server-Sent Events (SSE) + REST POST for moves
 
-| Factor | Assessment |
-|---|---|
-| Bidirectional | No — SSE is server-to-client only; moves go via HTTP POST |
-| Latency | Good for server push; move submission latency adds one HTTP round-trip |
-| Fog-of-war fit | Good — SSE can target specific users via `/events?userId=...` |
-| Teaching value | Medium — two separate protocols to learn and debug |
-| Complexity | Medium — SSE reconnection is automatic; POST handling is familiar; but two-channel coordination is subtle |
-| Proxy/CDN support | Good — SSE rides standard HTTP; better proxy compatibility than WebSockets |
-| Verdict | Viable and underrated. A legitimate alternative for correspondence-speed chess. For blitz it is marginally worse. For teaching it is arguably worse because two-channel composition is harder to explain than one bidirectional channel. |
+| Factor            | Assessment                                                                                                                                                                                                                               |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Bidirectional     | No — SSE is server-to-client only; moves go via HTTP POST                                                                                                                                                                                |
+| Latency           | Good for server push; move submission latency adds one HTTP round-trip                                                                                                                                                                   |
+| Fog-of-war fit    | Good — SSE can target specific users via `/events?userId=...`                                                                                                                                                                            |
+| Teaching value    | Medium — two separate protocols to learn and debug                                                                                                                                                                                       |
+| Complexity        | Medium — SSE reconnection is automatic; POST handling is familiar; but two-channel coordination is subtle                                                                                                                                |
+| Proxy/CDN support | Good — SSE rides standard HTTP; better proxy compatibility than WebSockets                                                                                                                                                               |
+| Verdict           | Viable and underrated. A legitimate alternative for correspondence-speed chess. For blitz it is marginally worse. For teaching it is arguably worse because two-channel composition is harder to explain than one bidirectional channel. |
 
 ### Raw WebSockets (no Socket.io)
 
-| Factor | Assessment |
-|---|---|
-| Performance | Better than Socket.io — no custom framing overhead |
-| Compatibility | RFC 6455 — any WS client works |
-| Teaching value | Lower — students must implement their own message dispatch, reconnection, room management |
-| Library fit | `ws` package on Node is simple and well-maintained |
-| Migration path | From Socket.io 4.x, not a trivial swap — all event names become manual message type strings |
-| Verdict | The ideal long-term target, but the migration cost from Socket.io is non-zero. More appropriate if this project grows beyond educational use. |
+| Factor         | Assessment                                                                                                                                    |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Performance    | Better than Socket.io — no custom framing overhead                                                                                            |
+| Compatibility  | RFC 6455 — any WS client works                                                                                                                |
+| Teaching value | Lower — students must implement their own message dispatch, reconnection, room management                                                     |
+| Library fit    | `ws` package on Node is simple and well-maintained                                                                                            |
+| Migration path | From Socket.io 4.x, not a trivial swap — all event names become manual message type strings                                                   |
+| Verdict        | The ideal long-term target, but the migration cost from Socket.io is non-zero. More appropriate if this project grows beyond educational use. |
 
 ### WebRTC
 
-| Factor | Assessment |
-|---|---|
-| Latency | Excellent (sub-50ms peer-to-peer) |
-| Server role | Reduced — data channels are peer-to-peer; server only signals |
+| Factor         | Assessment                                                                                                                                                                                                                                    |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Latency        | Excellent (sub-50ms peer-to-peer)                                                                                                                                                                                                             |
+| Server role    | Reduced — data channels are peer-to-peer; server only signals                                                                                                                                                                                 |
 | Fog-of-war fit | **Broken** — fog-of-war requires the server to be the authoritative game state holder and to send different views to different clients. Peer-to-peer data channels bypass the server, which would let players collude by exchanging raw state |
-| Complexity | Very high — requires STUN/TURN server setup, ICE negotiation, signaling protocol |
-| Teaching value | Very low — WebRTC setup dwarfs the game logic in cognitive load |
-| Verdict | Wrong protocol for this use case. Fog-of-war is structurally incompatible with peer-to-peer data channels. |
+| Complexity     | Very high — requires STUN/TURN server setup, ICE negotiation, signaling protocol                                                                                                                                                              |
+| Teaching value | Very low — WebRTC setup dwarfs the game logic in cognitive load                                                                                                                                                                               |
+| Verdict        | Wrong protocol for this use case. Fog-of-war is structurally incompatible with peer-to-peer data channels.                                                                                                                                    |
 
 ### gRPC
 
-| Factor | Assessment |
-|---|---|
-| Performance | Excellent — binary protobuf over HTTP/2, multiplexed |
-| Browser support | Requires grpc-web + Envoy/proxy; not native browser support |
-| Teaching value | Low — protobuf IDL and generated code add a whole build step before students can read a message |
-| Ecosystem | Poor Node.js fit for browser-facing apps; strong for microservices |
-| Verdict | Wrong layer. gRPC is a microservice protocol, not a browser-game protocol. The grpc-web shim introduces the same proxy complexity that WebSockets avoid. |
+| Factor          | Assessment                                                                                                                                               |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Performance     | Excellent — binary protobuf over HTTP/2, multiplexed                                                                                                     |
+| Browser support | Requires grpc-web + Envoy/proxy; not native browser support                                                                                              |
+| Teaching value  | Low — protobuf IDL and generated code add a whole build step before students can read a message                                                          |
+| Ecosystem       | Poor Node.js fit for browser-facing apps; strong for microservices                                                                                       |
+| Verdict         | Wrong layer. gRPC is a microservice protocol, not a browser-game protocol. The grpc-web shim introduces the same proxy complexity that WebSockets avoid. |
 
 ### MQTT
 
-| Factor | Assessment |
-|---|---|
-| Delivery guarantees | QoS 0/1/2 — best-in-class among options evaluated |
-| Browser support | Requires MQTT-over-WebSockets; no native browser MQTT |
-| Teaching value | Low — MQTT is an IoT protocol; teaching it in a chess game context is misleading |
-| Pub/sub model | Topic-based pub/sub is not well-matched to player-to-player game sessions |
-| Verdict | Interesting for delivery semantics but the wrong abstraction. MQTT topics don't map cleanly to game sessions with secret state. |
+| Factor              | Assessment                                                                                                                      |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Delivery guarantees | QoS 0/1/2 — best-in-class among options evaluated                                                                               |
+| Browser support     | Requires MQTT-over-WebSockets; no native browser MQTT                                                                           |
+| Teaching value      | Low — MQTT is an IoT protocol; teaching it in a chess game context is misleading                                                |
+| Pub/sub model       | Topic-based pub/sub is not well-matched to player-to-player game sessions                                                       |
+| Verdict             | Interesting for delivery semantics but the wrong abstraction. MQTT topics don't map cleanly to game sessions with secret state. |
 
 ---
 
 ## Protocol Comparison Table
 
-| Protocol | Bidirectional | Server Push | Fog-of-War Fit | Latency | Browser Native | Node.js Fit | Teaching Clarity | Verdict |
-|---|---|---|---|---|---|---|---|---|
-| Socket.io (current) | Yes | Yes | Good | ~10–50ms overhead | Via library | Excellent | High (event API) | Keep, upgrade to v4 |
-| Raw WebSockets | Yes | Yes | Good | Minimal overhead | Yes (RFC 6455) | Good (`ws` pkg) | Medium (manual dispatch) | Best long-term |
-| SSE + REST POST | Asymmetric | Yes | Good | Good (+ 1 HTTP RTT for moves) | Yes | Good | Medium (two channels) | Viable alternative |
-| REST Polling | No | No (client-initiated) | Poor | Interval-bounded | Yes | Excellent | High (familiar HTTP) | Insufficient for real-time |
-| WebRTC | Peer-to-peer | No server push | **Broken** (P2P bypasses server authority) | Excellent | Yes (with signaling) | Complex | Low | Wrong protocol |
-| gRPC | Yes | Yes (streaming) | Good | Excellent | No (needs proxy) | Moderate | Low (IDL overhead) | Wrong layer |
-| MQTT | Pub/Sub | Yes | Medium (topic model mismatch) | Good | No (needs WS bridge) | Moderate | Low (IoT abstraction) | Wrong abstraction |
+| Protocol            | Bidirectional | Server Push           | Fog-of-War Fit                             | Latency                       | Browser Native       | Node.js Fit     | Teaching Clarity         | Verdict                    |
+| ------------------- | ------------- | --------------------- | ------------------------------------------ | ----------------------------- | -------------------- | --------------- | ------------------------ | -------------------------- |
+| Socket.io (current) | Yes           | Yes                   | Good                                       | ~10–50ms overhead             | Via library          | Excellent       | High (event API)         | Keep, upgrade to v4        |
+| Raw WebSockets      | Yes           | Yes                   | Good                                       | Minimal overhead              | Yes (RFC 6455)       | Good (`ws` pkg) | Medium (manual dispatch) | Best long-term             |
+| SSE + REST POST     | Asymmetric    | Yes                   | Good                                       | Good (+ 1 HTTP RTT for moves) | Yes                  | Good            | Medium (two channels)    | Viable alternative         |
+| REST Polling        | No            | No (client-initiated) | Poor                                       | Interval-bounded              | Yes                  | Excellent       | High (familiar HTTP)     | Insufficient for real-time |
+| WebRTC              | Peer-to-peer  | No server push        | **Broken** (P2P bypasses server authority) | Excellent                     | Yes (with signaling) | Complex         | Low                      | Wrong protocol             |
+| gRPC                | Yes           | Yes (streaming)       | Good                                       | Excellent                     | No (needs proxy)     | Moderate        | Low (IDL overhead)       | Wrong layer                |
+| MQTT                | Pub/Sub       | Yes                   | Medium (topic model mismatch)              | Good                          | No (needs WS bridge) | Moderate        | Low (IoT abstraction)    | Wrong abstraction          |
 
 ---
 
@@ -171,6 +171,7 @@ The protocol decision guide at websocket.org identifies four key questions ([web
 ### What to do now
 
 The current Socket.io 1.x → 4.x upgrade is the right move. Socket.io 4.x:
+
 - Fixes the server/client version mismatch that accumulated as tech debt
 - Improves compression, binary support, and connection reliability
 - Maintains backward-compatible event API (same `socket.on` / `socket.emit` semantics students will read)
@@ -189,6 +190,7 @@ SSE + REST POST is a legitimate alternative that deserves acknowledgment rather 
 ### Protocol choice is not the highest risk
 
 The actual risks in this project's stack are:
+
 1. The Socket.io version mismatch (server 1.3.5 / client 1.2.0) — must be resolved before any new frontend work
 2. In-memory game state lost on server restart — a known limitation with no current fix path
 3. No tests — any protocol refactor has no safety net

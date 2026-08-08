@@ -1,7 +1,12 @@
 import type { ClausewitzianRules } from '../lib/clausewitzian-rules';
 
 const PIECE_VALUES: Record<string, number> = {
-  p: 100, n: 310, b: 320, r: 500, q: 900, k: 20000,
+  p: 100,
+  n: 310,
+  b: 320,
+  r: 500,
+  q: 900,
+  k: 20000,
 };
 
 function evaluate(rules: ClausewitzianRules, color: 'w' | 'b'): number {
@@ -18,9 +23,7 @@ function evaluate(rules: ClausewitzianRules, color: 'w' | 'b'): number {
 }
 
 function legalMoves(rules: ClausewitzianRules) {
-  return rules.moves({ verbose: true }).filter(
-    (m: any) => m.from !== undefined && m.lan !== '--'
-  );
+  return rules.moves({ verbose: true }).filter((m: any) => m.from !== undefined && m.lan !== '--');
 }
 
 function negamax(

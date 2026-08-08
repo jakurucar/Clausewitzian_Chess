@@ -11,12 +11,12 @@ import {
 
 function mockGame(
   pieces: Record<string, { type: string; color: string }>,
-  legalMoves: Set<string>,
+  legalMoves: Set<string>
 ) {
   return {
     get: (sq: string) => pieces[sq] ?? null,
     move: vi.fn((spec: { from: string; to: string }) =>
-      legalMoves.has(spec.to) ? { from: spec.from, to: spec.to } : null,
+      legalMoves.has(spec.to) ? { from: spec.from, to: spec.to } : null
     ),
   };
 }
@@ -31,10 +31,7 @@ describe('relaxIllegalPawnMove', () => {
 
   it('white pawn e2→e4, blocker at e4 only: game.move called with {from:e2, to:e3} (no promotion — mid-board), executeMove called', () => {
     const execute = vi.fn();
-    const game = mockGame(
-      { e4: { type: 'r', color: 'b' } },
-      new Set(['e3']),
-    );
+    const game = mockGame({ e4: { type: 'r', color: 'b' } }, new Set(['e3']));
     const result = relaxIllegalPawnMove('e2', 'e4', game, execute);
     // e3 is rank 3 — not a promotion rank, so no promotion field
     expect(game.move).toHaveBeenCalledWith({ from: 'e2', to: 'e3' });
@@ -45,10 +42,7 @@ describe('relaxIllegalPawnMove', () => {
   it('white pawn e2→e4, blocker at e3: game.move({from:e2,to:e3}) returns null → snapback (true)', () => {
     // newTarget = e3, game.move returns null because e3 is not in legalMoves
     const execute = vi.fn();
-    const game = mockGame(
-      { e3: { type: 'r', color: 'b' } },
-      new Set<string>(),
-    );
+    const game = mockGame({ e3: { type: 'r', color: 'b' } }, new Set<string>());
     const result = relaxIllegalPawnMove('e2', 'e4', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'e2', to: 'e3' });
     expect(execute).not.toHaveBeenCalled();
@@ -58,10 +52,7 @@ describe('relaxIllegalPawnMove', () => {
   it('black pawn d7→d5, blocker at d5 only: newTarget=d6, game.move succeeds → executeMove called', () => {
     // d7=[1,3], d5=[3,3]. targetIdx[0](3) > sourceIdx[0](1) → newTRowIdx = 1+1 = 2 → d6
     const execute = vi.fn();
-    const game = mockGame(
-      { d5: { type: 'r', color: 'w' } },
-      new Set(['d6']),
-    );
+    const game = mockGame({ d5: { type: 'r', color: 'w' } }, new Set(['d6']));
     const result = relaxIllegalPawnMove('d7', 'd5', game, execute);
     // d6 is rank 6 — not a promotion rank, so no promotion field
     expect(game.move).toHaveBeenCalledWith({ from: 'd7', to: 'd6' });
@@ -71,10 +62,7 @@ describe('relaxIllegalPawnMove', () => {
 
   it('black pawn d7→d5, blocker at d6: game.move returns null → snapback', () => {
     const execute = vi.fn();
-    const game = mockGame(
-      { d6: { type: 'r', color: 'w' } },
-      new Set<string>(),
-    );
+    const game = mockGame({ d6: { type: 'r', color: 'w' } }, new Set<string>());
     const result = relaxIllegalPawnMove('d7', 'd5', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'd7', to: 'd6' });
     expect(execute).not.toHaveBeenCalled();
@@ -135,10 +123,7 @@ describe('relaxIllegalHorizontalMove', () => {
 
   it('rook a4→h4, blocker at e4: backs up to d4, game.move called with {from:a4, to:d4}', () => {
     const execute = vi.fn();
-    const game = mockGame(
-      { e4: { type: 'r', color: 'b' } },
-      new Set(['d4']),
-    );
+    const game = mockGame({ e4: { type: 'r', color: 'b' } }, new Set(['d4']));
     relaxIllegalHorizontalMove('a4', 'h4', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'a4', to: 'd4' });
     expect(execute).toHaveBeenCalledWith({ from: 'a4', to: 'd4' });
@@ -146,10 +131,7 @@ describe('relaxIllegalHorizontalMove', () => {
 
   it('rook h4→a4, blocker at d4: backs up to e4, game.move called with {from:h4, to:e4}', () => {
     const execute = vi.fn();
-    const game = mockGame(
-      { d4: { type: 'r', color: 'w' } },
-      new Set(['e4']),
-    );
+    const game = mockGame({ d4: { type: 'r', color: 'w' } }, new Set(['e4']));
     relaxIllegalHorizontalMove('h4', 'a4', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'h4', to: 'e4' });
     expect(execute).toHaveBeenCalledWith({ from: 'h4', to: 'e4' });
@@ -157,10 +139,7 @@ describe('relaxIllegalHorizontalMove', () => {
 
   it('rook a4→h4, blocker immediately at b4: backup is a4 = source → self-move guard fires, return true without calling game.move', () => {
     const execute = vi.fn();
-    const game = mockGame(
-      { b4: { type: 'r', color: 'b' } },
-      new Set(['a4']),
-    );
+    const game = mockGame({ b4: { type: 'r', color: 'b' } }, new Set(['a4']));
     const result = relaxIllegalHorizontalMove('a4', 'h4', game, execute);
     expect(game.move).not.toHaveBeenCalled();
     expect(execute).not.toHaveBeenCalled();
@@ -176,10 +155,7 @@ describe('relaxIllegalHorizontalMove', () => {
 
   it('executeMove called with the move object when game.move succeeds', () => {
     const execute = vi.fn();
-    const game = mockGame(
-      { c4: { type: 'p', color: 'b' } },
-      new Set(['b4']),
-    );
+    const game = mockGame({ c4: { type: 'p', color: 'b' } }, new Set(['b4']));
     const result = relaxIllegalHorizontalMove('a4', 'h4', game, execute);
     expect(execute).toHaveBeenCalledWith({ from: 'a4', to: 'b4' });
     expect(result).toBe(false);
@@ -198,10 +174,7 @@ describe('relaxIllegalVerticalMove', () => {
 
   it('rook e1→e8, blocker at e5: backs up to e4, game.move called with {from:e1, to:e4}', () => {
     const execute = vi.fn();
-    const game = mockGame(
-      { e5: { type: 'r', color: 'b' } },
-      new Set(['e4']),
-    );
+    const game = mockGame({ e5: { type: 'r', color: 'b' } }, new Set(['e4']));
     relaxIllegalVerticalMove('e1', 'e8', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'e1', to: 'e4' });
     expect(execute).toHaveBeenCalledWith({ from: 'e1', to: 'e4' });
@@ -212,10 +185,7 @@ describe('relaxIllegalVerticalMove', () => {
     // Walk: row=1→e7, 2→e6, 3→e5, 4→e4. Blocker at e4=[4,4].
     // Back: row = 4-1 = 3 → e5.
     const execute = vi.fn();
-    const game = mockGame(
-      { e4: { type: 'r', color: 'w' } },
-      new Set(['e5']),
-    );
+    const game = mockGame({ e4: { type: 'r', color: 'w' } }, new Set(['e5']));
     relaxIllegalVerticalMove('e8', 'e1', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'e8', to: 'e5' });
     expect(execute).toHaveBeenCalledWith({ from: 'e8', to: 'e5' });
@@ -224,10 +194,7 @@ describe('relaxIllegalVerticalMove', () => {
   it('rook e1→e8, blocker immediately at e2: backup to e1 = source → self-move guard fires, return true', () => {
     // step=-1, first newRow=6 → e2. Blocker there. backRow=6-(-1)=7 → e1 = source.
     const execute = vi.fn();
-    const game = mockGame(
-      { e2: { type: 'r', color: 'b' } },
-      new Set<string>(),
-    );
+    const game = mockGame({ e2: { type: 'r', color: 'b' } }, new Set<string>());
     const result = relaxIllegalVerticalMove('e1', 'e8', game, execute);
     expect(game.move).not.toHaveBeenCalled();
     expect(execute).not.toHaveBeenCalled();
@@ -257,10 +224,7 @@ describe('relaxIllegalDiagonalMove', () => {
     // Walk: [6,1]=b2, [5,2]=c3, [4,3]=d4. Blocker at d4.
     // Back: row=4-(-1)=5, col=3-(+1)=2 → [5,2]=c3.
     const execute = vi.fn();
-    const game = mockGame(
-      { d4: { type: 'b', color: 'b' } },
-      new Set(['c3']),
-    );
+    const game = mockGame({ d4: { type: 'b', color: 'b' } }, new Set(['c3']));
     relaxIllegalDiagonalMove('a1', 'h8', 'ur', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'a1', to: 'c3' });
     expect(execute).toHaveBeenCalledWith({ from: 'a1', to: 'c3' });
@@ -271,10 +235,7 @@ describe('relaxIllegalDiagonalMove', () => {
     // Walk: [1,1]=b7, [2,2]=c6, [3,3]=d5, [4,4]=e4. Blocker at e4.
     // Back: row=4-1=3, col=4-1=3 → [3,3]=d5.
     const execute = vi.fn();
-    const game = mockGame(
-      { e4: { type: 'b', color: 'w' } },
-      new Set(['d5']),
-    );
+    const game = mockGame({ e4: { type: 'b', color: 'w' } }, new Set(['d5']));
     relaxIllegalDiagonalMove('a8', 'h1', 'dr', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'a8', to: 'd5' });
     expect(execute).toHaveBeenCalledWith({ from: 'a8', to: 'd5' });
@@ -284,10 +245,7 @@ describe('relaxIllegalDiagonalMove', () => {
     // First step from a1=[7,0] with ur: [6,1]=b2. Blocker there.
     // Back: row=6-(-1)=7, col=1-(+1)=0 → [7,0]=a1 = source.
     const execute = vi.fn();
-    const game = mockGame(
-      { b2: { type: 'r', color: 'b' } },
-      new Set<string>(),
-    );
+    const game = mockGame({ b2: { type: 'r', color: 'b' } }, new Set<string>());
     const result = relaxIllegalDiagonalMove('a1', 'h8', 'ur', game, execute);
     expect(game.move).not.toHaveBeenCalled();
     expect(execute).not.toHaveBeenCalled();
@@ -304,10 +262,7 @@ describe('relaxIllegalDiagonalMove', () => {
   it('executeMove called with move object when game.move succeeds', () => {
     const execute = vi.fn();
     // blocker at d4, legal move to c3
-    const game = mockGame(
-      { d4: { type: 'n', color: 'b' } },
-      new Set(['c3']),
-    );
+    const game = mockGame({ d4: { type: 'n', color: 'b' } }, new Set(['c3']));
     const result = relaxIllegalDiagonalMove('a1', 'h8', 'ur', game, execute);
     expect(execute).toHaveBeenCalledWith({ from: 'a1', to: 'c3' });
     expect(result).toBe(false);
@@ -316,10 +271,7 @@ describe('relaxIllegalDiagonalMove', () => {
   it('"ul" direction (h1→a8): blocker at d5=[3,3], backs up to e4=[4,4]', () => {
     // h1=[7,7], walk ul: g2=[6,6], f3=[5,5], e4=[4,4], d5=[3,3]
     const execute = vi.fn();
-    const game = mockGame(
-      { d5: { type: 'p', color: 'b' } },
-      new Set(['e4']),
-    );
+    const game = mockGame({ d5: { type: 'p', color: 'b' } }, new Set(['e4']));
     const result = relaxIllegalDiagonalMove('h1', 'a8', 'ul', game, execute);
     expect(execute).toHaveBeenCalledWith({ from: 'h1', to: 'e4' });
     expect(result).toBe(false);
@@ -328,10 +280,7 @@ describe('relaxIllegalDiagonalMove', () => {
   it('"dl" direction (h8→a1): blocker at d4=[4,3], backs up to e5=[3,4]', () => {
     // h8=[0,7], walk dl: g7=[1,6], f6=[2,5], e5=[3,4], d4=[4,3]
     const execute = vi.fn();
-    const game = mockGame(
-      { d4: { type: 'p', color: 'b' } },
-      new Set(['e5']),
-    );
+    const game = mockGame({ d4: { type: 'p', color: 'b' } }, new Set(['e5']));
     const result = relaxIllegalDiagonalMove('h8', 'a1', 'dl', game, execute);
     expect(execute).toHaveBeenCalledWith({ from: 'h8', to: 'e5' });
     expect(result).toBe(false);
@@ -368,10 +317,7 @@ describe('rectifyIllegalMoves', () => {
   it('pieceType "r", same row: delegates to horizontal relax', () => {
     const execute = vi.fn();
     // a4→h4, blocker at e4, legal d4
-    const game = mockGame(
-      { e4: { type: 'p', color: 'b' } },
-      new Set(['d4']),
-    );
+    const game = mockGame({ e4: { type: 'p', color: 'b' } }, new Set(['d4']));
     const result = rectifyIllegalMoves('a4', 'h4', 'r', game, execute);
     // row of a4 and h4 both = 4 (rank 4) → rowDiff=0 → horizontal
     expect(game.move).toHaveBeenCalledWith({ from: 'a4', to: 'd4' });
@@ -381,10 +327,7 @@ describe('rectifyIllegalMoves', () => {
   it('pieceType "r", same col: delegates to vertical relax', () => {
     const execute = vi.fn();
     // e1→e8, blocker at e5, legal e4
-    const game = mockGame(
-      { e5: { type: 'p', color: 'b' } },
-      new Set(['e4']),
-    );
+    const game = mockGame({ e5: { type: 'p', color: 'b' } }, new Set(['e4']));
     const result = rectifyIllegalMoves('e1', 'e8', 'r', game, execute);
     // colDiff=0 → vertical
     expect(game.move).toHaveBeenCalledWith({ from: 'e1', to: 'e4' });
@@ -394,10 +337,7 @@ describe('rectifyIllegalMoves', () => {
   it('pieceType "b", diagonal move: delegates to diagonal relax with correct direction', () => {
     const execute = vi.fn();
     // a1→h8 (ur direction), blocker at d4
-    const game = mockGame(
-      { d4: { type: 'p', color: 'b' } },
-      new Set(['c3']),
-    );
+    const game = mockGame({ d4: { type: 'p', color: 'b' } }, new Set(['c3']));
     const result = rectifyIllegalMoves('a1', 'h8', 'b', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'a1', to: 'c3' });
     expect(result).toBe(false);
@@ -405,10 +345,7 @@ describe('rectifyIllegalMoves', () => {
 
   it('pieceType "q", same row: delegates to horizontal relax', () => {
     const execute = vi.fn();
-    const game = mockGame(
-      { e4: { type: 'p', color: 'b' } },
-      new Set(['d4']),
-    );
+    const game = mockGame({ e4: { type: 'p', color: 'b' } }, new Set(['d4']));
     const result = rectifyIllegalMoves('a4', 'h4', 'q', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'a4', to: 'd4' });
     expect(result).toBe(false);
@@ -416,10 +353,7 @@ describe('rectifyIllegalMoves', () => {
 
   it('pieceType "q", same col: delegates to vertical relax', () => {
     const execute = vi.fn();
-    const game = mockGame(
-      { e5: { type: 'p', color: 'b' } },
-      new Set(['e4']),
-    );
+    const game = mockGame({ e5: { type: 'p', color: 'b' } }, new Set(['e4']));
     const result = rectifyIllegalMoves('e1', 'e8', 'q', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'e1', to: 'e4' });
     expect(result).toBe(false);
@@ -428,10 +362,7 @@ describe('rectifyIllegalMoves', () => {
   it('pieceType "q", diagonal: delegates to diagonal relax', () => {
     const execute = vi.fn();
     // a1→h8 (ur), blocker at d4, legal c3
-    const game = mockGame(
-      { d4: { type: 'p', color: 'b' } },
-      new Set(['c3']),
-    );
+    const game = mockGame({ d4: { type: 'p', color: 'b' } }, new Set(['c3']));
     const result = rectifyIllegalMoves('a1', 'h8', 'q', game, execute);
 
     expect(game.move).toHaveBeenCalledWith({ from: 'a1', to: 'c3' });
@@ -464,7 +395,7 @@ describe('rectify: backup-square-also-blocked sub-path', () => {
     const game = mockGame(
       { d4: { type: 'p', color: 'b' } },
       // c4 is the computed backup — refuse to allow the move there.
-      new Set<string>(),
+      new Set<string>()
     );
     const result = relaxIllegalHorizontalMove('a4', 'h4', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'a4', to: 'c4' });
@@ -474,10 +405,7 @@ describe('rectify: backup-square-also-blocked sub-path', () => {
 
   it('vertical: blocker at e5 → backup e4; game.move returns null → snapback (true), no executeMove', () => {
     const execute = vi.fn();
-    const game = mockGame(
-      { e5: { type: 'p', color: 'b' } },
-      new Set<string>(),
-    );
+    const game = mockGame({ e5: { type: 'p', color: 'b' } }, new Set<string>());
     const result = relaxIllegalVerticalMove('e1', 'e8', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'e1', to: 'e4' });
     expect(execute).not.toHaveBeenCalled();
@@ -486,10 +414,7 @@ describe('rectify: backup-square-also-blocked sub-path', () => {
 
   it('diagonal ur: blocker at d4 → backup c3; game.move returns null → snapback (true), no executeMove', () => {
     const execute = vi.fn();
-    const game = mockGame(
-      { d4: { type: 'b', color: 'b' } },
-      new Set<string>(),
-    );
+    const game = mockGame({ d4: { type: 'b', color: 'b' } }, new Set<string>());
     const result = relaxIllegalDiagonalMove('a1', 'h8', 'ur', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'a1', to: 'c3' });
     expect(execute).not.toHaveBeenCalled();
@@ -501,7 +426,7 @@ describe('rectify: backup-square-also-blocked sub-path', () => {
     const game = mockGame(
       { e4: { type: 'r', color: 'b' } },
       // e3 is not in legalMoves — chess.js would reject the move
-      new Set<string>(),
+      new Set<string>()
     );
     const result = relaxIllegalPawnMove('e2', 'e4', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'e2', to: 'e3' });
@@ -511,10 +436,7 @@ describe('rectify: backup-square-also-blocked sub-path', () => {
 
   it('rectifyIllegalMoves entry point: queen vertical with all backups invalid → snapback', () => {
     const execute = vi.fn();
-    const game = mockGame(
-      { e5: { type: 'p', color: 'b' } },
-      new Set<string>(),
-    );
+    const game = mockGame({ e5: { type: 'p', color: 'b' } }, new Set<string>());
     const result = rectifyIllegalMoves('e1', 'e8', 'q', game, execute);
     expect(execute).not.toHaveBeenCalled();
     expect(result).toBe(true);
@@ -531,10 +453,7 @@ describe('rectify: backup-square-also-blocked sub-path', () => {
 describe('rectifyIllegalMoves: per-piece-type routing', () => {
   it('pawn (p): routes to pawn relax', () => {
     const execute = vi.fn();
-    const game = mockGame(
-      { e4: { type: 'r', color: 'b' } },
-      new Set(['e3']),
-    );
+    const game = mockGame({ e4: { type: 'r', color: 'b' } }, new Set(['e3']));
     const result = rectifyIllegalMoves('e2', 'e4', 'p', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'e2', to: 'e3' });
     expect(result).toBe(false);
@@ -542,10 +461,7 @@ describe('rectifyIllegalMoves: per-piece-type routing', () => {
 
   it('knight (n): short-circuits to snapback regardless of board state', () => {
     const execute = vi.fn();
-    const game = mockGame(
-      { f3: { type: 'p', color: 'b' } },
-      new Set(['f3', 'e2', 'g2']),
-    );
+    const game = mockGame({ f3: { type: 'p', color: 'b' } }, new Set(['f3', 'e2', 'g2']));
     const result = rectifyIllegalMoves('g1', 'f3', 'n', game, execute);
     expect(game.move).not.toHaveBeenCalled();
     expect(execute).not.toHaveBeenCalled();
@@ -554,10 +470,7 @@ describe('rectifyIllegalMoves: per-piece-type routing', () => {
 
   it('bishop (b): routes to diagonal relax', () => {
     const execute = vi.fn();
-    const game = mockGame(
-      { d4: { type: 'p', color: 'b' } },
-      new Set(['c3']),
-    );
+    const game = mockGame({ d4: { type: 'p', color: 'b' } }, new Set(['c3']));
     const result = rectifyIllegalMoves('a1', 'h8', 'b', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'a1', to: 'c3' });
     expect(result).toBe(false);
@@ -565,10 +478,7 @@ describe('rectifyIllegalMoves: per-piece-type routing', () => {
 
   it('rook (r): routes to horizontal relax when rowDiff=0', () => {
     const execute = vi.fn();
-    const game = mockGame(
-      { e4: { type: 'p', color: 'b' } },
-      new Set(['d4']),
-    );
+    const game = mockGame({ e4: { type: 'p', color: 'b' } }, new Set(['d4']));
     const result = rectifyIllegalMoves('a4', 'h4', 'r', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'a4', to: 'd4' });
     expect(result).toBe(false);
@@ -577,10 +487,7 @@ describe('rectifyIllegalMoves: per-piece-type routing', () => {
   it('queen (q) — diagonal dl: routes to diagonal relax', () => {
     const execute = vi.fn();
     // h8→a1: dl direction. Blocker at d4=[4,3], backup e5=[3,4].
-    const game = mockGame(
-      { d4: { type: 'p', color: 'b' } },
-      new Set(['e5']),
-    );
+    const game = mockGame({ d4: { type: 'p', color: 'b' } }, new Set(['e5']));
     const result = rectifyIllegalMoves('h8', 'a1', 'q', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'h8', to: 'e5' });
     expect(result).toBe(false);
@@ -588,10 +495,7 @@ describe('rectifyIllegalMoves: per-piece-type routing', () => {
 
   it('king (k): short-circuits regardless of move shape (one-square)', () => {
     const execute = vi.fn();
-    const game = mockGame(
-      { e2: { type: 'p', color: 'b' } },
-      new Set(['e2']),
-    );
+    const game = mockGame({ e2: { type: 'p', color: 'b' } }, new Set(['e2']));
     const result = rectifyIllegalMoves('e1', 'e2', 'k', game, execute);
     expect(game.move).not.toHaveBeenCalled();
     expect(result).toBe(true);
@@ -599,10 +503,7 @@ describe('rectifyIllegalMoves: per-piece-type routing', () => {
 
   it('uppercase piece types are normalized (Q routes to queen behavior)', () => {
     const execute = vi.fn();
-    const game = mockGame(
-      { e5: { type: 'p', color: 'b' } },
-      new Set(['e4']),
-    );
+    const game = mockGame({ e5: { type: 'p', color: 'b' } }, new Set(['e4']));
     const result = rectifyIllegalMoves('e1', 'e8', 'Q', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'e1', to: 'e4' });
     expect(result).toBe(false);
@@ -653,10 +554,7 @@ describe('rectify: edge-of-board coordinate math', () => {
   it('rook a1→a8 (a-file, vertical): blocker at a5, backup a4', () => {
     // a1=[7,0], a8=[0,0]. step=-1. Walk a2..a4..a5(blocker). Back a4.
     const execute = vi.fn();
-    const game = mockGame(
-      { a5: { type: 'p', color: 'b' } },
-      new Set(['a4']),
-    );
+    const game = mockGame({ a5: { type: 'p', color: 'b' } }, new Set(['a4']));
     const result = relaxIllegalVerticalMove('a1', 'a8', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'a1', to: 'a4' });
     expect(result).toBe(false);
@@ -664,10 +562,7 @@ describe('rectify: edge-of-board coordinate math', () => {
 
   it('rook h1→h8 (h-file, vertical): blocker at h5, backup h4', () => {
     const execute = vi.fn();
-    const game = mockGame(
-      { h5: { type: 'p', color: 'b' } },
-      new Set(['h4']),
-    );
+    const game = mockGame({ h5: { type: 'p', color: 'b' } }, new Set(['h4']));
     const result = relaxIllegalVerticalMove('h1', 'h8', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'h1', to: 'h4' });
     expect(result).toBe(false);
@@ -675,10 +570,7 @@ describe('rectify: edge-of-board coordinate math', () => {
 
   it('rook a1→h1 (rank 1): blocker at e1, backup d1', () => {
     const execute = vi.fn();
-    const game = mockGame(
-      { e1: { type: 'p', color: 'b' } },
-      new Set(['d1']),
-    );
+    const game = mockGame({ e1: { type: 'p', color: 'b' } }, new Set(['d1']));
     const result = relaxIllegalHorizontalMove('a1', 'h1', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'a1', to: 'd1' });
     expect(result).toBe(false);
@@ -686,10 +578,7 @@ describe('rectify: edge-of-board coordinate math', () => {
 
   it('rook a8→h8 (rank 8): blocker at e8, backup d8', () => {
     const execute = vi.fn();
-    const game = mockGame(
-      { e8: { type: 'p', color: 'b' } },
-      new Set(['d8']),
-    );
+    const game = mockGame({ e8: { type: 'p', color: 'b' } }, new Set(['d8']));
     const result = relaxIllegalHorizontalMove('a8', 'h8', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'a8', to: 'd8' });
     expect(result).toBe(false);
@@ -698,10 +587,7 @@ describe('rectify: edge-of-board coordinate math', () => {
   it('bishop a8→h1 corner-to-corner (dr): walk crosses center; blocker at e4', () => {
     // a8=[0,0] → h1=[7,7] dr. Blocker at e4=[4,4]. Back d5=[3,3].
     const execute = vi.fn();
-    const game = mockGame(
-      { e4: { type: 'p', color: 'b' } },
-      new Set(['d5']),
-    );
+    const game = mockGame({ e4: { type: 'p', color: 'b' } }, new Set(['d5']));
     const result = relaxIllegalDiagonalMove('a8', 'h1', 'dr', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'a8', to: 'd5' });
     expect(result).toBe(false);
@@ -711,10 +597,7 @@ describe('rectify: edge-of-board coordinate math', () => {
     // d4=[4,3] → d8=[0,3] vertical. step=-1. First newRow=3 → d5. Blocker at d5.
     // Back: 3-(-1)=4 → d4 = source. Self-guard fires.
     const execute = vi.fn();
-    const game = mockGame(
-      { d5: { type: 'p', color: 'b' } },
-      new Set<string>(),
-    );
+    const game = mockGame({ d5: { type: 'p', color: 'b' } }, new Set<string>());
     const result = relaxIllegalVerticalMove('d4', 'd8', game, execute);
     expect(game.move).not.toHaveBeenCalled();
     expect(result).toBe(true);
@@ -723,10 +606,7 @@ describe('rectify: edge-of-board coordinate math', () => {
   it('piece in center e5: rectify produces valid squares throughout walk to h5', () => {
     // e5=[3,4] → h5=[3,7]. step=+1. Walk f5=[3,5], g5=[3,6](blocker). Back f5=[3,5].
     const execute = vi.fn();
-    const game = mockGame(
-      { g5: { type: 'p', color: 'b' } },
-      new Set(['f5']),
-    );
+    const game = mockGame({ g5: { type: 'p', color: 'b' } }, new Set(['f5']));
     const result = relaxIllegalHorizontalMove('e5', 'h5', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'e5', to: 'f5' });
     expect(result).toBe(false);
@@ -804,7 +684,7 @@ describe('rectify: pawn promotion edge cases', () => {
     const game = mockGame(
       { a8: { type: 'r', color: 'b' } },
       // game.move would reject — chess.js wouldn't allow capture into own square here
-      new Set<string>(),
+      new Set<string>()
     );
     const result = relaxIllegalPawnMove('a7', 'a8', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'a7', to: 'a8', promotion: 'q' });
@@ -843,10 +723,7 @@ describe('rectify: pawn promotion edge cases', () => {
     // a7→a8 with own piece on a8. game.move({a7,a8,promotion:q}) returns null (occupied by own).
     // Code does not inspect game.get on newTarget — fully delegates to game.move.
     const execute = vi.fn();
-    const game = mockGame(
-      { a8: { type: 'q', color: 'w' } },
-      new Set<string>(),
-    );
+    const game = mockGame({ a8: { type: 'q', color: 'w' } }, new Set<string>());
     const result = relaxIllegalPawnMove('a7', 'a8', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'a7', to: 'a8', promotion: 'q' });
     expect(result).toBe(true);
@@ -880,28 +757,34 @@ describe('rectify: snapback invariant', () => {
     { pt: 'n', from: 'g1', to: 'f3' },
   ];
 
-  it.each(pieces)('returns true ⇒ executeMove never called (empty board, no blockers): $pt $from→$to', ({ pt, from, to }) => {
-    const execute = vi.fn();
-    const game = mockGame({}, new Set<string>());
-    const result = rectifyIllegalMoves(from, to, pt, game, execute);
-    if (result === true) {
-      expect(execute).not.toHaveBeenCalled();
-    } else {
-      expect(execute).toHaveBeenCalledTimes(1);
+  it.each(pieces)(
+    'returns true ⇒ executeMove never called (empty board, no blockers): $pt $from→$to',
+    ({ pt, from, to }) => {
+      const execute = vi.fn();
+      const game = mockGame({}, new Set<string>());
+      const result = rectifyIllegalMoves(from, to, pt, game, execute);
+      if (result === true) {
+        expect(execute).not.toHaveBeenCalled();
+      } else {
+        expect(execute).toHaveBeenCalledTimes(1);
+      }
     }
-  });
+  );
 
-  it.each(pieces)('snapback when all backups are also blocked: $pt $from→$to', ({ pt, from, to }) => {
-    const execute = vi.fn();
-    // game.move always returns null — every backup attempt fails.
-    const game = {
-      get: () => ({ type: 'p', color: 'w' }),
-      move: vi.fn(() => null),
-    };
-    const result = rectifyIllegalMoves(from, to, pt, game, execute);
-    expect(execute).not.toHaveBeenCalled();
-    expect(result).toBe(true);
-  });
+  it.each(pieces)(
+    'snapback when all backups are also blocked: $pt $from→$to',
+    ({ pt, from, to }) => {
+      const execute = vi.fn();
+      // game.move always returns null — every backup attempt fails.
+      const game = {
+        get: () => ({ type: 'p', color: 'w' }),
+        move: vi.fn(() => null),
+      };
+      const result = rectifyIllegalMoves(from, to, pt, game, execute);
+      expect(execute).not.toHaveBeenCalled();
+      expect(result).toBe(true);
+    }
+  );
 });
 
 // ─── empty-board behavior ─────────────────────────────────────────────────────
@@ -996,10 +879,7 @@ describe('diagonalDirection default branch — routing invariant documentation',
     // Proof: the horizontal relax walk finds a blocker at e4 and backs up to d4.
     // If diagonal were called instead, it would walk a different path and call a different square.
     const execute = vi.fn();
-    const game = mockGame(
-      { e4: { type: 'p', color: 'b' } },
-      new Set(['d4']),
-    );
+    const game = mockGame({ e4: { type: 'p', color: 'b' } }, new Set(['d4']));
     const result = rectifyIllegalMoves('a4', 'h4', 'q', game, execute);
     // Horizontal relax: walks a4→b4→c4→d4→e4(blocker) → backs up to d4
     expect(game.move).toHaveBeenCalledWith({ from: 'a4', to: 'd4' });
@@ -1011,10 +891,7 @@ describe('diagonalDirection default branch — routing invariant documentation',
     // e1→e8: same file, different rank → colDiff=0 → relaxIllegalVerticalMove.
     // diagonalDirection is never called.
     const execute = vi.fn();
-    const game = mockGame(
-      { e5: { type: 'p', color: 'b' } },
-      new Set(['e4']),
-    );
+    const game = mockGame({ e5: { type: 'p', color: 'b' } }, new Set(['e4']));
     const result = rectifyIllegalMoves('e1', 'e8', 'q', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'e1', to: 'e4' });
     expect(execute).toHaveBeenCalledWith({ from: 'e1', to: 'e4' });
@@ -1025,10 +902,7 @@ describe('diagonalDirection default branch — routing invariant documentation',
     // a1→h8: rowDiff≠0 AND colDiff≠0 → diagonal branch.
     // Confirms the routing boundary: only this branch reaches diagonalDirection.
     const execute = vi.fn();
-    const game = mockGame(
-      { d4: { type: 'b', color: 'b' } },
-      new Set(['c3']),
-    );
+    const game = mockGame({ d4: { type: 'b', color: 'b' } }, new Set(['c3']));
     const result = rectifyIllegalMoves('a1', 'h8', 'q', game, execute);
     // Diagonal relax ur: walks b2→c3→d4(blocker) → backs up to c3
     expect(game.move).toHaveBeenCalledWith({ from: 'a1', to: 'c3' });
@@ -1047,10 +921,7 @@ describe('fog × rectify — hidden blocker still causes rectification', () => {
     // Black pawn on c3 is physically present but would be hidden in white's fog.
     // Rectify walks the diagonal, finds c3 occupied, backs up to b2, makes that move.
     const execute = vi.fn();
-    const game = mockGame(
-      { c3: { type: 'p', color: 'b' } },
-      new Set(['b2']),
-    );
+    const game = mockGame({ c3: { type: 'p', color: 'b' } }, new Set(['b2']));
     const result = relaxIllegalDiagonalMove('a1', 'd4', 'ur', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'a1', to: 'b2' });
     expect(execute).toHaveBeenCalledWith({ from: 'a1', to: 'b2' });
@@ -1082,10 +953,7 @@ describe('direction-pinning: step sign and exact backup square', () => {
     // If step were -1 (UpdateOperator flip), walk goes: col=-1 → OOB break → return true.
     // If step ternary flipped to always +1 but newCol -= step, same failure.
     const execute = vi.fn();
-    const game = mockGame(
-      { f1: { type: 'p', color: 'b' } },
-      new Set(['e1']),
-    );
+    const game = mockGame({ f1: { type: 'p', color: 'b' } }, new Set(['e1']));
     const result = relaxIllegalHorizontalMove('a1', 'h1', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'a1', to: 'e1' });
     expect(execute).toHaveBeenCalledWith({ from: 'a1', to: 'e1' });
@@ -1099,10 +967,7 @@ describe('direction-pinning: step sign and exact backup square', () => {
     // If step were +1 (EqualityOperator: > → >=, or ConditionalExpression flip),
     // walk goes rightward, never finds c1, stopper exits, return true.
     const execute = vi.fn();
-    const game = mockGame(
-      { c1: { type: 'p', color: 'b' } },
-      new Set(['d1']),
-    );
+    const game = mockGame({ c1: { type: 'p', color: 'b' } }, new Set(['d1']));
     const result = relaxIllegalHorizontalMove('h1', 'a1', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'h1', to: 'd1' });
     expect(execute).toHaveBeenCalledWith({ from: 'h1', to: 'd1' });
@@ -1113,10 +978,7 @@ describe('direction-pinning: step sign and exact backup square', () => {
     // a8=[0,0], h8=[0,7]. step=+1. Walk: b8(col1), c8(col2), d8(col3) — blocker.
     // backCol = 3 - 1 = 2 → c8=[0,2].
     const execute = vi.fn();
-    const game = mockGame(
-      { d8: { type: 'r', color: 'b' } },
-      new Set(['c8']),
-    );
+    const game = mockGame({ d8: { type: 'r', color: 'b' } }, new Set(['c8']));
     const result = relaxIllegalHorizontalMove('a8', 'h8', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'a8', to: 'c8' });
     expect(execute).toHaveBeenCalledWith({ from: 'a8', to: 'c8' });
@@ -1127,10 +989,7 @@ describe('direction-pinning: step sign and exact backup square', () => {
     // h8=[0,7], a8=[0,0]. step=-1. Walk: g8(col6), f8(col5), e8(col4) — blocker.
     // backCol = 4 - (-1) = 5 → f8=[0,5].
     const execute = vi.fn();
-    const game = mockGame(
-      { e8: { type: 'r', color: 'b' } },
-      new Set(['f8']),
-    );
+    const game = mockGame({ e8: { type: 'r', color: 'b' } }, new Set(['f8']));
     const result = relaxIllegalHorizontalMove('h8', 'a8', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'h8', to: 'f8' });
     expect(execute).toHaveBeenCalledWith({ from: 'h8', to: 'f8' });
@@ -1146,10 +1005,7 @@ describe('direction-pinning: step sign and exact backup square', () => {
     // If step=+1 (ConditionalExpression / EqualityOperator flip): walk goes a0
     // (OOB after row 7+1=8 > 7) → OOB break → return true.
     const execute = vi.fn();
-    const game = mockGame(
-      { a6: { type: 'p', color: 'b' } },
-      new Set(['a5']),
-    );
+    const game = mockGame({ a6: { type: 'p', color: 'b' } }, new Set(['a5']));
     const result = relaxIllegalVerticalMove('a1', 'a8', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'a1', to: 'a5' });
     expect(execute).toHaveBeenCalledWith({ from: 'a1', to: 'a5' });
@@ -1162,10 +1018,7 @@ describe('direction-pinning: step sign and exact backup square', () => {
     // backRow = 5 - 1 = 4 → a4=[4,0].
     // If step=-1 (mutation): walk goes row -1 → OOB → return true.
     const execute = vi.fn();
-    const game = mockGame(
-      { a3: { type: 'p', color: 'b' } },
-      new Set(['a4']),
-    );
+    const game = mockGame({ a3: { type: 'p', color: 'b' } }, new Set(['a4']));
     const result = relaxIllegalVerticalMove('a8', 'a1', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'a8', to: 'a4' });
     expect(execute).toHaveBeenCalledWith({ from: 'a8', to: 'a4' });
@@ -1176,10 +1029,7 @@ describe('direction-pinning: step sign and exact backup square', () => {
     // h1=[7,7], h8=[0,7]. step=-1. Walk h2(row6), h3(row5), h4(row4) — blocker.
     // backRow = 4-(-1) = 5 → h3=[5,7].
     const execute = vi.fn();
-    const game = mockGame(
-      { h4: { type: 'r', color: 'b' } },
-      new Set(['h3']),
-    );
+    const game = mockGame({ h4: { type: 'r', color: 'b' } }, new Set(['h3']));
     const result = relaxIllegalVerticalMove('h1', 'h8', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'h1', to: 'h3' });
     expect(execute).toHaveBeenCalledWith({ from: 'h1', to: 'h3' });
@@ -1190,10 +1040,7 @@ describe('direction-pinning: step sign and exact backup square', () => {
     // h8=[0,7], h1=[7,7]. step=+1. Walk h7(row1), h6(row2), h5(row3) — blocker.
     // backRow = 3 - 1 = 2 → h6=[2,7].
     const execute = vi.fn();
-    const game = mockGame(
-      { h5: { type: 'r', color: 'b' } },
-      new Set(['h6']),
-    );
+    const game = mockGame({ h5: { type: 'r', color: 'b' } }, new Set(['h6']));
     const result = relaxIllegalVerticalMove('h8', 'h1', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'h8', to: 'h6' });
     expect(execute).toHaveBeenCalledWith({ from: 'h8', to: 'h6' });
@@ -1213,10 +1060,7 @@ describe('direction-pinning: step sign and exact backup square', () => {
     // If rowStep=+1 (mutation): walk goes off bottom of board, OOB → return true.
     // If colStep=+1 (mutation): walk goes g2=[6,8] → OOB immediately.
     const execute = vi.fn();
-    const game = mockGame(
-      { e4: { type: 'p', color: 'b' } },
-      new Set(['f3']),
-    );
+    const game = mockGame({ e4: { type: 'p', color: 'b' } }, new Set(['f3']));
     const result = relaxIllegalDiagonalMove('h1', 'a8', 'ul', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'h1', to: 'f3' });
     expect(execute).toHaveBeenCalledWith({ from: 'h1', to: 'f3' });
@@ -1230,10 +1074,7 @@ describe('direction-pinning: step sign and exact backup square', () => {
     // If rowStep=+1 (mutation): walk goes off bottom (row 8) → OOB → return true.
     // If colStep=-1 (mutation): walk goes leftward → col -1 → OOB → return true.
     const execute = vi.fn();
-    const game = mockGame(
-      { e5: { type: 'p', color: 'b' } },
-      new Set(['d4']),
-    );
+    const game = mockGame({ e5: { type: 'p', color: 'b' } }, new Set(['d4']));
     const result = relaxIllegalDiagonalMove('a1', 'h8', 'ur', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'a1', to: 'd4' });
     expect(execute).toHaveBeenCalledWith({ from: 'a1', to: 'd4' });
@@ -1247,10 +1088,7 @@ describe('direction-pinning: step sign and exact backup square', () => {
     // If rowStep=-1 (mutation): walk goes row -1 → OOB → return true.
     // If colStep=-1 (mutation): walk goes col -1 → OOB → return true.
     const execute = vi.fn();
-    const game = mockGame(
-      { f3: { type: 'p', color: 'b' } },
-      new Set(['e4']),
-    );
+    const game = mockGame({ f3: { type: 'p', color: 'b' } }, new Set(['e4']));
     const result = relaxIllegalDiagonalMove('a8', 'h1', 'dr', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'a8', to: 'e4' });
     expect(execute).toHaveBeenCalledWith({ from: 'a8', to: 'e4' });
@@ -1264,10 +1102,7 @@ describe('direction-pinning: step sign and exact backup square', () => {
     // If rowStep=-1 (mutation): walk goes row -1 → OOB → return true.
     // If colStep=+1 (mutation): walk goes col 8 → OOB → return true.
     const execute = vi.fn();
-    const game = mockGame(
-      { e5: { type: 'p', color: 'b' } },
-      new Set(['f6']),
-    );
+    const game = mockGame({ e5: { type: 'p', color: 'b' } }, new Set(['f6']));
     const result = relaxIllegalDiagonalMove('h8', 'a1', 'dl', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'h8', to: 'f6' });
     expect(execute).toHaveBeenCalledWith({ from: 'h8', to: 'f6' });
@@ -1349,10 +1184,7 @@ describe('boundary-check: near-edge walk produces correct backup', () => {
     // Walk: c1(col2), d1(col3) — blocker. backCol = 3-1 = 2 → c1=[7,2].
     // Verifies that the first step is +1 and backup is exactly one step behind blocker.
     const execute = vi.fn();
-    const game = mockGame(
-      { d1: { type: 'r', color: 'b' } },
-      new Set(['c1']),
-    );
+    const game = mockGame({ d1: { type: 'r', color: 'b' } }, new Set(['c1']));
     const result = relaxIllegalHorizontalMove('b1', 'h1', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'b1', to: 'c1' });
     expect(result).toBe(false);
@@ -1362,10 +1194,7 @@ describe('boundary-check: near-edge walk produces correct backup', () => {
     // g1=[7,6], a1=[7,0]. step=-1.
     // Walk: f1(col5), e1(col4) — blocker. backCol = 4-(-1) = 5 → f1=[7,5].
     const execute = vi.fn();
-    const game = mockGame(
-      { e1: { type: 'r', color: 'b' } },
-      new Set(['f1']),
-    );
+    const game = mockGame({ e1: { type: 'r', color: 'b' } }, new Set(['f1']));
     const result = relaxIllegalHorizontalMove('g1', 'a1', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'g1', to: 'f1' });
     expect(result).toBe(false);
@@ -1375,10 +1204,7 @@ describe('boundary-check: near-edge walk produces correct backup', () => {
     // a2=[6,0], a8=[0,0]. step=-1 (targetRow=0 < sourceRow=6).
     // Walk: a3(row5), a4(row4) — blocker. backRow = 4-(-1) = 5 → a3=[5,0].
     const execute = vi.fn();
-    const game = mockGame(
-      { a4: { type: 'r', color: 'b' } },
-      new Set(['a3']),
-    );
+    const game = mockGame({ a4: { type: 'r', color: 'b' } }, new Set(['a3']));
     const result = relaxIllegalVerticalMove('a2', 'a8', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'a2', to: 'a3' });
     expect(result).toBe(false);
@@ -1388,10 +1214,7 @@ describe('boundary-check: near-edge walk produces correct backup', () => {
     // a7=[1,0], a1=[7,0]. step=+1 (targetRow=7 > sourceRow=1).
     // Walk: a6(row2), a5(row3) — blocker. backRow = 3-1 = 2 → a6=[2,0].
     const execute = vi.fn();
-    const game = mockGame(
-      { a5: { type: 'r', color: 'b' } },
-      new Set(['a6']),
-    );
+    const game = mockGame({ a5: { type: 'r', color: 'b' } }, new Set(['a6']));
     const result = relaxIllegalVerticalMove('a7', 'a1', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'a7', to: 'a6' });
     expect(result).toBe(false);
@@ -1402,10 +1225,7 @@ describe('boundary-check: near-edge walk produces correct backup', () => {
     // Walk: f3=[5,5], e4=[4,4], d5=[3,3], c6=[2,2] — blocker.
     // back: row=2-(-1)=3, col=2-(-1)=3 → d5=[3,3].
     const execute = vi.fn();
-    const game = mockGame(
-      { c6: { type: 'p', color: 'b' } },
-      new Set(['d5']),
-    );
+    const game = mockGame({ c6: { type: 'p', color: 'b' } }, new Set(['d5']));
     const result = relaxIllegalDiagonalMove('g2', 'a8', 'ul', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'g2', to: 'd5' });
     expect(result).toBe(false);
@@ -1416,10 +1236,7 @@ describe('boundary-check: near-edge walk produces correct backup', () => {
     // Walk: c6=[2,2], d5=[3,3], e4=[4,4], f3=[5,5] — blocker.
     // back: row=5-1=4, col=5-1=4 → e4=[4,4].
     const execute = vi.fn();
-    const game = mockGame(
-      { f3: { type: 'p', color: 'b' } },
-      new Set(['e4']),
-    );
+    const game = mockGame({ f3: { type: 'p', color: 'b' } }, new Set(['e4']));
     const result = relaxIllegalDiagonalMove('b7', 'h1', 'dr', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'b7', to: 'e4' });
     expect(result).toBe(false);
@@ -1456,7 +1273,7 @@ describe('range-start offset (+1/-1): first step is past source, not on source',
         b1: { type: 'r', color: 'w' }, // piece at source — present in mock
         d1: { type: 'r', color: 'b' }, // blocker further along path
       },
-      new Set(['c1']),
+      new Set(['c1'])
     );
     const result = relaxIllegalHorizontalMove('b1', 'h1', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'b1', to: 'c1' });
@@ -1476,7 +1293,7 @@ describe('range-start offset (+1/-1): first step is past source, not on source',
         g1: { type: 'r', color: 'w' }, // piece at source
         e1: { type: 'r', color: 'b' }, // blocker
       },
-      new Set(['f1']),
+      new Set(['f1'])
     );
     const result = relaxIllegalHorizontalMove('g1', 'a1', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'g1', to: 'f1' });
@@ -1496,7 +1313,7 @@ describe('range-start offset (+1/-1): first step is past source, not on source',
         b2: { type: 'r', color: 'w' }, // piece at source
         b4: { type: 'r', color: 'b' }, // blocker
       },
-      new Set(['b3']),
+      new Set(['b3'])
     );
     const result = relaxIllegalVerticalMove('b2', 'b8', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'b2', to: 'b3' });
@@ -1516,7 +1333,7 @@ describe('range-start offset (+1/-1): first step is past source, not on source',
         b7: { type: 'r', color: 'w' }, // piece at source
         b5: { type: 'r', color: 'b' }, // blocker
       },
-      new Set(['b6']),
+      new Set(['b6'])
     );
     const result = relaxIllegalVerticalMove('b7', 'b1', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'b7', to: 'b6' });
@@ -1540,10 +1357,7 @@ describe('rectifyIllegalMoves routing: rowDiff/colDiff equality disambiguation',
     // Walk: e5(row3), e6(row2), e7(row1), e8(row0) — reaches target → loop exits, return true.
     // Add blocker at e6: backs up to e5. Result: false.
     const execute = vi.fn();
-    const game = mockGame(
-      { e6: { type: 'p', color: 'b' } },
-      new Set(['e5']),
-    );
+    const game = mockGame({ e6: { type: 'p', color: 'b' } }, new Set(['e5']));
     const result = rectifyIllegalMoves('e4', 'e8', 'r', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'e4', to: 'e5' });
     expect(result).toBe(false);
@@ -1557,10 +1371,7 @@ describe('rectifyIllegalMoves routing: rowDiff/colDiff equality disambiguation',
     // walk: d4(col3)—empty, c4(col2)—empty, b4(col1)—blocker → backup c4? No.
     // Let's put blocker at c4: walk d4 empty, c4 blocker, back=d4=[4,3].
     const execute = vi.fn();
-    const game = mockGame(
-      { c4: { type: 'p', color: 'b' } },
-      new Set(['d4']),
-    );
+    const game = mockGame({ c4: { type: 'p', color: 'b' } }, new Set(['d4']));
     const result = rectifyIllegalMoves('e4', 'a4', 'r', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'e4', to: 'd4' });
     expect(result).toBe(false);
@@ -1573,10 +1384,7 @@ describe('rectifyIllegalMoves routing: rowDiff/colDiff equality disambiguation',
     // Place blocker at e3: backs up to e4=source (row5-1=4=sourceRow) → self-guard, return true.
     // Place blocker at e2: backs up to e3.
     const execute = vi.fn();
-    const game = mockGame(
-      { e2: { type: 'p', color: 'b' } },
-      new Set(['e3']),
-    );
+    const game = mockGame({ e2: { type: 'p', color: 'b' } }, new Set(['e3']));
     const result = rectifyIllegalMoves('e4', 'e1', 'q', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'e4', to: 'e3' });
     expect(result).toBe(false);
@@ -1588,10 +1396,7 @@ describe('rectifyIllegalMoves routing: rowDiff/colDiff equality disambiguation',
     // Walk: e4(col4), f4(col5), g4(col6), h4(col7)=target → loop exits.
     // Place blocker at f4: backs up to e4.
     const execute = vi.fn();
-    const game = mockGame(
-      { f4: { type: 'p', color: 'b' } },
-      new Set(['e4']),
-    );
+    const game = mockGame({ f4: { type: 'p', color: 'b' } }, new Set(['e4']));
     const result = rectifyIllegalMoves('d4', 'h4', 'q', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'd4', to: 'e4' });
     expect(result).toBe(false);
@@ -1629,10 +1434,7 @@ describe('rectifyIllegalMoves routing: rowDiff/colDiff equality disambiguation',
     // Place blocker at c6=[2,2]: backs up to d5=source → self-guard → return true.
     // Place blocker at b7=[1,1]: backs up to c6=[2,2].
     const execute = vi.fn();
-    const game = mockGame(
-      { b7: { type: 'p', color: 'b' } },
-      new Set(['c6']),
-    );
+    const game = mockGame({ b7: { type: 'p', color: 'b' } }, new Set(['c6']));
     const result = rectifyIllegalMoves('d5', 'a8', 'b', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'd5', to: 'c6' });
     expect(result).toBe(false);
@@ -1642,10 +1444,7 @@ describe('rectifyIllegalMoves routing: rowDiff/colDiff equality disambiguation',
     // a1→h8: sourceIdx=[7,0], targetIdx=[0,7]. rowDiff=-7, colDiff=7 → 'ur'.
     // ur: rowStep=-1, colStep=+1. Blocker at f6=[2,5]: backs up to e5=[3,4].
     const execute = vi.fn();
-    const game = mockGame(
-      { f6: { type: 'p', color: 'b' } },
-      new Set(['e5']),
-    );
+    const game = mockGame({ f6: { type: 'p', color: 'b' } }, new Set(['e5']));
     const result = rectifyIllegalMoves('a1', 'h8', 'b', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'a1', to: 'e5' });
     expect(result).toBe(false);
@@ -1655,10 +1454,7 @@ describe('rectifyIllegalMoves routing: rowDiff/colDiff equality disambiguation',
     // a8→h1: sourceIdx=[0,0], targetIdx=[7,7]. rowDiff=7, colDiff=7 → 'dr'.
     // dr: rowStep=+1, colStep=+1. Blocker at g2=[6,6]: backs up to f3=[5,5].
     const execute = vi.fn();
-    const game = mockGame(
-      { g2: { type: 'p', color: 'b' } },
-      new Set(['f3']),
-    );
+    const game = mockGame({ g2: { type: 'p', color: 'b' } }, new Set(['f3']));
     const result = rectifyIllegalMoves('a8', 'h1', 'b', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'a8', to: 'f3' });
     expect(result).toBe(false);
@@ -1670,10 +1466,7 @@ describe('rectifyIllegalMoves routing: rowDiff/colDiff equality disambiguation',
     // dl: rowStep=+1, colStep=-1. Walk g7=[1,6], f6=[2,5], e5=[3,4], d4=[4,3] — blocker.
     // back: row=4-1=3, col=3-(-1)=4 → e5=[3,4].
     const execute = vi.fn();
-    const game = mockGame(
-      { d4: { type: 'p', color: 'b' } },
-      new Set(['e5']),
-    );
+    const game = mockGame({ d4: { type: 'p', color: 'b' } }, new Set(['e5']));
     const result = rectifyIllegalMoves('h8', 'a1', 'b', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'h8', to: 'e5' });
     expect(result).toBe(false);
@@ -1756,10 +1549,7 @@ describe('boundary-check: a-file (col=0) and h-file (col=7) are valid intermedia
     //
     // Document: place blocker just BEFORE h-file to confirm the backup math works near the edge.
     const execute = vi.fn();
-    const game = mockGame(
-      { h4: { type: 'p', color: 'b' } },
-      new Set(['g4']),
-    );
+    const game = mockGame({ h4: { type: 'p', color: 'b' } }, new Set(['g4']));
     // Blocker at h4 (col=7). backCol = 7-1 = 6 → g4=[4,6].
     const result = relaxIllegalHorizontalMove('a4', 'h4', game, execute);
     // Note: target IS h4. The while condition `newTarget !== target` becomes false when
@@ -1813,7 +1603,7 @@ describe('while-loop exit: distinguishing target-reached from stopper-exit', () 
     const execute = vi.fn();
     const game = mockGame(
       { f4: { type: 'p', color: 'b' } },
-      new Set(['e4']),  // f4 blocker backs up to e4
+      new Set(['e4']) // f4 blocker backs up to e4
     );
     const result = relaxIllegalHorizontalMove('a4', 'e4', game, execute);
     // a4=[4,0], e4=[4,4]. target=e4. Walk reaches e4 → loop exits without touching body.
@@ -1828,10 +1618,7 @@ describe('while-loop exit: distinguishing target-reached from stopper-exit', () 
     // With `||` mutation: continues to a5, backs up to a4, calls game.move({a1,a4}).
     // Original: returns true.
     const execute = vi.fn();
-    const game = mockGame(
-      { a5: { type: 'p', color: 'b' } },
-      new Set(['a4']),
-    );
+    const game = mockGame({ a5: { type: 'p', color: 'b' } }, new Set(['a4']));
     // a1=[7,0], a4=[4,0]. step=-1. Walk: a2(row6), a3(row5), a4(row4)=target.
     const result = relaxIllegalVerticalMove('a1', 'a4', game, execute);
     expect(result).toBe(true);
@@ -1843,10 +1630,7 @@ describe('while-loop exit: distinguishing target-reached from stopper-exit', () 
     // With `||` mutation: continues to d4, backs up to c3, calls game.move({a1,c3}).
     // Original: returns true.
     const execute = vi.fn();
-    const game = mockGame(
-      { d4: { type: 'p', color: 'b' } },
-      new Set(['c3']),
-    );
+    const game = mockGame({ d4: { type: 'p', color: 'b' } }, new Set(['c3']));
     const result = relaxIllegalDiagonalMove('a1', 'c3', 'ur', game, execute);
     expect(result).toBe(true);
     expect(game.move).not.toHaveBeenCalled();
@@ -1867,10 +1651,7 @@ describe('while-loop exit: distinguishing target-reached from stopper-exit', () 
   it('vertical: blocker between source and short target — finds blocker, backs up correctly', () => {
     // e1→e3 (short upward, step=-1). Walk: e2(row6) — blocker. backRow=6-(-1)=7 → e1=source → return true.
     const execute = vi.fn();
-    const game = mockGame(
-      { e2: { type: 'r', color: 'b' } },
-      new Set<string>(),
-    );
+    const game = mockGame({ e2: { type: 'r', color: 'b' } }, new Set<string>());
     const result = relaxIllegalVerticalMove('e1', 'e3', game, execute);
     expect(game.move).not.toHaveBeenCalled();
     expect(result).toBe(true);
@@ -1996,10 +1777,7 @@ describe('diagonalDirection: ConditionalExpression mutations in direction branch
     // dr: rowStep=+1, colStep=+1. From a1=[7,0]: first step row=8 → OOB. Returns true.
     // Test kills the ConditionalExpression mutation for 'dr' branch.
     const execute = vi.fn();
-    const game = mockGame(
-      { d4: { type: 'p', color: 'b' } },
-      new Set(['c3']),
-    );
+    const game = mockGame({ d4: { type: 'p', color: 'b' } }, new Set(['c3']));
     const result = relaxIllegalDiagonalMove('a1', 'h8', 'ur', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'a1', to: 'c3' });
     expect(result).toBe(false);
@@ -2017,10 +1795,7 @@ describe('diagonalDirection: ConditionalExpression mutations in direction branch
     // ul walk from h8=[0,7]: rowStep=-1 → row=-1 → OOB → return true.
     // Original 'dl': walk from h8, finds e5=[3,4] blocker, backs up to f6=[2,5].
     const execute = vi.fn();
-    const game = mockGame(
-      { e5: { type: 'p', color: 'b' } },
-      new Set(['f6']),
-    );
+    const game = mockGame({ e5: { type: 'p', color: 'b' } }, new Set(['f6']));
     const result = rectifyIllegalMoves('h8', 'a1', 'b', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'h8', to: 'f6' });
     expect(result).toBe(false);
@@ -2035,10 +1810,7 @@ describe('diagonalDirection: ConditionalExpression mutations in direction branch
     // ur from a8=[0,0]: rowStep=-1 → row=-1 → OOB. Returns true.
     // Test kills the `true && colDiff > 0` ConditionalExpression on line 215.
     const execute = vi.fn();
-    const game = mockGame(
-      { e4: { type: 'p', color: 'b' } },
-      new Set(['d5']),
-    );
+    const game = mockGame({ e4: { type: 'p', color: 'b' } }, new Set(['d5']));
     const result = relaxIllegalDiagonalMove('a8', 'h1', 'dr', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'a8', to: 'd5' });
     expect(result).toBe(false);
@@ -2049,10 +1821,7 @@ describe('diagonalDirection: ConditionalExpression mutations in direction branch
     // Confirms dl direction produces correct walk. Already covered above but via rectifyIllegalMoves;
     // this one uses the relaxIllegalDiagonalMove directly to confirm direction assignment.
     const execute = vi.fn();
-    const game = mockGame(
-      { e5: { type: 'p', color: 'b' } },
-      new Set(['f6']),
-    );
+    const game = mockGame({ e5: { type: 'p', color: 'b' } }, new Set(['f6']));
     const result = relaxIllegalDiagonalMove('h8', 'a1', 'dl', game, execute);
     expect(game.move).toHaveBeenCalledWith({ from: 'h8', to: 'f6' });
     expect(result).toBe(false);

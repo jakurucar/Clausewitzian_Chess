@@ -49,6 +49,6 @@ export function useGameEvents(rulesRef, pendingMoveRef) {
       // the component unmounts or handlers are re-registered.
       onGameOver._cancelFallback?.();
     };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playerName, gameId, playerColor, rulesRef, navigate]);
 }

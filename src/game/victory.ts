@@ -40,7 +40,7 @@ export function checkScores(
   game: { inCheck(): boolean },
   pieceCapabilities: PieceCapabilities,
   dualKingCapture: boolean,
-  onForceEnd: () => void,
+  onForceEnd: () => void
 ): void {
   if (move.captured) {
     // chess.js always returns move.captured in lowercase regardless of which side captured.
@@ -49,13 +49,13 @@ export function checkScores(
     //   black captures → uppercase key (piece belongs to white, toUpperCase converts it)
     // toUpperCase() here is intentional: it maps to the pieceCapabilities schema, not to
     // chess.js color semantics.
-    const cPiece = move.color === 'w'
-      ? move.captured.toLowerCase()
-      : move.captured.toUpperCase();
+    const cPiece = move.color === 'w' ? move.captured.toLowerCase() : move.captured.toUpperCase();
 
     scores.vcPieces += 1;
     if (!pieceCapabilities[cPiece as ChessPiece]) {
-      console.warn(`checkScores: no capability entry for captured piece '${cPiece}' — skipping material update`);
+      console.warn(
+        `checkScores: no capability entry for captured piece '${cPiece}' — skipping material update`
+      );
     } else {
       scores.vcMaterial += pieceCapabilities[cPiece as ChessPiece].value;
     }
@@ -73,10 +73,7 @@ export function checkScores(
   }
 }
 
-export function checkScoresPass(
-  scores: ScoreState,
-  game: { inCheck(): boolean },
-): void {
+export function checkScoresPass(scores: ScoreState, game: { inCheck(): boolean }): void {
   // After a pass move, chess.js switches the active side. game.inCheck() then reports
   // whether the OPPONENT (now the side to move) is in check. If the passer was already
   // applying check before passing, the position is unchanged and the check persists —
@@ -88,11 +85,7 @@ export function checkScoresPass(
   }
 }
 
-function isVCMet(
-  vc: VictoryCondition,
-  myScores: ScoreState,
-  oppScores: OppScores | null,
-): boolean {
+function isVCMet(vc: VictoryCondition, myScores: ScoreState, oppScores: OppScores | null): boolean {
   switch (vc) {
     case 'King Capture':
       return myScores.vcKing;
@@ -114,7 +107,7 @@ function isVCMet(
 export function checkAllVCs(
   myVCs: VictoryCondition[],
   myScores: ScoreState,
-  oppScores: OppScores | null,
+  oppScores: OppScores | null
 ): { vc: VictoryCondition; met: boolean }[] {
   return myVCs.map((vc) => ({ vc, met: isVCMet(vc, myScores, oppScores) }));
 }
@@ -122,7 +115,7 @@ export function checkAllVCs(
 export function showVictories(
   myVCs: VictoryCondition[],
   myScores: ScoreState,
-  oppScores: OppScores,
+  oppScores: OppScores
 ): VictoryResult {
   const allMyMet = myVCs.length > 0 && myVCs.every((vc) => isVCMet(vc, myScores, oppScores));
   const hasKC = myVCs.includes('King Capture');
@@ -138,7 +131,9 @@ export function showVictories(
 
   const theirVCs: VictoryCondition[] = oppScores.Conditions?.length
     ? oppScores.Conditions
-    : oppScores.Condition ? [oppScores.Condition] : [];
+    : oppScores.Condition
+      ? [oppScores.Condition]
+      : [];
   const oppMyScores: ScoreState = {
     vcKing: oppScores.KINGCAPTURE,
     vcChecks: oppScores.THREECHECK,
@@ -153,7 +148,8 @@ export function showVictories(
     Condition: myVCs[0],
   };
 
-  const allTheirMet = theirVCs.length > 0 && theirVCs.every((vc) => isVCMet(vc, oppMyScores, theirOppScores));
+  const allTheirMet =
+    theirVCs.length > 0 && theirVCs.every((vc) => isVCMet(vc, oppMyScores, theirOppScores));
   const theirHasKC = theirVCs.includes('King Capture');
 
   let theirOutcome: 'TOTAL VICTORY!!!' | 'VICTORY!' | 'NO Victory!';

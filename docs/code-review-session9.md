@@ -52,12 +52,12 @@ that is below acceptable for a live game.
 
 - **Line 215 / 219 — `isThreatening` logic is inverted relative to its name.**
   The function iterates `allTheirMoves` but checks `m.from === currSquare`. `m.from`
-  is the *source* square of a move by the opponent. This tests whether the opponent can
-  move *from* the square being evaluated — which is only true if the opponent has a piece
+  is the _source_ square of a move by the opponent. This tests whether the opponent can
+  move _from_ the square being evaluated — which is only true if the opponent has a piece
   on that square. Combined with the capture flag check (`c` or `e`), this detects
   "opponent piece on currSquare is threatening to capture something". That is fine, but
   the name says `isThreatening` (a square is threatening), while what it actually computes
-  is "an opponent piece *at* currSquare has a capture available". The visibility
+  is "an opponent piece _at_ currSquare has a capture available". The visibility
   consequence is that a revealed square is one from which the opponent can capture, not
   one that is covered by an opponent piece. Whether this matches behavior-specs.md is
   worth confirming — the name mismatch is a maintenance landmine regardless.
@@ -65,7 +65,7 @@ that is below acceptable for a live game.
 **Landmines**
 
 - **Line 123 — `viewRange` check uses Chebyshev distance but the check is `xDist <=
-  viewRange && yDist <= viewRange`.**  This is already Chebyshev, which is fine — but it
+viewRange && yDist <= viewRange`.** This is already Chebyshev, which is fine — but it
   is not Euclidean or Manhattan. Any future designer who assumes a "circle" of visibility
   will be surprised. No comment explains the choice.
 
@@ -101,7 +101,7 @@ correct.
   (`p`, `r`, etc.). The comparison `sourceType.toLowerCase() === frictionKey` normalizes
   both to lowercase, so this works — but then line 72 does
   `pieceCapabilities[sourceType.toUpperCase()]` to look up the caps. For black pieces,
-  `sourceType` was *already* lowercase, so `toUpperCase()` gives `'P'`, `'R'`, etc., which
+  `sourceType` was _already_ lowercase, so `toUpperCase()` gives `'P'`, `'R'`, etc., which
   are the white-piece keys. `pieceCapabilitiesDefault` stores both cases separately
   (`P` and `p` with identical values), so this accidentally works with the default caps.
   If custom `pieceCapabilities` are passed that only define uppercase keys, this still
@@ -128,7 +128,7 @@ rather than returning a default — that is the right behavior for an invalid pi
 `VALID_PIECES` but not in the caller's custom `caps` object — `caps[piece]` would be
 `undefined`, and the return type is `PieceCapability`, not `PieceCapability | undefined`.
 TypeScript would catch this in strict mode if callers type-check the return, but
-callers blindly access `.friction`, `.value`, etc. on the result.  If custom
+callers blindly access `.friction`, `.value`, etc. on the result. If custom
 `pieceCapabilities` from the server omit a standard piece key, this is a crash.
 
 ---
@@ -139,7 +139,7 @@ callers blindly access `.friction`, `.value`, etc. on the result.  If custom
 
 - **Lines 41–73 — `relaxIllegalHorizontalMove` and `relaxIllegalVerticalMove` share a
   structural bug: the stopper loop terminates at `stopper < 8` but `stopper` is only
-  incremented when no blocker is found.**  If all 8 squares in a rank/file are empty
+  incremented when no blocker is found.** If all 8 squares in a rank/file are empty
   (which is impossible in a real game but possible if the function is called incorrectly),
   the loop runs 8 iterations and returns `true` (no move executed). This is harmless in
   practice but the termination condition is misleading — it protects against infinite
@@ -207,7 +207,7 @@ callers blindly access `.friction`, `.value`, etc. on the result.  If custom
 
 - **`showVictories` — Lines 99–103: `Most Material` comparison is asymmetric.**
   For `theirOutcome` with `Most Material`, the comparison is `oppScores.MATERIAL >
-  myScores.vcMaterial`. But `oppScores.MATERIAL` is the opponent's *captured* material
+myScores.vcMaterial`. But `oppScores.MATERIAL` is the opponent's _captured_ material
   total, not their net material advantage. The same comparison structure applies to
   `myOutcome` (line 77–78). If both players have `Most Material` as their VC, and the
   game ends exactly tied, neither wins (both get `NO Victory!`). This is a design
@@ -234,6 +234,7 @@ acknowledged in the MEMORY.md, but the risk level has not been fully assessed.
 - **Lines 55–69 — Pass move depends on THREE private fields: `_epSquare`, `_halfMoves`,
   `_turn`.** These are chess.js internals with no guaranteed stability. The save/restore
   pattern is correct in intent but:
+
   1. If chess.js renames `_epSquare` to `_enPassantSquare` (plausible in a semver-minor),
      the save captures `undefined`, and the restore writes `undefined` back. No error is
      thrown. En-passant availability silently breaks for all moves following a pass.
@@ -385,7 +386,7 @@ any deployment.
 - **Line 284–285 — `pendingInvites[matched] = userId`** in the quickmatch handler
   records the match as a pending invite. But if the matched player's `inviteaccepted`
   or `invitedenied` fires, it deletes `pendingInvites[socket.userId]` (line 241/249).
-  For quickmatch, `socket.userId` is the *matchee*, not the person in the queue. The
+  For quickmatch, `socket.userId` is the _matchee_, not the person in the queue. The
   delete targets the correct key. This is correct but the asymmetry is subtle enough
   to be a maintenance risk.
 

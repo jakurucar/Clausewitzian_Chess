@@ -23,7 +23,8 @@ async function setupMakeOneMoveAndResign(alice: Page, bob: Page): Promise<void> 
   // Make one move via Alice (white, TEST_COLOR=inviter pins Alice as white)
   // to get a non-empty moveHistory for the replay viewer.
   const moved = await alice.evaluate(() => {
-    const fn = (window as unknown as { __onPieceDrop?: (f: string, t: string) => boolean }).__onPieceDrop;
+    const fn = (window as unknown as { __onPieceDrop?: (f: string, t: string) => boolean })
+      .__onPieceDrop;
     return fn ? fn('a2', 'a3') : false;
   });
   // If Alice isn't white the move won't apply; that's fine, we just need the
@@ -61,7 +62,10 @@ test('C26-02: scores section shows "Your scores" and "Opponent scores"', async (
   await expect(alice.locator('.mo-card').getByText('Your scores')).toBeVisible({ timeout: 5_000 });
 });
 
-test('C26-03: resign labels preserved — "You resigned." / "Opponent resigned."', async ({ alice, bob }) => {
+test('C26-03: resign labels preserved — "You resigned." / "Opponent resigned."', async ({
+  alice,
+  bob,
+}) => {
   await setupAndResign(alice, bob);
   await expect(alice.locator('.mo-card h2')).toHaveText('You resigned.', { timeout: 5_000 });
   await expect(bob.locator('.mo-card h2')).toHaveText('Opponent resigned.', { timeout: 5_000 });
@@ -140,7 +144,10 @@ test('C8-01: Download PGN triggers a file download with .pgn extension', async (
   expect(download.suggestedFilename()).toMatch(/clausewitzian.*\.pgn$/);
 });
 
-test('C8-02: Download JSON triggers a file download with .json extension', async ({ alice, bob }) => {
+test('C8-02: Download JSON triggers a file download with .json extension', async ({
+  alice,
+  bob,
+}) => {
   await setupAndResign(alice, bob);
 
   const [download] = await Promise.all([

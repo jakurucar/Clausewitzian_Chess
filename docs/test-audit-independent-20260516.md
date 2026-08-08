@@ -1,4 +1,5 @@
 # Independent Test Suite Audit — Clausewitzian Chess
+
 **Reviewer:** /tester (Senior QA, adversarial perspective)
 **Date:** 2026-05-16
 **Method:** Fresh read of all source and test files. No prior review documents consulted.
@@ -23,6 +24,7 @@ The suite has improved substantially in scope. Coverage numbers look excellent, 
 ### `game/fog.ts` — Grade: A−
 
 **What's good:**
+
 - 215 tests, 2,486 lines. Exhaustive boundary coverage.
 - squareToGridIndex round-trip for all 64 squares.
 - Castling-rights stripping documented and tested.
@@ -31,6 +33,7 @@ The suite has improved substantially in scope. Coverage numbers look excellent, 
 - Mutation survivors argued as equivalent — plausible.
 
 **Real gaps:**
+
 - `getVisibleGrid` monotonicity property uses limited piece density — not realistic board coverage.
 - No test for the Chebyshev vs. Euclidean viewRange distinction. A switch from `<=` to Euclidean distance would break fog without a test catching it.
 - `getMoves` with castling: verifies castling moves absent, but doesn't verify downstream fog visibility differs when castling IS considered.
@@ -40,6 +43,7 @@ The suite has improved substantially in scope. Coverage numbers look excellent, 
 ### `game/friction.ts` — Grade: A
 
 **What's good:**
+
 - 78 tests, seeded `_frictionRandom` for determinism, instance isolation confirmed across 3 simultaneous states.
 - Source bug fixed (`toUpperCase` for black pieces) and verified at unit AND integration level.
 - getFrictionPieceByVal invalid runtime value documents the non-null assertion risk.
@@ -51,12 +55,14 @@ The suite has improved substantially in scope. Coverage numbers look excellent, 
 ### `game/victory.ts` — Grade: A
 
 **What's good:**
+
 - 116 tests. 100% mutation score (Stryker confirmed). Gold standard.
 - Both branches of every ternary covered including previously-uncovered line 103.
 - checkScores accumulation, simultaneous capture+check, checkScoresPass negative assertions solid.
 - Zero vacuous tests found.
 
 **Real gaps:**
+
 - showVictories tie behavior documented in test names but not in behavior-specs.md. A student adding a tie-breaker could break the test without realizing they're changing a design decision.
 
 ---
@@ -64,12 +70,14 @@ The suite has improved substantially in scope. Coverage numbers look excellent, 
 ### `game/rectify.ts` — Grade: A−
 
 **What's good:**
+
 - 75 tests, 100% all coverage metrics.
 - Dead `pieceType` parameter documented via assertion test.
 - Rook non-H/V console.error branch tested.
 - Double-block scenario covered.
 
 **Real gaps:**
+
 - All tests use a mocked `game` adapter. If `rectifyIllegalMoves` is called in production with the real rules engine, behavior could differ — particularly around `game.move()` returning null vs. throwing.
 - No integration test driving `rectifyIllegalMoves` through the actual Play.jsx code path.
 
@@ -85,12 +93,14 @@ The suite has improved substantially in scope. Coverage numbers look excellent, 
 ### `lib/clausewitzian-rules.ts` — Grade: A−
 
 **What's good:**
+
 - 172 tests. Private API canary tests (`_epSquare`, `_halfMoves`, `_turn`, `_moves`, `_makeMove`).
 - forceEnd(), load(), reset(), set_move_number() all tested.
 - pass×check×move-counter interactions including catch-branch.
 - EP square preservation via pass tested.
 
 **Real gaps:**
+
 - `moves({verbose: true})`: tests pass today, but this may exercise the standard chess.js `move()` path rather than the `_makeMove` pseudo-legal path. A regression where `_makeMove` stops updating history would not break this test.
 - `move({promotion: 'k'})` returning null: fragile single-point canary — if chess.js changes validation, this is the only guard.
 
@@ -101,6 +111,7 @@ The suite has improved substantially in scope. Coverage numbers look excellent, 
 **What's good:** Fast/slow split correct (3.5s fast suite). Near-promotion depth-2 anchor hardcoded. Kings-only symmetry test added. `perftNoPass` equality assertion genuine.
 
 **Real gaps:**
+
 - Mid-game depth-3 anchor has `// TO BE FILLED` comment — it's a self-referential consistency check (two runs equal each other), not a true regression anchor. A 1000-node deviation passes.
 - No depth-3 test from a position with active captures in the fast suite.
 
@@ -134,17 +145,19 @@ Best integration test in the suite. FEN parity after moves, Bob's visible FEN ve
 
 If `useGameEvents.js` changes (move application order, new guard added, bug introduced), these tests do not detect it because they never import or exercise the actual hook. This is the definition of a test that executes code without testing it.
 
-The 10 tests are well-structured *as unit tests of the copy* — the copy-vs-reality gap is the fatal flaw. Either mount the hook with React Testing Library, or export the handler factory from `useGameEvents.js` and import it directly.
+The 10 tests are well-structured _as unit tests of the copy_ — the copy-vs-reality gap is the fatal flaw. Either mount the hook with React Testing Library, or export the handler factory from `useGameEvents.js` and import it directly.
 
 ---
 
 ## Property-Based Tests — Grade: B−
 
 **Genuinely property-based (real generative exploration):**
+
 - Property 1: squareToGridIndex ↔ gridIndexToSquare over all 64 (i,j) pairs. Real.
 - Property 6b: move+undo over all 20 legal starting moves. Real.
 
 **Parameterized tests wearing fast-check costume:**
+
 - Property 6a: `fc.constant(null)` with `numRuns: 1`. One input, one run. This is a single unit test. `fc.constant(null)` produces one value.
 - Properties 2, 7, 8, 9, 11: `fc.constantFrom(...)` over 5 known FENs / 6 piece pairs / 4 conditions. These exhaust the space immediately — no generative exploration.
 
@@ -157,6 +170,7 @@ The 10 tests are well-structured *as unit tests of the copy* — the copy-vs-rea
 **victory.ts: A** — 100% mutation score. Every boundary condition has a catching test.
 
 **fog.ts: B−** — 21 survivors argued as equivalent. Several are debatable:
+
 - `jammingValue > maxJamming` vs `>=`: updating max with equal value is idempotent, but means no test exercises equal-jamming boundary behavior for a third piece's visibility.
 - Flag conditions (`'c'` vs `""`): the null-attackedPiece guard is the "real" check — but if chess.js changes how it encodes capture flags, the `flags.includes('c')` path is silently dead with no coverage.
 
@@ -167,24 +181,31 @@ The 10 tests are well-structured *as unit tests of the copy* — the copy-vs-rea
 ## E2E Tests — Per Spec
 
 ### `setup.spec.ts` — Grade: A− (38 tests)
+
 Comprehensive. Budget enforcement, marks consensus, Game Settings modal tabs, Quit Setup, color detection all covered. Minor gap: no test that Game Settings changes actually enforce at game-end (e.g., changing maxTurns to 3 actually ends the game at turn 3).
 
 ### `login-lobby.spec.ts` — Grade: A− (26 tests)
+
 Solid. Invite flow, rescind, quick match, duplicate name rejection all tested with real assertions.
 
 ### `game-mechanics.spec.ts` — Grade: B+ (17 tests)
+
 Unique username suffix pattern is smart — prevents server state collisions. Friction seeding and PGN replay tests are strong.
 
 ### `king-capture.spec.ts` — Grade: C+ (2 tests)
+
 Only white-captures-black tested. No reverse (black captures white king). No dual-king scenario. No scores-display verification. Core happy path passes but coverage is thin for a high-risk regression path.
 
 ### `spectator.spec.ts` — Grade: C (7 tests)
+
 Game appears in rail, clicking card features it — these work. But no test verifies the spectator's board state is actually correct. A spectator seeing the wrong FEN would not be caught.
 
 ### `game-play.spec.ts` — Grade: C+ (23 tests)
+
 Improvement from D but still incomplete.
 
 The 4 new "real piece moves" tests:
+
 - Test 1 (`hook exposed`): calls hookDrop on empty square `h4→h5`, asserts returns false. Verifies hook exists. Does not test a real move.
 - Test 2 (`waiting player blocked`): good.
 - Test 3 (`turn counter via Pass`): uses Pass button, not hookDrop. Valuable P-05 regression guard, not a real piece move.
@@ -193,7 +214,9 @@ The 4 new "real piece moves" tests:
 **Single biggest remaining gap:** No test fires `hookDrop` with an actual piece and verifies the opponent's board updates.
 
 ### `error-flows.spec.ts` — Grade: B− (9 tests)
+
 The 3 previously-vacuous tests improved:
+
 - Duplicate name: real assertion (Bob blocked, Alice unaffected). ✓
 - XSS: always evaluates `window.__xss`, always checks innerHTML if login succeeds. ✓
 - Long name: still conditional escape path. If server accepts 500-char name and `getByText(/^A+$/).first()` matches nothing, `displayedName?.length ?? 0 === 0 < 500` passes. Better than before but still has an escape.
@@ -211,13 +234,13 @@ The 3 previously-vacuous tests improved:
 
 ## DoD Verification
 
-| Criterion | Status | Evidence |
-|---|---|---|
-| ~360 new tests, count ≥ 1,090 | Partial | 895 unit + 114 E2E = 1,009. Short of 1,095 target. |
-| All unit modules ≥ 99% coverage | Met | game/ and lib/ both 100% branch. |
+| Criterion                                                             | Status  | Evidence                                                                                                     |
+| --------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------ |
+| ~360 new tests, count ≥ 1,090                                         | Partial | 895 unit + 114 E2E = 1,009. Short of 1,095 target.                                                           |
+| All unit modules ≥ 99% coverage                                       | Met     | game/ and lib/ both 100% branch.                                                                             |
 | E2E real piece move + fog + king-capture + spectator passing, 0 skips | Partial | king-capture passes (2), spectator passes (7). Real piece move: hook-exists test only. 1 skip (headed-only). |
-| Integration layer exists and passes | Met | 4 integration files, 55 tests, all passing. |
-| Stryker 0 survivors in victory.ts + fog.ts | Partial | victory.ts: 0 ✓. fog.ts: 21 claimed-equivalent survivors. |
+| Integration layer exists and passes                                   | Met     | 4 integration files, 55 tests, all passing.                                                                  |
+| Stryker 0 survivors in victory.ts + fog.ts                            | Partial | victory.ts: 0 ✓. fog.ts: 21 claimed-equivalent survivors.                                                    |
 
 ---
 
@@ -235,19 +258,19 @@ The 3 previously-vacuous tests improved:
 
 ## Final Grade Summary
 
-| Layer | Grade |
-|---|---|
-| fog.ts unit | A− |
-| friction.ts unit | A |
-| victory.ts unit | A |
-| rectify.ts unit | A− |
-| piece-config.ts unit | A |
-| clausewitzian-rules.ts unit | A− |
-| perft.test.ts | B+ |
-| Property-based | B− |
-| Integration layer | B (useGameEvents dragging it down) |
-| E2E overall | B− |
-| Mutation testing | B+ |
-| **Overall** | **B+** |
+| Layer                       | Grade                              |
+| --------------------------- | ---------------------------------- |
+| fog.ts unit                 | A−                                 |
+| friction.ts unit            | A                                  |
+| victory.ts unit             | A                                  |
+| rectify.ts unit             | A−                                 |
+| piece-config.ts unit        | A                                  |
+| clausewitzian-rules.ts unit | A−                                 |
+| perft.test.ts               | B+                                 |
+| Property-based              | B−                                 |
+| Integration layer           | B (useGameEvents dragging it down) |
+| E2E overall                 | B−                                 |
+| Mutation testing            | B+                                 |
+| **Overall**                 | **B+**                             |
 
 The jump from B− to B+ is real and earned. The suite now has genuine integration coverage, real property tests (at least some), mutation testing on the two most critical modules, and the isFrictionBlocked source bug fixed and verified. The remaining issues are all fixable — finishing work, not architectural rework.

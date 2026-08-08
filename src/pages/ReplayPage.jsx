@@ -32,7 +32,9 @@ export default function ReplayPage() {
         setStatus(err?.code === 'notfound' ? 'notfound' : 'error');
       });
 
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [gameId]);
 
   return (
@@ -53,7 +55,8 @@ export default function ReplayPage() {
             <div className="rp-state__code">404</div>
             <div className="rp-state__text">Game not found.</div>
             <div className="rp-state__sub">
-              Game ID <code className="cw-mono">{gameId}</code> doesn't exist or hasn't been recorded.
+              Game ID <code className="cw-mono">{gameId}</code> doesn't exist or hasn't been
+              recorded.
             </div>
           </div>
         )}
@@ -70,9 +73,7 @@ export default function ReplayPage() {
             <header className="rp-header">
               <span className="cw-eyebrow">Replay</span>
               <h1 className="rp-header__title">
-                {game.players?.white ?? 'White'}{' '}
-                <em>vs</em>{' '}
-                {game.players?.black ?? 'Black'}
+                {game.players?.white ?? 'White'} <em>vs</em> {game.players?.black ?? 'Black'}
               </h1>
               <span className="rp-header__id cw-mono cw-fg-3">{gameId}</span>
             </header>

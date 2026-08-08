@@ -6,17 +6,17 @@
 
 ## Tool Allocation
 
-| Test Category | Tool | Notes |
-|---|---|---|
-| Login, lobby, invite, resign | Playwright DOM assertions | Already working |
-| Setup click-to-place | Playwright DOM assertions | Already working |
-| Setup drag-cancel | Playwright `dispatchEvent` pointer events | Fix the event model; don't add a tool |
-| King-capture drag (currently skipped) | Playwright `dispatchEvent` after one-off diagnosis | See Action 1 below |
-| Fog logic correctness | Vitest unit tests on `getVisibleGrid()` | Logic layer is testable without pixels |
-| Fog rendering regression (CSS) | `toHaveScreenshot()` baselines, one per player view | Catches regressions; see Key Risk |
-| Fog semantic correctness | `toHaveScreenshot()` + human review on nightly run | Not computer use |
-| Socket.io event timing | Playwright two-context | Already working |
-| Spectator view correctness | Playwright two-context | Already working |
+| Test Category                         | Tool                                                | Notes                                  |
+| ------------------------------------- | --------------------------------------------------- | -------------------------------------- |
+| Login, lobby, invite, resign          | Playwright DOM assertions                           | Already working                        |
+| Setup click-to-place                  | Playwright DOM assertions                           | Already working                        |
+| Setup drag-cancel                     | Playwright `dispatchEvent` pointer events           | Fix the event model; don't add a tool  |
+| King-capture drag (currently skipped) | Playwright `dispatchEvent` after one-off diagnosis  | See Action 1 below                     |
+| Fog logic correctness                 | Vitest unit tests on `getVisibleGrid()`             | Logic layer is testable without pixels |
+| Fog rendering regression (CSS)        | `toHaveScreenshot()` baselines, one per player view | Catches regressions; see Key Risk      |
+| Fog semantic correctness              | `toHaveScreenshot()` + human review on nightly run  | Not computer use                       |
+| Socket.io event timing                | Playwright two-context                              | Already working                        |
+| Spectator view correctness            | Playwright two-context                              | Already working                        |
 
 ---
 

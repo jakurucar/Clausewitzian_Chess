@@ -5,7 +5,9 @@ export default function GamePreviewLoop({ games }) {
   const [gameIdx, setGameIdx] = useState(0);
   const [moveIdx, setMoveIdx] = useState(0);
   const gameIdxRef = useRef(gameIdx);
-  useEffect(() => { gameIdxRef.current = gameIdx; }, [gameIdx]);
+  useEffect(() => {
+    gameIdxRef.current = gameIdx;
+  }, [gameIdx]);
 
   useEffect(() => {
     const id = setInterval(() => {
@@ -26,12 +28,7 @@ export default function GamePreviewLoop({ games }) {
 
   return (
     <div className="lg-preview" aria-hidden="true">
-      <Chessboard
-        position={fen}
-        allowDragging={false}
-        showBoardNotation={false}
-        boardWidth={320}
-      />
+      <Chessboard position={fen} allowDragging={false} showBoardNotation={false} boardWidth={320} />
     </div>
   );
 }

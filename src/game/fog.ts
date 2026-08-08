@@ -72,7 +72,14 @@ export function gridIndexToSquare(i: number, j: number): string {
 
 export function squareToGridIndex(sq: string): [number, number] {
   const fileMap: Record<string, number> = {
-    a: 1, b: 2, c: 3, d: 4, e: 5, f: 6, g: 7, h: 8,
+    a: 1,
+    b: 2,
+    c: 3,
+    d: 4,
+    e: 5,
+    f: 6,
+    g: 7,
+    h: 8,
   };
   if (!sq || !(sq[0] in fileMap)) {
     throw new RangeError(`squareToGridIndex: invalid square "${sq}"`);
@@ -102,7 +109,8 @@ export function getMoves(fen: string, color: 'w' | 'b'): InstanceType<typeof Mov
   try {
     const tempGame = new Chess(modifiedFen);
     const rawMoves: unknown = (tempGame as any)._moves({ legal: false });
-    if (!Array.isArray(rawMoves)) throw new Error('_moves() did not return an array — chess.js internal API changed');
+    if (!Array.isArray(rawMoves))
+      throw new Error('_moves() did not return an array — chess.js internal API changed');
     return (rawMoves as unknown[]).map((raw) => new Move(tempGame, raw as any));
   } catch (err) {
     console.warn(`getMoves: Chess() threw for FEN "${modifiedFen}":`, err);
@@ -115,7 +123,7 @@ export function runRangeTest(
   row: number,
   col: number,
   playerColor: 'white' | 'black',
-  pieceCapabilities: PieceCapabilities,
+  pieceCapabilities: PieceCapabilities
 ): [boolean, number] {
   let inRange = false;
   let maxJamming = 0;
@@ -159,7 +167,7 @@ export function isThreatening(
   theirMoves: InstanceType<typeof Move>[],
   currSquare: string,
   pieceCapabilities: PieceCapabilities,
-  game: { get(sq: string): { type: string; color: string } | null | undefined },
+  game: { get(sq: string): { type: string; color: string } | null | undefined }
 ): boolean {
   for (const m of theirMoves) {
     if (m.captured !== undefined) {
@@ -189,7 +197,7 @@ export function isThreatened(
   myMoves: InstanceType<typeof Move>[],
   currSquare: string,
   pieceCapabilities: PieceCapabilities,
-  game: { get(sq: string): { type: string; color: string } | null | undefined },
+  game: { get(sq: string): { type: string; color: string } | null | undefined }
 ): boolean {
   for (const m of myMoves) {
     if (m.captured !== undefined) {
@@ -213,7 +221,7 @@ export function getVisibleGrid(
   grid: string[][],
   playerColor: 'white' | 'black',
   pieceCapabilities: PieceCapabilities,
-  fen: string,
+  fen: string
 ): string[][] {
   const vGrid: string[][] = grid.map((rank) => [...rank]);
 
@@ -227,7 +235,10 @@ export function getVisibleGrid(
     tempGame = new Chess(fen);
   } catch (err) {
     /* v8 ignore next */
-    console.warn(`getVisibleGrid: Chess() threw for FEN "${fen}" — threat detection degraded:`, err);
+    console.warn(
+      `getVisibleGrid: Chess() threw for FEN "${fen}" — threat detection degraded:`,
+      err
+    );
     /* v8 ignore next */
     tempGame = { get: () => undefined };
   }
@@ -270,7 +281,7 @@ export function getVisibleGrid(
 export function getVisibleFEN(
   actualFEN: string,
   playerColor: 'white' | 'black',
-  pieceCapabilities: PieceCapabilities,
+  pieceCapabilities: PieceCapabilities
 ): string {
   const grid = fenToGrid(actualFEN);
   const vGrid = getVisibleGrid(grid, playerColor, pieceCapabilities, actualFEN);

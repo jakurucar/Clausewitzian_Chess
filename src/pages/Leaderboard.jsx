@@ -56,7 +56,9 @@ export default function Leaderboard() {
         if (!cancelled) setStatus('error');
       });
 
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   async function handleGameSearch(e) {
@@ -92,13 +94,21 @@ export default function Leaderboard() {
           <p style={{ color: 'var(--claret)', fontSize: 14 }}>
             Failed to load leaderboard. Check your connection and refresh.
           </p>
-          <Link className="cw-btn cw-btn--ghost cw-btn--sm" to="/lobby">Back to lobby</Link>
+          <Link className="cw-btn cw-btn--ghost cw-btn--sm" to="/lobby">
+            Back to lobby
+          </Link>
         </div>
       </div>
     );
   }
 
-  const { topPlayers = [], vcDistribution = [], humanVsAi = {}, fastestWins = [], recentGames = [] } = data;
+  const {
+    topPlayers = [],
+    vcDistribution = [],
+    humanVsAi = {},
+    fastestWins = [],
+    recentGames = [],
+  } = data;
 
   const maxVc = vcDistribution.reduce((m, d) => Math.max(m, d.count), 0) || 1;
 
@@ -113,7 +123,9 @@ export default function Leaderboard() {
             Clausewitzian Chess
           </span>
           <nav className="ldr-nav">
-            <Link className="cw-btn cw-btn--ghost cw-btn--sm" to="/lobby">Back to lobby</Link>
+            <Link className="cw-btn cw-btn--ghost cw-btn--sm" to="/lobby">
+              Back to lobby
+            </Link>
             <TutorialButton page="leaderboard" />
           </nav>
         </header>
@@ -129,10 +141,17 @@ export default function Leaderboard() {
               type="text"
               placeholder="Paste a game ID…"
               value={gameIdInput}
-              onChange={(e) => { setGameIdInput(e.target.value); setSearchError(null); }}
+              onChange={(e) => {
+                setGameIdInput(e.target.value);
+                setSearchError(null);
+              }}
               aria-label="Game ID"
             />
-            <button className="cw-btn cw-btn--primary cw-btn--sm" type="submit" disabled={searching || !gameIdInput.trim()}>
+            <button
+              className="cw-btn cw-btn--primary cw-btn--sm"
+              type="submit"
+              disabled={searching || !gameIdInput.trim()}
+            >
               {searching ? 'Searching…' : 'Go to replay'}
             </button>
           </form>
@@ -258,7 +277,9 @@ export default function Leaderboard() {
                   <tr key={g.gameId}>
                     <td>{g.white}</td>
                     <td>{g.black}</td>
-                    <td><WinnerBadge winner={g.winner} /></td>
+                    <td>
+                      <WinnerBadge winner={g.winner} />
+                    </td>
                     <td className="ldr-table__dur">{formatDuration(g.duration)}</td>
                     <td>
                       <Link className="cw-btn cw-btn--ghost cw-btn--sm" to={`/replay/${g.gameId}`}>

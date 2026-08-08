@@ -40,9 +40,30 @@ export default function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/login" element={<Login />} />
-          <Route path="/lobby" element={<RequireAuth><Lobby /></RequireAuth>} />
-          <Route path="/setup" element={<RequireAuth><Setup /></RequireAuth>} />
-          <Route path="/play" element={<RequireAuth><Play /></RequireAuth>} />
+          <Route
+            path="/lobby"
+            element={
+              <RequireAuth>
+                <Lobby />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="/setup"
+            element={
+              <RequireAuth>
+                <Setup />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="/play"
+            element={
+              <RequireAuth>
+                <Play />
+              </RequireAuth>
+            }
+          />
           <Route path="/spectator" element={<Spectator />} />
           <Route path="/replay/:gameId" element={<ReplayPage />} />
           <Route path="/leaderboard" element={<Leaderboard />} />

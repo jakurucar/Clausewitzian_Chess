@@ -12,7 +12,12 @@ export interface FrictionResult {
 export type FrictionPieceValue = 'Pawn' | 'Rook' | 'Bishop' | 'Knight' | 'Queen' | 'King';
 
 const chessPieces: Record<string, FrictionPieceValue> = {
-  p: 'Pawn', r: 'Rook', b: 'Bishop', n: 'Knight', q: 'Queen', k: 'King',
+  p: 'Pawn',
+  r: 'Rook',
+  b: 'Bishop',
+  n: 'Knight',
+  q: 'Queen',
+  k: 'King',
 };
 
 // _frictionRandom: overrideable RNG. Use setFrictionRandom() in tests (namespace imports
@@ -35,9 +40,11 @@ export function getNextFP(): FrictionPieceValue {
 }
 
 export function getFrictionPieceByVal(val: FrictionPieceValue): string {
-  const key = Object.keys(chessPieces).find(k => chessPieces[k] === val);
+  const key = Object.keys(chessPieces).find((k) => chessPieces[k] === val);
   if (key === undefined) {
-    throw new TypeError(`getFrictionPieceByVal: no chess key found for FrictionPieceValue "${val}"`);
+    throw new TypeError(
+      `getFrictionPieceByVal: no chess key found for FrictionPieceValue "${val}"`
+    );
   }
   return key;
 }
@@ -91,12 +98,13 @@ export class FrictionState {
     source: string,
     playerColor: 'white' | 'black',
     pieceCapabilities: PieceCapabilities,
-    game: { get(sq: string): { type: string; color: string } | null | undefined },
+    game: { get(sq: string): { type: string; color: string } | null | undefined }
   ): boolean {
     if (this.currentPiece === null) return false;
     const piece = game.get(source);
     if (!piece) return false;
-    const sourceType = playerColor === 'white' ? piece.type.toUpperCase() : piece.type.toLowerCase();
+    const sourceType =
+      playerColor === 'white' ? piece.type.toUpperCase() : piece.type.toLowerCase();
     const frictionKey = getFrictionPieceByVal(this.currentPiece);
     if (sourceType.toLowerCase() === frictionKey) {
       const fpCap = pieceCapabilities[sourceType as ChessPiece];
@@ -137,7 +145,7 @@ export function isFrictionBlocked(
   source: string,
   playerColor: 'white' | 'black',
   pieceCapabilities: PieceCapabilities,
-  game: { get(sq: string): { type: string; color: string } | null | undefined },
+  game: { get(sq: string): { type: string; color: string } | null | undefined }
 ): boolean {
   return _default.isFrictionBlocked(source, playerColor, pieceCapabilities, game);
 }
@@ -162,7 +170,7 @@ export function resolveFriction(
   pieceCapabilities: PieceCapabilities,
   game: GameWithMoves,
   intendedTo?: string,
-  state?: FrictionState,
+  state?: FrictionState
 ): FrictionResult {
   const frictionPiece = (state ?? _default).getCurrentFrictionPiece();
 
@@ -185,7 +193,10 @@ export function resolveFriction(
       return { outcome: 'blocked', frictionPiece };
     }
 
-    const pick = candidates[Math.min(Math.floor(_frictionRandom() * candidates.length), candidates.length - 1)];
+    const pick =
+      candidates[
+        Math.min(Math.floor(_frictionRandom() * candidates.length), candidates.length - 1)
+      ];
     return { outcome: 'deviated', actualMove: { from, to: pick.to }, frictionPiece };
   }
 

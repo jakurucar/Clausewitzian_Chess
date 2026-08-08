@@ -98,7 +98,9 @@ test.describe('C29: /replay/:gameId public route', () => {
     await expect(alice.locator('.rv-controls')).toBeVisible({ timeout: 8_000 });
   });
 
-  test('C29-03: /replay/:gameId is accessible without login (no auth redirect)', async ({ alice }) => {
+  test('C29-03: /replay/:gameId is accessible without login (no auth redirect)', async ({
+    alice,
+  }) => {
     // Navigate directly — no loginAs call. Should NOT redirect to /login.
     await alice.goto(`/replay/${TEST_GAME_ID}`);
     await expect(alice).not.toHaveURL('/login', { timeout: 5_000 });
@@ -125,18 +127,20 @@ async function hookDrop(
   from: string,
   to: string,
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  _promotion?: string,
+  _promotion?: string
 ): Promise<boolean> {
   try {
     const result = await page.evaluate(
       ([f, t]) => {
-        const fn = (window as unknown as {
-          __onPieceDrop?: (f: string, t: string) => boolean;
-        }).__onPieceDrop;
+        const fn = (
+          window as unknown as {
+            __onPieceDrop?: (f: string, t: string) => boolean;
+          }
+        ).__onPieceDrop;
         if (!fn) return null;
         return fn(f, t);
       },
-      [from, to] as const,
+      [from, to] as const
     );
     // Small settle to let the move emit → server commit → broadcast finish
     // before the next iteration polls turn state.
@@ -149,12 +153,7 @@ async function hookDrop(
 
 // ─── Replay engine ───────────────────────────────────────────────────────────
 
-type MoveExecutor = (
-  page: Page,
-  from: string,
-  to: string,
-  promotion?: string,
-) => Promise<boolean>;
+type MoveExecutor = (page: Page, from: string, to: string, promotion?: string) => Promise<boolean>;
 
 interface ReplayResult {
   completed: number;
@@ -173,9 +172,11 @@ interface ReplayResult {
 async function readFen(page: Page): Promise<string | null> {
   try {
     return await page.evaluate(() => {
-      const store = (window as unknown as {
-        __gameStore?: { getState: () => { actualFEN: string | null } };
-      }).__gameStore;
+      const store = (
+        window as unknown as {
+          __gameStore?: { getState: () => { actualFEN: string | null } };
+        }
+      ).__gameStore;
       return store?.getState().actualFEN ?? null;
     });
   } catch {
@@ -205,7 +206,7 @@ async function replayGame(
   alice: Page,
   bob: Page,
   moves: PgnMove[],
-  executeMove: MoveExecutor,
+  executeMove: MoveExecutor
 ): Promise<ReplayResult> {
   let completed = 0;
   let skipped = 0;
@@ -224,8 +225,14 @@ async function replayGame(
 
     // Bail if either client shows the game-over modal — kingcapture or
     // max-turns reached. No point grinding the rest of the PGN.
-    const aliceOver = await alice.locator('.mo-card').isVisible().catch(() => false);
-    const bobOver = await bob.locator('.mo-card').isVisible().catch(() => false);
+    const aliceOver = await alice
+      .locator('.mo-card')
+      .isVisible()
+      .catch(() => false);
+    const bobOver = await bob
+      .locator('.mo-card')
+      .isVisible()
+      .catch(() => false);
     if (aliceOver || bobOver) {
       endedEarly = true;
       endedAtPly = i;
@@ -316,7 +323,7 @@ async function replayGamePerfect(
   alice: Page,
   bob: Page,
   moves: PgnMove[],
-  executeMove: MoveExecutor,
+  executeMove: MoveExecutor
 ): Promise<{ total: number; executed: number; injected: number; fenMismatches: number }> {
   // chess.js tracks the "true" position as we apply each PGN move. We seed
   // it from the standard starting position because parsePgn already advanced
@@ -342,13 +349,17 @@ async function replayGamePerfect(
     const activePage = i % 2 === 0 ? alice : bob;
 
     // Bail if game-over modal opened (king capture or max turns).
-    const gameOver = await activePage.locator('.mo-card').isVisible().catch(() => false);
+    const gameOver = await activePage
+      .locator('.mo-card')
+      .isVisible()
+      .catch(() => false);
     if (gameOver) break;
 
     // Wait for it to be this player's turn.
     let isOurTurn = false;
     try {
-      await activePage.getByRole('button', { name: 'Pass turn' })
+      await activePage
+        .getByRole('button', { name: 'Pass turn' })
         .waitFor({ state: 'visible', timeout: 3_000 });
       isOurTurn = true;
     } catch {
@@ -429,8 +440,8 @@ test.describe('pgn-replay: TCEC S15 Superfinal Game 61 (Stockfish vs Lc0)', () =
     // eslint-disable-next-line no-console
     console.log(
       `[pgn-replay headless] completed=${result.completed} skipped=${result.skipped} ` +
-      `fenMismatches=${result.fenMismatches} endedEarly=${result.endedEarly} ` +
-      `endedAtPly=${result.endedAtPly}`,
+        `fenMismatches=${result.fenMismatches} endedEarly=${result.endedEarly} ` +
+        `endedAtPly=${result.endedAtPly}`
     );
 
     // The load-bearing assertion: FENs stayed in sync. Even if friction
@@ -455,7 +466,10 @@ test.describe('pgn-replay: TCEC S15 Superfinal Game 61 (Stockfish vs Lc0)', () =
    * every later SAN that depended on the rook being on b7. The test uses
    * whatever parsePgn returns; "total" is parsed plies, not 163.
    */
-  test('headless: perfect replay — injects correct FEN when moves are blocked', async ({ alice, bob }) => {
+  test('headless: perfect replay — injects correct FEN when moves are blocked', async ({
+    alice,
+    bob,
+  }) => {
     // 10 min — parsed-ply count × (execute + pass + inject + 50ms settle)
     // plus 30s for login + 32-piece setup. Generous to absorb friction.
     test.setTimeout(600_000);
@@ -467,7 +481,7 @@ test.describe('pgn-replay: TCEC S15 Superfinal Game 61 (Stockfish vs Lc0)', () =
     // eslint-disable-next-line no-console
     console.log(
       `[pgn-replay perfect] total=${result.total} executed=${result.executed} ` +
-      `injected=${result.injected} fenMismatches=${result.fenMismatches}`,
+        `injected=${result.injected} fenMismatches=${result.fenMismatches}`
     );
 
     // Core assertion: the board always reflects the real PGN. Both clients
@@ -479,6 +493,4 @@ test.describe('pgn-replay: TCEC S15 Superfinal Game 61 (Stockfish vs Lc0)', () =
     // The walk should cover most of the parsed PGN.
     expect(result.executed + result.injected).toBeGreaterThan(80);
   });
-
 });
-

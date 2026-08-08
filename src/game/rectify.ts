@@ -16,7 +16,7 @@ export function relaxIllegalPawnMove(
   source: string,
   target: string,
   game: GameAdapter,
-  executeMove: (move: MoveObject) => void,
+  executeMove: (move: MoveObject) => void
 ): boolean {
   const sourceIdx = squareToGridIndex(source);
   const targetIdx = squareToGridIndex(target);
@@ -28,9 +28,10 @@ export function relaxIllegalPawnMove(
   const newTarget = gridIndexToSquare(newTRowIdx, sourceIdx[1]);
 
   const rank = newTarget[1];
-  const moveSpec = (rank === '1' || rank === '8')
-    ? { from: source, to: newTarget, promotion: 'q' }
-    : { from: source, to: newTarget };
+  const moveSpec =
+    rank === '1' || rank === '8'
+      ? { from: source, to: newTarget, promotion: 'q' }
+      : { from: source, to: newTarget };
   const move = game.move(moveSpec);
   if (move) {
     executeMove(move as MoveObject);
@@ -43,15 +44,16 @@ export function relaxIllegalHorizontalMove(
   source: string,
   target: string,
   game: GameAdapter,
-  executeMove: (move: MoveObject) => void,
+  executeMove: (move: MoveObject) => void
 ): boolean {
   const sourceIdx = squareToGridIndex(source);
   const targetIdx = squareToGridIndex(target);
   const step = targetIdx[1] > sourceIdx[1] ? 1 : -1;
 
-  const colRange = step > 0
-    ? Array.from({ length: 7 - sourceIdx[1] }, (_, i) => sourceIdx[1] + 1 + i)
-    : Array.from({ length: sourceIdx[1] }, (_, i) => sourceIdx[1] - 1 - i);
+  const colRange =
+    step > 0
+      ? Array.from({ length: 7 - sourceIdx[1] }, (_, i) => sourceIdx[1] + 1 + i)
+      : Array.from({ length: sourceIdx[1] }, (_, i) => sourceIdx[1] - 1 - i);
 
   for (const col of colRange) {
     const sq = gridIndexToSquare(sourceIdx[0], col);
@@ -62,7 +64,10 @@ export function relaxIllegalHorizontalMove(
       const backSq = gridIndexToSquare(sourceIdx[0], backCol);
       if (backSq === source) return true;
       const move = game.move({ from: source, to: backSq });
-      if (move) { executeMove(move as MoveObject); return false; }
+      if (move) {
+        executeMove(move as MoveObject);
+        return false;
+      }
       return true;
     }
   }
@@ -74,15 +79,16 @@ export function relaxIllegalVerticalMove(
   source: string,
   target: string,
   game: GameAdapter,
-  executeMove: (move: MoveObject) => void,
+  executeMove: (move: MoveObject) => void
 ): boolean {
   const sourceIdx = squareToGridIndex(source);
   const targetIdx = squareToGridIndex(target);
   const step = targetIdx[0] > sourceIdx[0] ? 1 : -1;
 
-  const rowRange = step > 0
-    ? Array.from({ length: 7 - sourceIdx[0] }, (_, i) => sourceIdx[0] + 1 + i)
-    : Array.from({ length: sourceIdx[0] }, (_, i) => sourceIdx[0] - 1 - i);
+  const rowRange =
+    step > 0
+      ? Array.from({ length: 7 - sourceIdx[0] }, (_, i) => sourceIdx[0] + 1 + i)
+      : Array.from({ length: sourceIdx[0] }, (_, i) => sourceIdx[0] - 1 - i);
 
   for (const row of rowRange) {
     const sq = gridIndexToSquare(row, sourceIdx[1]);
@@ -93,7 +99,10 @@ export function relaxIllegalVerticalMove(
       const backSq = gridIndexToSquare(backRow, sourceIdx[1]);
       if (backSq === source) return true;
       const move = game.move({ from: source, to: backSq });
-      if (move) { executeMove(move as MoveObject); return false; }
+      if (move) {
+        executeMove(move as MoveObject);
+        return false;
+      }
       return true;
     }
   }
@@ -106,7 +115,7 @@ export function relaxIllegalDiagonalMove(
   target: string,
   direction: DiagonalDirection,
   game: GameAdapter,
-  executeMove: (move: MoveObject) => void,
+  executeMove: (move: MoveObject) => void
 ): boolean {
   const dirDeltas: Record<DiagonalDirection, [number, number]> = {
     ul: [-1, -1],
@@ -136,7 +145,10 @@ export function relaxIllegalDiagonalMove(
       const backSq = gridIndexToSquare(backRow, backCol);
       if (backSq === source) return true;
       const move = game.move({ from: source, to: backSq });
-      if (move) { executeMove(move as MoveObject); return false; }
+      if (move) {
+        executeMove(move as MoveObject);
+        return false;
+      }
       return true;
     }
   }
@@ -149,7 +161,7 @@ export function rectifyIllegalMoves(
   target: string,
   pieceType: string,
   game: GameAdapter,
-  executeMove: (move: MoveObject) => void,
+  executeMove: (move: MoveObject) => void
 ): boolean {
   const pt = pieceType.toLowerCase();
 
@@ -178,7 +190,9 @@ export function rectifyIllegalMoves(
     }
     // Stryker equivalent: string literal mutation (error message → '') does not affect return value.
     /* Stryker disable next-line StringLiteral -- message content irrelevant to return value */
-    console.error(`rectifyIllegalMoves: rook move ${source}→${target} is neither horizontal nor vertical`);
+    console.error(
+      `rectifyIllegalMoves: rook move ${source}→${target} is neither horizontal nor vertical`
+    );
     return true;
   }
 

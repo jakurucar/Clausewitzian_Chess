@@ -154,12 +154,7 @@ export interface ClientToServerEvents {
   playvsbot: (msg: { difficulty: BotDifficulty }) => void;
 
   /** Signal setup complete; provide starting FEN for force composition. */
-  readyup: (msg: {
-    userId: string;
-    gameId: string;
-    startFEN?: string;
-    readyup?: boolean;
-  }) => void;
+  readyup: (msg: { userId: string; gameId: string; startFEN?: string; readyup?: boolean }) => void;
 
   /** Resign the current game. */
   resign: (msg: { userId: string; gameId: string }) => void;
@@ -230,11 +225,7 @@ export interface ClientToServerEvents {
   comparescores: (msg: { userId: string; gameId: string; [key: string]: unknown }) => void;
 
   /** Report a clock expiry (server re-validates remaining time). */
-  flag: (msg: {
-    userId: string;
-    gameId: string;
-    color?: PlayerColor;
-  }) => void;
+  flag: (msg: { userId: string; gameId: string; color?: PlayerColor }) => void;
 
   /** Send end-of-game scores for server-side validation and relay. */
   sendscores: (msg: {
@@ -252,10 +243,7 @@ export interface ClientToServerEvents {
   spectatorLeave: (msg: { gameId?: string }) => void;
 
   /** Send a spectator emoji reaction. */
-  spectatorreact: (msg: {
-    gameId: string;
-    emoji: '😮' | '👏' | '🔥' | '😬' | '♟' | '🤯';
-  }) => void;
+  spectatorreact: (msg: { gameId: string; emoji: '😮' | '👏' | '🔥' | '😬' | '♟' | '🤯' }) => void;
 
   /** Report a king capture (client-side detection; server validates). */
   kingcapture: (msg: {
@@ -306,12 +294,7 @@ export interface ServerToClientEvents {
   gameupdate: (msg: { gameId: string; moveCount: number; maxTurns: number | null }) => void;
 
   /** A player is ready; carries the starting FEN for that player's side. */
-  readyup: (msg: {
-    userId: string;
-    gameId: string;
-    startFEN?: string;
-    readyup?: boolean;
-  }) => void;
+  readyup: (msg: { userId: string; gameId: string; startFEN?: string; readyup?: boolean }) => void;
 
   /** Game has started; carries full game context for both players. */
   gamestart: (msg: {
@@ -414,28 +397,21 @@ export interface ServerToClientEvents {
   }) => void;
 
   /** Requested bot difficulty was unavailable; downgraded to fallback. */
-  botDifficultyDowngraded: (msg: {
-    requested: string;
-    actual: string;
-    reason: string;
-  }) => void;
+  botDifficultyDowngraded: (msg: { requested: string; actual: string; reason: string }) => void;
 
   /** Spectator reaction emoji broadcast to the game room. */
-  spectatorreact: (msg: {
-    from: string;
-    emoji: string;
-    gameId: string;
-    ts: number;
-  }) => void;
+  spectatorreact: (msg: { from: string; emoji: string; gameId: string; ts: number }) => void;
 
   /** List of all active games sent to a newly-joined spectator. */
-  activeGamesList: (games: Array<{
-    id: string;
-    users: GameUsers;
-    moveCount: number;
-    maxTurns: number | null;
-    startedAt: number;
-  }>) => void;
+  activeGamesList: (
+    games: Array<{
+      id: string;
+      users: GameUsers;
+      moveCount: number;
+      maxTurns: number | null;
+      startedAt: number;
+    }>
+  ) => void;
 
   /** Full spectator state snapshot for a specific game. */
   spectatorState: (msg: {

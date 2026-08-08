@@ -1,4 +1,5 @@
 # Matriarchy Brief: Independent Test Audit — Clausewitzian Chess
+
 **Structure:** /matriarchy (Facilitator + Clan agents + Elder)
 **Date:** 2026-05-16
 **Source:** docs/test-audit-independent-20260516.md
@@ -9,7 +10,7 @@
 
 ---
 
-**Craft** | *Technical correctness — what the tests actually guard*
+**Craft** | _Technical correctness — what the tests actually guard_
 
 **Position:** The unit layer is genuinely strong. victory.ts at 100% mutation score, clausewitzian-rules.ts with private-API canary tests, and the pipeline integration test are all examples of tests written to catch real bugs. However, the useGameEvents tests are a structural mistake: they test a hand-rolled copy of the handler. If `useGameEvents.js` changes, those 10 tests never know. A D-grade component sitting in the middle of the integration layer is a gap that looks covered but isn't.
 
@@ -19,9 +20,9 @@
 
 ---
 
-**Care** | *EduCATE students — top HS / freshman-junior college — who will submit PRs*
+**Care** | _EduCATE students — top HS / freshman-junior college — who will submit PRs_
 
-**Position:** From the student maintainer's perspective, the most dangerous gaps are in integration and E2E. A student who breaks Alice↔Bob sync gets a failing pipeline.integration test — good. A student whose fog regression returns an empty board passes the fog-integration tests — not good. Tests should tell students *what broke and why*.
+**Position:** From the student maintainer's perspective, the most dangerous gaps are in integration and E2E. A student who breaks Alice↔Bob sync gets a failing pipeline.integration test — good. A student whose fog regression returns an empty board passes the fog-integration tests — not good. Tests should tell students _what broke and why_.
 
 **What must not be lost:** Test readability as curriculum documentation. The clausewitzian-rules.ts canary tests serve as documentation that private API usage is intentional. This pattern should be preserved and extended.
 
@@ -29,7 +30,7 @@
 
 ---
 
-**Horizon** | *Second-order effects — 2 years out*
+**Horizon** | _Second-order effects — 2 years out_
 
 **Position:** The suite reveals an asymmetry that will grow: the game logic layer (895 tests) is thoroughly tested; app.js (869 lines, 0 tests) is not. As students add socket events, they have no test safety net. Every session that improves game logic tests without touching app.js makes the imbalance harder to close.
 
@@ -39,7 +40,7 @@
 
 ---
 
-**Boundary** | *Risk — what could cause a live game to fail silently*
+**Boundary** | _Risk — what could cause a live game to fail silently_
 
 **Position:** Three gaps have production-failure potential: (1) Score panel vacuous test — a bug breaking score display passes every test. (2) App.js auth gap — any socket can emit `resign` or `gameover` for any game; no test guards this. (3) Fog-integration positive assertion gap — getVisibleFEN returning an empty board passes all tests. The auth gap is highest risk because it's exploitable via browser dev console.
 
@@ -49,7 +50,7 @@
 
 ---
 
-**Falsification** | *Why might these findings NOT be as serious as presented?*
+**Falsification** | _Why might these findings NOT be as serious as presented?_
 
 **Challenges:**
 
@@ -61,7 +62,7 @@
 
 ---
 
-**The Elder** | *Long horizon, accumulated wisdom*
+**The Elder** | _Long horizon, accumulated wisdom_
 
 **What the past tells us:** Every project that defers server-side testing pays compound interest debt. App.js is 869 lines today. In 6 months of student PR activity it will be 1,200. The cost of adding server tests scales with complexity; the cost of deferring scales with time.
 
@@ -80,6 +81,7 @@
 **Consensus path:** Address structural defects in priority order: (1) Fix useGameEvents to test the real hook — closes the 30-minute false-confidence window. (2) Fix score panel selector — 10 minutes, removes a vacuous test. (3) Create one server-side socket test as a template — not full app.js coverage, just the pattern. Hold auth gap as named, documented risk proportionate to EduCATE threat model. Place it explicitly on Session 10 security review agenda.
 
 **What each clan releases:**
+
 - Craft releases treating useGameEvents as today's blocking issue — it's tomorrow's, and naming that is honest
 - Care releases hope for perfect property test labeling before next session — editorial, not safety-critical
 - Horizon releases expectation of full app.js testing this session — won't happen, better named than pretended
@@ -106,7 +108,7 @@
 
 **What was released:** Full E2E real-piece-move coverage is the next session's opening task. Full server testing of app.js is a future session. Property test relabeling is editorial — should happen, doesn't block anything.
 
-**Minority view on record:** Boundary notes that the auth gap (any socket can resign any game, emit gameover for any game) is a real security risk. It is proportionate to the EduCATE threat model *today* — classroom-only, known participants. If the game moves toward public access or external demonstration, this gap becomes critical immediately. This view is preserved because the deployment context may change.
+**Minority view on record:** Boundary notes that the auth gap (any socket can resign any game, emit gameover for any game) is a real security risk. It is proportionate to the EduCATE threat model _today_ — classroom-only, known participants. If the game moves toward public access or external demonstration, this gap becomes critical immediately. This view is preserved because the deployment context may change.
 
 **Long-horizon note (Elder):** Before the next student-facing session, create `tests/server/login.test.js` — even a single test for the login handler. That file becomes the template. Students who add features see it exists, know where to put their tests, and learn the pattern. The cost is one hour. The benefit compounds with every student PR for the lifetime of the curriculum.
 
@@ -114,14 +116,14 @@
 
 ## Action Items
 
-| # | Action | Domain | Why it matters |
-|---|--------|--------|----------------|
-| 1 | Fix score panel selector — find it in Play.jsx, remove conditional escape | Craft | Removes vacuous test that passes through broken score display |
-| 2 | Export handler factory from `useGameEvents.js`, import it in the test | Craft / Horizon | Closes 30-minute false-confidence window between unit pass and E2E fail |
-| 3 | Write one real piece move E2E — hookDrop → wait → assert opponent visibleFEN changed | Craft | Single most valuable missing test in the entire suite |
-| 4 | Rename `fc.constantFrom(...)` tests to `it.each`, reserve `fc.property` for real generators | Care | Curriculum integrity — students learn from test patterns |
-| 5 | Add king-capture reverse case + scores display verification | Boundary | B-11 regression guard is thin with only one direction |
-| 6 | Add positive assertions to fog-integration — white's own pieces appear in correct rank positions | Boundary | Negative-only assertions miss empty-board regressions |
-| 7 | Create `tests/server/login.test.js` as socket event test template | Horizon / Elder | One file gives every future student a model |
-| 8 | Hardcode mid-game depth-3 perft anchor (run slow suite, pin the count) | Craft | Self-referential consistency check is not a regression anchor |
-| 9 | Add auth gap explicitly to Session 10 security review agenda | Boundary | Named risk on roadmap, not buried in a comment |
+| #   | Action                                                                                           | Domain          | Why it matters                                                          |
+| --- | ------------------------------------------------------------------------------------------------ | --------------- | ----------------------------------------------------------------------- |
+| 1   | Fix score panel selector — find it in Play.jsx, remove conditional escape                        | Craft           | Removes vacuous test that passes through broken score display           |
+| 2   | Export handler factory from `useGameEvents.js`, import it in the test                            | Craft / Horizon | Closes 30-minute false-confidence window between unit pass and E2E fail |
+| 3   | Write one real piece move E2E — hookDrop → wait → assert opponent visibleFEN changed             | Craft           | Single most valuable missing test in the entire suite                   |
+| 4   | Rename `fc.constantFrom(...)` tests to `it.each`, reserve `fc.property` for real generators      | Care            | Curriculum integrity — students learn from test patterns                |
+| 5   | Add king-capture reverse case + scores display verification                                      | Boundary        | B-11 regression guard is thin with only one direction                   |
+| 6   | Add positive assertions to fog-integration — white's own pieces appear in correct rank positions | Boundary        | Negative-only assertions miss empty-board regressions                   |
+| 7   | Create `tests/server/login.test.js` as socket event test template                                | Horizon / Elder | One file gives every future student a model                             |
+| 8   | Hardcode mid-game depth-3 perft anchor (run slow suite, pin the count)                           | Craft           | Self-referential consistency check is not a regression anchor           |
+| 9   | Add auth gap explicitly to Session 10 security review agenda                                     | Boundary        | Named risk on roadmap, not buried in a comment                          |

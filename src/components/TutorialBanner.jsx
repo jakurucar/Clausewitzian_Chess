@@ -37,7 +37,9 @@ export default function TutorialBanner({ page }) {
     <div className="tut-banner">
       <span>Tutorial available</span>
       <button onClick={handleShow}>Show me</button>
-      <button className="tut-banner__close" onClick={handleDismiss}>×</button>
+      <button className="tut-banner__close" onClick={handleDismiss}>
+        ×
+      </button>
     </div>
   );
 }

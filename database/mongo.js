@@ -70,9 +70,11 @@ module.exports = {
       authedUri = MONGO_URI;
     } else {
       if (!dbUser || !dbPass) {
-        return callback(new Error(
-          'Set MONGO_URI (Atlas / managed hosts) or DB_USER + DB_PASS (local dev) in .env'
-        ));
+        return callback(
+          new Error(
+            'Set MONGO_URI (Atlas / managed hosts) or DB_USER + DB_PASS (local dev) in .env'
+          )
+        );
       }
       authedUri = `mongodb://${encodeURIComponent(dbUser)}:${encodeURIComponent(dbPass)}@${dbHost}:${dbPort}/${dbName}`;
     }
@@ -98,20 +100,20 @@ module.exports = {
     ];
     for (const { col, field, ttl } of ttlIndexes) {
       try {
-        await _client.db(dbName).collection(col).createIndex(
-          { [field]: 1 },
-          { expireAfterSeconds: ttl, background: true }
-        );
+        await _client
+          .db(dbName)
+          .collection(col)
+          .createIndex({ [field]: 1 }, { expireAfterSeconds: ttl, background: true });
       } catch (e) {
         console.warn(`[mongo] TTL index on ${col}.${field} failed (non-fatal):`, e.message);
       }
     }
     // Performance index: tournaments queries sort by completedAt.
     try {
-      await _client.db(dbName).collection('tournaments').createIndex(
-        { completedAt: -1 },
-        { background: true }
-      );
+      await _client
+        .db(dbName)
+        .collection('tournaments')
+        .createIndex({ completedAt: -1 }, { background: true });
     } catch (e) {
       console.warn('[mongo] tournaments.completedAt index failed (non-fatal):', e.message);
     }

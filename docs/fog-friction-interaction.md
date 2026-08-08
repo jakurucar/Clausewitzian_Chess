@@ -10,9 +10,9 @@ Fog and friction compose cleanly because they operate at different layers.
 
 **Specific cases:**
 
-- *Deviation into a hidden square:* Your piece ends up somewhere you didn't intend. Fog reveals from the actual landing square. You see where you stumbled. Intentional.
-- *Deviation into an occupied opponent square:* Treated as a normal capture — the opponent piece is removed, your piece lands there, fog updates accordingly.
-- *Friction blocking:* Your piece stays put. Fog is unchanged. The blocking piece is yours and is never hidden from you.
-- *Opponent pieces in fog:* Friction only acts on the moving player's piece. Opponent pieces hidden by fog are irrelevant to friction resolution.
+- _Deviation into a hidden square:_ Your piece ends up somewhere you didn't intend. Fog reveals from the actual landing square. You see where you stumbled. Intentional.
+- _Deviation into an occupied opponent square:_ Treated as a normal capture — the opponent piece is removed, your piece lands there, fog updates accordingly.
+- _Friction blocking:_ Your piece stays put. Fog is unchanged. The blocking piece is yours and is never hidden from you.
+- _Opponent pieces in fog:_ Friction only acts on the moving player's piece. Opponent pieces hidden by fog are irrelevant to friction resolution.
 
 No code changes are needed. This interaction was flagged as unspecified (BUG-26) but the behavior falls out correctly from the existing architecture.

@@ -70,7 +70,8 @@ describe('perft — starting position', () => {
     expect(perft(new ClausewitzianRules(), 2)).toBe(400);
   });
 
-  it('depth 3: 8902 positions (matches standard pseudo-legal chess)', { timeout: 120_000 }, () => { // 120s: containerized CI without native CPU routinely pushes this ~21s test past 60s (3x); 120s (6x) gives adequate pre-deploy headroom
+  it('depth 3: 8902 positions (matches standard pseudo-legal chess)', { timeout: 120_000 }, () => {
+    // 120s: containerized CI without native CPU routinely pushes this ~21s test past 60s (3x); 120s (6x) gives adequate pre-deploy headroom
     expect(perft(new ClausewitzianRules(), 3)).toBe(8902);
   });
 

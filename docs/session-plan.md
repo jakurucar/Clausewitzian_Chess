@@ -7,19 +7,19 @@
 
 ## Completed Sessions
 
-| Session | Name | Commit | Summary |
-|---------|------|--------|---------|
-| 1 | Bug fix pass | `c66f5dd` | Root route, env, Express/MongoDB modernization |
-| 2 | Copy pass | `61954ce` | UI text, labels, game copy |
-| 3 | UX + consensus + spectator | `b8f105e` | Marks-based consensus, spectator scaffold |
-| 4 | Quick match + lobby | `109e8cb` | Quick match queue, lobby improvements |
-| 5 | Dashboard / spectator | `adf8eb3` | Live spectator with gameupdate/gameover broadcast |
-| 6 | Game Settings Modal | `03360cd` | Single modal (Match + Pieces tabs), marks consensus, Quit Setup |
-| 7 | Test expansion (deep) | `398b6d6` + `3e24445` | 202→626 unit tests, 5 E2E spec files, perft suite |
-| 8 | Research | `d930168` | R-01 chess engine survey, R-02 fog validation brief |
-| 9 | Adversarial review | `3e24445` + `c8f45fd` | Independent code + test review; C+ baseline established |
-| 10 | Code quality + socket auth | `35fe476` + `b990541` | All session 9 findings fixed; socket auth added; app.js refactored |
-| 11 | Close all remaining gaps + red-team | `e5640d0` | Red-team sweep; all critical findings fixed; B floor met across all 10 files |
+| Session | Name                                | Commit                | Summary                                                                      |
+| ------- | ----------------------------------- | --------------------- | ---------------------------------------------------------------------------- |
+| 1       | Bug fix pass                        | `c66f5dd`             | Root route, env, Express/MongoDB modernization                               |
+| 2       | Copy pass                           | `61954ce`             | UI text, labels, game copy                                                   |
+| 3       | UX + consensus + spectator          | `b8f105e`             | Marks-based consensus, spectator scaffold                                    |
+| 4       | Quick match + lobby                 | `109e8cb`             | Quick match queue, lobby improvements                                        |
+| 5       | Dashboard / spectator               | `adf8eb3`             | Live spectator with gameupdate/gameover broadcast                            |
+| 6       | Game Settings Modal                 | `03360cd`             | Single modal (Match + Pieces tabs), marks consensus, Quit Setup              |
+| 7       | Test expansion (deep)               | `398b6d6` + `3e24445` | 202→626 unit tests, 5 E2E spec files, perft suite                            |
+| 8       | Research                            | `d930168`             | R-01 chess engine survey, R-02 fog validation brief                          |
+| 9       | Adversarial review                  | `3e24445` + `c8f45fd` | Independent code + test review; C+ baseline established                      |
+| 10      | Code quality + socket auth          | `35fe476` + `b990541` | All session 9 findings fixed; socket auth added; app.js refactored           |
+| 11      | Close all remaining gaps + red-team | `e5640d0`             | Red-team sweep; all critical findings fixed; B floor met across all 10 files |
 
 ---
 
@@ -28,6 +28,7 @@
 **B or better on all 10 files.** Not meeting it blocks Session 15 (features).
 
 Current grades post-session 11:
+
 - fog.ts: B+ | friction.ts: A- | piece-config.ts: A | rectify.ts: B+ | victory.ts: B+
 - clausewitzian-rules.ts: B+ | fenUtils.js: B+ | app.js: B- | Play.jsx: B | Setup.jsx: B
 
@@ -35,18 +36,18 @@ Current grades post-session 11:
 
 ## Remaining Sessions (locked 2026-05-16)
 
-| Session | Name | Scope |
-|---------|------|-------|
-| 12 | Test iterations | Iterate until JK is happy with test coverage and quality |
-| 13 | Code iterations | Iterate until JK is happy with code quality; quality gate enforcement |
-| 14 | Comprehensive security review | Full security audit beyond red-team sweep |
-| 15 | Feature planning + development | New features with tests included |
-| 16 | Final testing | JK-led testing pass |
-| 17 | Deployment investigation | Evaluate hosting options, infra, cost, ops |
-| 18 | Deployment cleanup | Clean folder, remove dev artifacts, prep for prod |
-| 19 | Deploy | Ship it |
-| 20 | Live security / pen test | Real adversarial test on live deployment |
-| 21 | Project close-out | Wrap docs, archive, lessons learned |
+| Session | Name                           | Scope                                                                 |
+| ------- | ------------------------------ | --------------------------------------------------------------------- |
+| 12      | Test iterations                | Iterate until JK is happy with test coverage and quality              |
+| 13      | Code iterations                | Iterate until JK is happy with code quality; quality gate enforcement |
+| 14      | Comprehensive security review  | Full security audit beyond red-team sweep                             |
+| 15      | Feature planning + development | New features with tests included                                      |
+| 16      | Final testing                  | JK-led testing pass                                                   |
+| 17      | Deployment investigation       | Evaluate hosting options, infra, cost, ops                            |
+| 18      | Deployment cleanup             | Clean folder, remove dev artifacts, prep for prod                     |
+| 19      | Deploy                         | Ship it                                                               |
+| 20      | Live security / pen test       | Real adversarial test on live deployment                              |
+| 21      | Project close-out              | Wrap docs, archive, lessons learned                                   |
 
 **Critical path:** 12 → 13 → 14 → 15 → 16 → 17 → 18 → 19 → 20 → 21
 

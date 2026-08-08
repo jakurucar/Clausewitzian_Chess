@@ -15,8 +15,14 @@ import { test, loginAs } from './fixtures';
 async function reachSetup(alice: Page, bob: Page) {
   const _aliceName = await loginAs(alice);
   const bobName = await loginAs(bob);
-  await expect(alice.getByRole('listitem').filter({ hasText: bobName })).toBeVisible({ timeout: 5_000 });
-  await alice.getByRole('listitem').filter({ hasText: bobName }).getByRole('button', { name: 'Invite' }).click();
+  await expect(alice.getByRole('listitem').filter({ hasText: bobName })).toBeVisible({
+    timeout: 5_000,
+  });
+  await alice
+    .getByRole('listitem')
+    .filter({ hasText: bobName })
+    .getByRole('button', { name: 'Invite' })
+    .click();
   await bob.locator('button.lb-hub-btn').click();
   await bob.getByRole('button', { name: 'Accept' }).click();
   await Promise.all([alice.waitForURL('/setup'), bob.waitForURL('/setup')]);
@@ -69,7 +75,9 @@ async function readBudget(page: Page): Promise<[number, number]> {
 async function openSettings(page: Page, tab: 'Match' | 'Pieces' = 'Match') {
   await page.getByRole('button', { name: /Game Settings/i }).click();
   // Modal title confirms it's open
-  await expect(page.getByRole('heading', { name: /Configure the/i })).toBeVisible({ timeout: 5_000 });
+  await expect(page.getByRole('heading', { name: /Configure the/i })).toBeVisible({
+    timeout: 5_000,
+  });
   if (tab === 'Pieces') {
     await page.getByRole('button', { name: /^♞ Pieces$/ }).click();
   } else {
@@ -80,13 +88,18 @@ async function openSettings(page: Page, tab: 'Match' | 'Pieces' = 'Match') {
 /** Close GameSettingsModal via the × button. */
 async function closeSettings(page: Page) {
   await page.getByRole('button', { name: 'Close' }).click();
-  await expect(page.getByRole('heading', { name: /Configure the/i })).not.toBeVisible({ timeout: 5_000 });
+  await expect(page.getByRole('heading', { name: /Configure the/i })).not.toBeVisible({
+    timeout: 5_000,
+  });
 }
 
 /** Drive a range slider to a target value using native setter + input events. */
 async function setSlider(slider: Locator, value: number) {
   await slider.evaluate((el, v) => {
-    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!;
+    const setter = Object.getOwnPropertyDescriptor(
+      window.HTMLInputElement.prototype,
+      'value'
+    )!.set!;
     setter.call(el, String(v));
     el.dispatchEvent(new Event('input', { bubbles: true }));
     el.dispatchEvent(new Event('change', { bubbles: true }));
@@ -97,7 +110,10 @@ async function setSlider(slider: Locator, value: number) {
 //   S-01: Board orientation
 // ═════════════════════════════════════════════════════════════════════════════
 
-test('S-01: white player sees board with rank 1 at the bottom (no color inversion)', async ({ alice, bob }) => {
+test('S-01: white player sees board with rank 1 at the bottom (no color inversion)', async ({
+  alice,
+  bob,
+}) => {
   await reachSetup(alice, bob);
 
   await expect(alice.locator('[data-square="a1"]').first()).toBeVisible({ timeout: 5_000 });
@@ -106,12 +122,24 @@ test('S-01: white player sees board with rank 1 at the bottom (no color inversio
   const aliceColor = await detectColor(alice);
   const [whitePage, blackPage] = aliceColor === 'white' ? [alice, bob] : [bob, alice];
 
-  const wA1Top = await whitePage.locator('[data-square="a1"]').first().evaluate((el) => el.getBoundingClientRect().top);
-  const wA8Top = await whitePage.locator('[data-square="a8"]').first().evaluate((el) => el.getBoundingClientRect().top);
+  const wA1Top = await whitePage
+    .locator('[data-square="a1"]')
+    .first()
+    .evaluate((el) => el.getBoundingClientRect().top);
+  const wA8Top = await whitePage
+    .locator('[data-square="a8"]')
+    .first()
+    .evaluate((el) => el.getBoundingClientRect().top);
   expect(wA1Top).toBeGreaterThan(wA8Top);
 
-  const bA1Top = await blackPage.locator('[data-square="a1"]').first().evaluate((el) => el.getBoundingClientRect().top);
-  const bA8Top = await blackPage.locator('[data-square="a8"]').first().evaluate((el) => el.getBoundingClientRect().top);
+  const bA1Top = await blackPage
+    .locator('[data-square="a1"]')
+    .first()
+    .evaluate((el) => el.getBoundingClientRect().top);
+  const bA8Top = await blackPage
+    .locator('[data-square="a8"]')
+    .first()
+    .evaluate((el) => el.getBoundingClientRect().top);
   expect(bA8Top).toBeGreaterThan(bA1Top);
 });
 
@@ -120,21 +148,27 @@ test('S-01: white player sees board with rank 1 at the bottom (no color inversio
 // ═════════════════════════════════════════════════════════════════════════════
 
 test.describe('Piece placement', () => {
-  test('places each piece type (King, Queen, Rook, Bishop, Knight, Pawn) on own zone', async ({ alice, bob }) => {
+  test('places each piece type (King, Queen, Rook, Bishop, Knight, Pawn) on own zone', async ({
+    alice,
+    bob,
+  }) => {
     await reachSetup(alice, bob);
     const color = await detectColor(alice);
     const p = piecesFor(color);
     const spare = alice.locator('[data-testid="spare-panel"]');
 
     // Use squares all within the player's home two ranks
-    const targets = color === 'white'
-      ? { K: 'e1', Q: 'd1', R: 'a1', B: 'c1', N: 'b1', P: 'a2' }
-      : { K: 'e8', Q: 'd8', R: 'a8', B: 'c8', N: 'b8', P: 'a7' };
+    const targets =
+      color === 'white'
+        ? { K: 'e1', Q: 'd1', R: 'a1', B: 'c1', N: 'b1', P: 'a2' }
+        : { K: 'e8', Q: 'd8', R: 'a8', B: 'c8', N: 'b8', P: 'a7' };
 
     for (const type of ['K', 'Q', 'R', 'B', 'N', 'P'] as const) {
       await spare.locator(`button:has-text("${p[type]}")`).first().click();
       await alice.locator(`[data-square="${targets[type]}"]`).click();
-      await expect(alice.locator(`[data-square="${targets[type]}"] [data-piece]`)).toBeVisible({ timeout: 3_000 });
+      await expect(alice.locator(`[data-square="${targets[type]}"] [data-piece]`)).toBeVisible({
+        timeout: 3_000,
+      });
     }
   });
 
@@ -172,7 +206,10 @@ test.describe('Piece placement', () => {
     expect(occupied).toBe(0);
   });
 
-  test('click-to-lift: clicking a placed piece picks it up so it can be moved', async ({ alice, bob }) => {
+  test('click-to-lift: clicking a placed piece picks it up so it can be moved', async ({
+    alice,
+    bob,
+  }) => {
     await reachSetup(alice, bob);
     const color = await detectColor(alice);
     const p = piecesFor(color);
@@ -186,7 +223,9 @@ test.describe('Piece placement', () => {
 
     // Click the placed pawn — it should lift (square becomes empty, piece selected)
     await alice.locator(`[data-square="${from}"]`).click();
-    await expect(alice.locator(`[data-square="${from}"] [data-piece]`)).toHaveCount(0, { timeout: 3_000 });
+    await expect(alice.locator(`[data-square="${from}"] [data-piece]`)).toHaveCount(0, {
+      timeout: 3_000,
+    });
 
     // Place it elsewhere in own zone
     await alice.locator(`[data-square="${to}"]`).click();
@@ -219,7 +258,10 @@ test.describe('Piece placement', () => {
     await expect(alice.locator(`[data-square="${overflowSquare}"] [data-piece]`)).toHaveCount(0);
   });
 
-  test('budget at exact limit — pieces placed up to but not over maxBudget', async ({ alice, bob }) => {
+  test('budget at exact limit — pieces placed up to but not over maxBudget', async ({
+    alice,
+    bob,
+  }) => {
     await reachSetup(alice, bob);
     const color = await detectColor(alice);
     const p = piecesFor(color);
@@ -268,7 +310,10 @@ test.describe('Piece placement', () => {
     expect(spent).toBeGreaterThan(30);
   });
 
-  test('placing only a King: minimum valid army → Start game button enabled', async ({ alice, bob }) => {
+  test('placing only a King: minimum valid army → Start game button enabled', async ({
+    alice,
+    bob,
+  }) => {
     await reachSetup(alice, bob);
     const color = await detectColor(alice);
     const p = piecesFor(color);
@@ -329,11 +374,13 @@ test('S-04: placing a second king is rejected', async ({ alice, bob }) => {
   const p = piecesFor(color);
   const spare = alice.locator('[data-testid="spare-panel"]');
   const kingSquare = color === 'white' ? 'e1' : 'e8';
-  const otherSq    = color === 'white' ? 'd1' : 'd8';
+  const otherSq = color === 'white' ? 'd1' : 'd8';
 
   await spare.locator(`button:has-text("${p.K}")`).first().click();
   await alice.locator(`[data-square="${kingSquare}"]`).click();
-  await expect(alice.locator(`[data-square="${kingSquare}"] [data-piece]`)).toBeVisible({ timeout: 5_000 });
+  await expect(alice.locator(`[data-square="${kingSquare}"] [data-piece]`)).toBeVisible({
+    timeout: 5_000,
+  });
 
   // Switch to Pawn first (king is already selected; clicking King again would deselect)
   await spare.locator(`button:has-text("${p.P}")`).first().click();
@@ -351,14 +398,20 @@ test('S-04: placing a second king is rejected', async ({ alice, bob }) => {
 //   S-05: Budget reflects pieceCapabilities (GameSettingsModal Pieces tab)
 // ═════════════════════════════════════════════════════════════════════════════
 
-test('S-05: budget enforces pieceCapabilities — custom pawn value reflected in budget', async ({ alice, bob }) => {
+test('S-05: budget enforces pieceCapabilities — custom pawn value reflected in budget', async ({
+  alice,
+  bob,
+}) => {
   await reachSetup(alice, bob);
 
   // Open Game Settings → Pieces tab (Session 6: split modals merged into one)
   await openSettings(alice, 'Pieces');
 
   // Select Pawn in the left rail (roster)
-  await alice.getByRole('button').filter({ hasText: /^♙Pawn/ }).click();
+  await alice
+    .getByRole('button')
+    .filter({ hasText: /^♙Pawn/ })
+    .click();
 
   // Last range slider is "Point cost". Drive it to 5.
   // Range sliders on Pieces tab: viewRange, sightStrength, jammingValue, value (=Point cost)
@@ -407,7 +460,9 @@ test.describe('GameSettingsModal — open/close', () => {
     await reachSetup(alice, bob);
     await openSettings(alice, 'Match');
     await alice.keyboard.press('Escape');
-    await expect(alice.getByRole('heading', { name: /Configure the/i })).not.toBeVisible({ timeout: 3_000 });
+    await expect(alice.getByRole('heading', { name: /Configure the/i })).not.toBeVisible({
+      timeout: 3_000,
+    });
   });
 
   test('clicking overlay (outside modal) closes', async ({ alice, bob }) => {
@@ -415,7 +470,9 @@ test.describe('GameSettingsModal — open/close', () => {
     await openSettings(alice, 'Match');
     // Click far top-left corner of viewport — outside modal box
     await alice.mouse.click(5, 5);
-    await expect(alice.getByRole('heading', { name: /Configure the/i })).not.toBeVisible({ timeout: 3_000 });
+    await expect(alice.getByRole('heading', { name: /Configure the/i })).not.toBeVisible({
+      timeout: 3_000,
+    });
   });
 
   test('tabs switch between Match and Pieces panes', async ({ alice, bob }) => {
@@ -525,7 +582,10 @@ test.describe('GameSettingsModal — Pieces tab', () => {
     // Roster lists 6 pieces — clicking each should not crash and the settings
     // panel should update with that piece's name.
     for (const name of ['King', 'Queen', 'Rook', 'Bishop', 'Knight', 'Pawn']) {
-      await alice.getByRole('button').filter({ hasText: new RegExp(`^.${name}`) }).click();
+      await alice
+        .getByRole('button')
+        .filter({ hasText: new RegExp(`^.${name}`) })
+        .click();
       // Piece role text appears
       await expect(alice.locator('em').filter({ hasText: name })).toBeVisible({ timeout: 3_000 });
     }
@@ -590,12 +650,18 @@ test.describe('GameSettingsModal — Pieces tab', () => {
     await closeSettings(alice);
   });
 
-  test('Point cost slider on Knight updates budget when a Knight is placed', async ({ alice, bob }) => {
+  test('Point cost slider on Knight updates budget when a Knight is placed', async ({
+    alice,
+    bob,
+  }) => {
     await reachSetup(alice, bob);
     await openSettings(alice, 'Pieces');
 
     // Select Knight in roster
-    await alice.getByRole('button').filter({ hasText: /^♘Knight/ }).click();
+    await alice
+      .getByRole('button')
+      .filter({ hasText: /^♘Knight/ })
+      .click();
 
     // Set point cost (last slider) to 7
     const pointCost = alice.locator('input[type="range"]').last();
@@ -621,7 +687,10 @@ test.describe('GameSettingsModal — Pieces tab', () => {
 // ═════════════════════════════════════════════════════════════════════════════
 
 test.describe('Marks-based consensus', () => {
-  test('Game Settings button pulses (su-settings-btn--pending) until both mark ok', async ({ alice, bob }) => {
+  test('Game Settings button pulses (su-settings-btn--pending) until both mark ok', async ({
+    alice,
+    bob,
+  }) => {
     await reachSetup(alice, bob);
 
     // Initially marks are empty — settingsPending is false (no neutral marks tracked yet).
@@ -673,7 +742,10 @@ test.describe('Marks-based consensus', () => {
     await expect(bob.getByRole('button', { name: 'Go Back' })).toBeVisible();
   });
 
-  test('Start warning: Review settings button reopens GameSettingsModal', async ({ alice, bob }) => {
+  test('Start warning: Review settings button reopens GameSettingsModal', async ({
+    alice,
+    bob,
+  }) => {
     await reachSetup(alice, bob);
 
     await openSettings(alice, 'Match');
@@ -686,7 +758,9 @@ test.describe('Marks-based consensus', () => {
     await expect(bob.getByText(/Unreviewed settings/i)).toBeVisible();
 
     await bob.getByRole('button', { name: 'Review settings' }).click();
-    await expect(bob.getByRole('heading', { name: /Configure the/i })).toBeVisible({ timeout: 3_000 });
+    await expect(bob.getByRole('heading', { name: /Configure the/i })).toBeVisible({
+      timeout: 3_000,
+    });
   });
 });
 
@@ -730,22 +804,34 @@ test.describe('Edge cases', () => {
     await reachSetup(alice, bob);
 
     // Capture initial a1 position
-    const initialTop = await alice.locator('[data-square="a1"]').first().evaluate((el) => el.getBoundingClientRect().top);
+    const initialTop = await alice
+      .locator('[data-square="a1"]')
+      .first()
+      .evaluate((el) => el.getBoundingClientRect().top);
 
     await alice.getByRole('button', { name: /Flip/ }).click();
     await alice.waitForTimeout(300);
 
-    const flippedTop = await alice.locator('[data-square="a1"]').first().evaluate((el) => el.getBoundingClientRect().top);
+    const flippedTop = await alice
+      .locator('[data-square="a1"]')
+      .first()
+      .evaluate((el) => el.getBoundingClientRect().top);
 
     // Position should change after flip
     expect(flippedTop).not.toBe(initialTop);
   });
 
-  test('settings change from Alice propagates pieceCapabilities to Bob mid-setup', async ({ alice, bob }) => {
+  test('settings change from Alice propagates pieceCapabilities to Bob mid-setup', async ({
+    alice,
+    bob,
+  }) => {
     await reachSetup(alice, bob);
 
     await openSettings(alice, 'Pieces');
-    await alice.getByRole('button').filter({ hasText: /^♙Pawn/ }).click();
+    await alice
+      .getByRole('button')
+      .filter({ hasText: /^♙Pawn/ })
+      .click();
     const pointCost = alice.locator('input[type="range"]').last();
     await setSlider(pointCost, 4);
     await alice.waitForTimeout(700);

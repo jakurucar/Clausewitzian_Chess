@@ -6,12 +6,21 @@ import { useLobbyStore } from '../store/lobbyStore';
 
 export function useLobbyEvents() {
   const navigate = useNavigate();
-  const { playerName, setOpponentName, setGameId, setPlayerColor, setPhase, setIsBot } = useConnectionStore();
+  const { playerName, setOpponentName, setGameId, setPlayerColor, setPhase, setIsBot } =
+    useConnectionStore();
   const {
-    addPlayer, removePlayer, setPlayers,
-    setInviteState, setPendingInviters, setSentInviteTo,
-    addActiveGame, updateActiveGame, removeActiveGame,
-    setSearching, setPlayerStatuses, addChatMessage,
+    addPlayer,
+    removePlayer,
+    setPlayers,
+    setInviteState,
+    setPendingInviters,
+    setSentInviteTo,
+    addActiveGame,
+    updateActiveGame,
+    removeActiveGame,
+    setSearching,
+    setPlayerStatuses,
+    addChatMessage,
   } = useLobbyStore();
 
   useEffect(() => {
@@ -144,11 +153,24 @@ export function useLobbyEvents() {
       socket.off('lobbychat', onLobbyChat);
     };
   }, [
-    addPlayer, removePlayer, setPlayers,
-    setInviteState, setPendingInviters, setSentInviteTo,
-    setSearching, setPlayerStatuses, addChatMessage,
-    playerName, setOpponentName, setGameId, setPlayerColor, setPhase, setIsBot,
-    addActiveGame, updateActiveGame, removeActiveGame,
+    addPlayer,
+    removePlayer,
+    setPlayers,
+    setInviteState,
+    setPendingInviters,
+    setSentInviteTo,
+    setSearching,
+    setPlayerStatuses,
+    addChatMessage,
+    playerName,
+    setOpponentName,
+    setGameId,
+    setPlayerColor,
+    setPhase,
+    setIsBot,
+    addActiveGame,
+    updateActiveGame,
+    removeActiveGame,
     navigate,
   ]);
 }

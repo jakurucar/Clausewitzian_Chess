@@ -19,8 +19,18 @@ function countPieces(fen) {
 
 function computeCapturesAt(fenSequence, idx) {
   const PIECE_UNICODE = {
-    P: '♙', N: '♘', B: '♗', R: '♖', Q: '♕', K: '♔',
-    p: '♟', n: '♞', b: '♝', r: '♜', q: '♛', k: '♚',
+    P: '♙',
+    N: '♘',
+    B: '♗',
+    R: '♖',
+    Q: '♕',
+    K: '♔',
+    p: '♟',
+    n: '♞',
+    b: '♝',
+    r: '♜',
+    q: '♛',
+    k: '♚',
   };
 
   const initial = countPieces(fenSequence[0]);
@@ -94,11 +104,7 @@ export default function ReplayViewer({
     <div className="rv-root">
       <div className="rv-board-row">
         <div>
-          <Chessboard
-            position={displayFEN}
-            arePiecesDraggable={false}
-            boardWidth={360}
-          />
+          <Chessboard position={displayFEN} arePiecesDraggable={false} boardWidth={360} />
           <div className="rv-controls">
             <button
               className="cw-btn cw-btn--ghost cw-btn--sm"

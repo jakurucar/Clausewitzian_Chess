@@ -1,4 +1,5 @@
 # Matriarchy Brief — Session 10 Rescore
+
 **Structure:** /matriarchy (Facilitator + Clan agents + Elder)
 **Date:** 2026-05-16
 **Source:** docs/code-review-session10.md
@@ -9,7 +10,7 @@
 
 ---
 
-**Craft** | *Implementation quality, technical correctness*
+**Craft** | _Implementation quality, technical correctness_
 
 **Position:** The rescore shows real progress in the game logic layer — fog, friction, rectify, and victory moving to B territory is earned, not cosmetic. The problem is that the fixes introduced a regression. `userID` vs `userId` is a capitalization mismatch that slipped past review, and it's now causing false auth violations on every score update and king capture. That's a net-negative session in terms of correctness: we fixed old bugs and introduced a live one. The `_turn` flip in the catch block in clausewitzian-rules.ts is documented but unaddressed — documented debt is still debt, and `undo()` corruption is not a footnote. The broadcast scope bug on `move` (`socket.broadcast.emit` to ALL sockets) is architecturally wrong, not just a style issue.
 
@@ -19,7 +20,7 @@
 
 ---
 
-**Boundary** | *Risk, security, what could go wrong*
+**Boundary** | _Risk, security, what could go wrong_
 
 **Position:** There are two security findings that are not equivalent. The `tolobby` session hijacking — calling `doLobbyRejoin(socket, msg.userId)` without verifying `msg.userId === socket.userId` — is an unauthenticated lobby takeover. Any connected socket can rejoin as any other user. The `settingsReadyUp`/`settingsReset`/`settingsResolve` missing auth checks are the same class: any socket can fire game-state-changing events for a game they're not in. The `userID`/`userId` regression is a live bug, but it's not a security bug — the game continues, auth errors are logged, nothing is exploitable. The broadcast scope bug on `move` is privacy-violating: moves from a fog-of-war game are visible to every connected socket. In a game whose entire design premise is information asymmetry, this is not a minor bug.
 
@@ -29,7 +30,7 @@
 
 ---
 
-**Horizon** | *Long-term consequences, second-order effects*
+**Horizon** | _Long-term consequences, second-order effects_
 
 **Position:** This is a teaching codebase. MIT LL EduCATE students submit PRs to JK and read this code to understand systems-of-systems reasoning. Every unfixed bug that gets documented-but-not-fixed teaches a lesson: debt accumulates, patches introduce regressions, and security is something you add later. The C+ grade holding across two sessions is not just a score — it's a signal that the fix strategy (patch individual findings, rescore, repeat) is not moving the baseline. The `activeGames` accumulation bug is the long-horizon version of this: game records that grow indefinitely will not manifest in a single session of testing but will surface in any sustained classroom deployment. The `_turn` flip in clausewitzian-rules.ts is the same pattern: documented, deferred, accumulating.
 
@@ -39,19 +40,19 @@
 
 ---
 
-**Falsification** | *Challenges every finding*
+**Falsification** | _Challenges every finding_
 
 **Challenges:**
 
 1. The `userID`/`userId` mismatch — why might this NOT be a problem in practice? The game continues after the false auth error. If the server logs it but doesn't drop the event, players experience no visible disruption. Is this a live bug in the user-visible sense, or a log-noise bug that's been running undetected for multiple sessions?
 
-2. The `move` broadcast scope — `socket.broadcast.emit` sends to all sockets *except* the sender. In a classroom deployment where games are typically the only active session, how many multi-game concurrent scenarios actually occur? Is this a theoretical bug or an observed one?
+2. The `move` broadcast scope — `socket.broadcast.emit` sends to all sockets _except_ the sender. In a classroom deployment where games are typically the only active session, how many multi-game concurrent scenarios actually occur? Is this a theoretical bug or an observed one?
 
 3. The C+ grade holding — the composition shifted significantly (game logic to B, clausewitzian-rules.ts C→B-). Is a flat letter grade the right signal here, or is the directional improvement in the layers that matter most (game logic) the real story? Are we optimizing for the grade or for the code?
 
 ---
 
-**The Elder** | *Long horizon, accumulated wisdom*
+**The Elder** | _Long horizon, accumulated wisdom_
 
 **What the past tells us:** The pattern here is familiar: a codebase that was written fast, reviewed hard, patched incrementally, and is now carrying the compounded interest of each of those phases. The C+ grade holding is not a failure of the patch cycle — it's an honest assessment that patching findings without addressing the underlying shape of the code produces lateral movement, not vertical improvement. The regression in Play.jsx is not a surprise; it's what happens when you fix in isolation without a full integration pass.
 
@@ -73,6 +74,7 @@ Between Falsification's "is this actually a problem in deployment?" and Boundary
 Session 11 has two distinct categories. Category 1 (blocking): `userID`/`userId` fix (5 min), `move` broadcast scope corrected to opponent-only, `tolobby` auth check, `settingsReadyUp`/`settingsReset`/`settingsResolve` auth gaps. These are not negotiable — they violate the design contract of a fog-of-war game. Category 2 (debt decision): `_turn` flip and `activeGames` accumulation — fix in session 11 or formally defer with documented rationale. Session 11 also adds targeted regression tests for the events touched in sessions 10 and 11. Session 12 quality gate treated as a real gate.
 
 **What each clan releases:**
+
 - Craft releases the implicit assumption that process gaps are someone else's problem — the regression harness is a craft concern
 - Boundary releases the equivalence framing: `userID`/`userId` is not the same class as `tolobby` hijacking
 - Horizon releases the "change the whole strategy" framing — the category 1 sweep IS the strategy change
@@ -97,6 +99,7 @@ Session 11 has two distinct categories. Category 1 (blocking): `userID`/`userId`
 **What this carries:** The `move` broadcast scope fix is the highest-severity item and goes first after the trivial `userID` fix. It has a direct integration test (opponent cannot see moves in a separate game). The regression harness is a craft responsibility, not a bonus.
 
 **What was released:**
+
 - "Change the whole strategy" framing — the category 1 sweep is the strategy change
 - Deployment-frequency escape hatch for `move` broadcast — design-contract violations are blocking regardless of observed frequency
 - Equivalence between `userID`/`userId` log noise and `tolobby` session hijacking — different severity classes, triaged separately
@@ -109,13 +112,13 @@ Session 11 has two distinct categories. Category 1 (blocking): `userID`/`userId`
 
 ## Action Items
 
-| # | Action | Domain | Why it matters |
-|---|--------|--------|----------------|
-| 1 | Fix `userID` → `userId` in Play.jsx sendscores and kingcapture payloads | Bug / Play.jsx | 5-min fix; stops false auth violations and log noise on every score update and king capture |
-| 2 | Change `socket.broadcast.emit('move', msg)` to emit only to opponent socket | Bug / app.js | Fog-of-war design contract: moves visible to all sockets breaks information asymmetry |
-| 3 | Add `msg.userId === socket.userId` check in `tolobby` handler before `doLobbyRejoin` | Security / app.js | Any connected socket can rejoin as any other user; practical classroom exploit |
-| 4 | Add auth checks to `settingsReadyUp`, `settingsReset`, `settingsResolve` handlers | Security / app.js | Any socket can fire game-state-changing settings events for a game they're not in |
-| 5 | Add targeted regression tests for events touched in sessions 10 and 11 | Testing | Prevents session-10-style regressions from slipping through rescore |
-| 6 | Write explicit decision on `_turn` flip: fix in session 11 or formally defer with rationale | Debt / clausewitzian-rules.ts | Documented-but-deferred debt must be decided before session 12 quality gate |
-| 7 | Write explicit decision on `activeGames` accumulation: fix or formally defer | Debt / app.js | Records accumulate indefinitely; fine in dev, problematic in sustained classroom deployment |
-| 8 | Define session 12 quality gate criteria before session 11 begins | Process | Gate is only meaningful if "not passing" has defined consequences |
+| #   | Action                                                                                      | Domain                        | Why it matters                                                                              |
+| --- | ------------------------------------------------------------------------------------------- | ----------------------------- | ------------------------------------------------------------------------------------------- |
+| 1   | Fix `userID` → `userId` in Play.jsx sendscores and kingcapture payloads                     | Bug / Play.jsx                | 5-min fix; stops false auth violations and log noise on every score update and king capture |
+| 2   | Change `socket.broadcast.emit('move', msg)` to emit only to opponent socket                 | Bug / app.js                  | Fog-of-war design contract: moves visible to all sockets breaks information asymmetry       |
+| 3   | Add `msg.userId === socket.userId` check in `tolobby` handler before `doLobbyRejoin`        | Security / app.js             | Any connected socket can rejoin as any other user; practical classroom exploit              |
+| 4   | Add auth checks to `settingsReadyUp`, `settingsReset`, `settingsResolve` handlers           | Security / app.js             | Any socket can fire game-state-changing settings events for a game they're not in           |
+| 5   | Add targeted regression tests for events touched in sessions 10 and 11                      | Testing                       | Prevents session-10-style regressions from slipping through rescore                         |
+| 6   | Write explicit decision on `_turn` flip: fix in session 11 or formally defer with rationale | Debt / clausewitzian-rules.ts | Documented-but-deferred debt must be decided before session 12 quality gate                 |
+| 7   | Write explicit decision on `activeGames` accumulation: fix or formally defer                | Debt / app.js                 | Records accumulate indefinitely; fine in dev, problematic in sustained classroom deployment |
+| 8   | Define session 12 quality gate criteria before session 11 begins                            | Process                       | Gate is only meaningful if "not passing" has defined consequences                           |

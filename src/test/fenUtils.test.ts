@@ -91,11 +91,15 @@ describe('mergeFENs', () => {
   });
 
   it('throws on invalid playerColor', () => {
-    expect(() => mergeFENs(whiteFEN, blackFEN, 'red' as unknown as 'white' | 'black')).toThrow(/playerColor/);
+    expect(() => mergeFENs(whiteFEN, blackFEN, 'red' as unknown as 'white' | 'black')).toThrow(
+      /playerColor/
+    );
   });
 
   it('throws on undefined playerColor', () => {
-    expect(() => mergeFENs(whiteFEN, blackFEN, undefined as unknown as 'white' | 'black')).toThrow(/playerColor/);
+    expect(() => mergeFENs(whiteFEN, blackFEN, undefined as unknown as 'white' | 'black')).toThrow(
+      /playerColor/
+    );
   });
 
   it('throws when myFEN has wrong rank count', () => {

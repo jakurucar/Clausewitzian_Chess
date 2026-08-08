@@ -10,7 +10,9 @@ export default function Toast({ message, visible, onDismiss, duration = 2500 }) 
 
   useEffect(() => {
     if (!visible) return;
-    timerRef.current = setTimeout(() => { onDismiss?.(); }, duration);
+    timerRef.current = setTimeout(() => {
+      onDismiss?.();
+    }, duration);
     return () => clearTimeout(timerRef.current);
   }, [visible, message, duration, onDismiss]);
 

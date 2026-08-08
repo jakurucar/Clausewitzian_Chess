@@ -47,10 +47,15 @@ async function loginAndSetup(alice: Page, bob: Page): Promise<void> {
   const _aliceName = await loginAs(alice);
   const bobName = await loginAs(bob);
 
-  await expect(alice.getByRole('listitem').filter({ hasText: bobName })).toBeVisible({ timeout: 5_000 });
+  await expect(alice.getByRole('listitem').filter({ hasText: bobName })).toBeVisible({
+    timeout: 5_000,
+  });
 
-  await alice.getByRole('listitem').filter({ hasText: bobName })
-    .getByRole('button', { name: 'Invite' }).click();
+  await alice
+    .getByRole('listitem')
+    .filter({ hasText: bobName })
+    .getByRole('button', { name: 'Invite' })
+    .click();
   await bob.locator('button.lb-hub-btn').click();
   await bob.getByRole('button', { name: 'Accept' }).click();
   await Promise.all([alice.waitForURL('/setup'), bob.waitForURL('/setup')]);
@@ -74,9 +79,9 @@ async function placePieces(page: Page): Promise<void> {
   const spare = page.locator('[data-testid="spare-panel"]');
   await expect(spare).toBeVisible({ timeout: 8_000 });
 
-  const isWhite = await spare.locator('button:has-text("♔")').count() > 0;
-  const kingSym    = isWhite ? '♔' : '♚';
-  const pawnSym    = isWhite ? '♙' : '♟';
+  const isWhite = (await spare.locator('button:has-text("♔")').count()) > 0;
+  const kingSym = isWhite ? '♔' : '♚';
+  const pawnSym = isWhite ? '♙' : '♟';
   const kingSquare = isWhite ? 'e1' : 'e8';
   const pawnSquares = isWhite ? ['a2', 'b2', 'c2'] : ['a7', 'b7', 'c7'];
 
@@ -96,12 +101,12 @@ async function placePieces(page: Page): Promise<void> {
  */
 async function placeCustomPieces(
   page: Page,
-  layout: { white: Record<string, string>; black: Record<string, string> },
+  layout: { white: Record<string, string>; black: Record<string, string> }
 ): Promise<void> {
   const spare = page.locator('[data-testid="spare-panel"]');
   await expect(spare).toBeVisible({ timeout: 8_000 });
 
-  const isWhite = await spare.locator('button:has-text("♔")').count() > 0;
+  const isWhite = (await spare.locator('button:has-text("♔")').count()) > 0;
   const myLayout = isWhite ? layout.white : layout.black;
 
   for (const [square, glyph] of Object.entries(myLayout)) {
@@ -123,17 +128,17 @@ async function placeCustomPieces(
  */
 async function dragPiece(page: Page, from: string, to: string): Promise<void> {
   const fromEl = page.locator(`[data-square="${from}"]`);
-  const toEl   = page.locator(`[data-square="${to}"]`);
+  const toEl = page.locator(`[data-square="${to}"]`);
 
   const fromBox = await fromEl.boundingBox();
-  const toBox   = await toEl.boundingBox();
+  const toBox = await toEl.boundingBox();
   if (!fromBox || !toBox) {
     throw new Error(`dragPiece: no bounding box for "${from}" or "${to}"`);
   }
-  const fromX = fromBox.x + fromBox.width  / 2;
+  const fromX = fromBox.x + fromBox.width / 2;
   const fromY = fromBox.y + fromBox.height / 2;
-  const toX   = toBox.x   + toBox.width    / 2;
-  const toY   = toBox.y   + toBox.height   / 2;
+  const toX = toBox.x + toBox.width / 2;
+  const toY = toBox.y + toBox.height / 2;
 
   await page.mouse.move(fromX, fromY);
   await page.mouse.down();
@@ -152,22 +157,26 @@ async function dragPiece(page: Page, from: string, to: string): Promise<void> {
  */
 async function dragPieceCDP(page: Page, from: string, to: string): Promise<void> {
   const fromEl = page.locator(`[data-square="${from}"]`);
-  const toEl   = page.locator(`[data-square="${to}"]`);
+  const toEl = page.locator(`[data-square="${to}"]`);
 
   const fromBox = await fromEl.boundingBox();
-  const toBox   = await toEl.boundingBox();
+  const toBox = await toEl.boundingBox();
   if (!fromBox || !toBox) {
     throw new Error(`dragPieceCDP: no bounding box for "${from}" or "${to}"`);
   }
-  const fromX = fromBox.x + fromBox.width  / 2;
+  const fromX = fromBox.x + fromBox.width / 2;
   const fromY = fromBox.y + fromBox.height / 2;
-  const toX   = toBox.x   + toBox.width    / 2;
-  const toY   = toBox.y   + toBox.height   / 2;
+  const toX = toBox.x + toBox.width / 2;
+  const toY = toBox.y + toBox.height / 2;
 
   const client = await page.context().newCDPSession(page);
   try {
     await client.send('Input.dispatchMouseEvent', {
-      type: 'mousePressed', x: fromX, y: fromY, button: 'left', clickCount: 1,
+      type: 'mousePressed',
+      x: fromX,
+      y: fromY,
+      button: 'left',
+      clickCount: 1,
     });
     // Walk the cursor in steps so dnd-kit sees a real drag, not a click.
     const STEPS = 15;
@@ -181,11 +190,17 @@ async function dragPieceCDP(page: Page, from: string, to: string): Promise<void>
       });
     }
     await client.send('Input.dispatchMouseEvent', {
-      type: 'mouseReleased', x: toX, y: toY, button: 'left', clickCount: 1,
+      type: 'mouseReleased',
+      x: toX,
+      y: toY,
+      button: 'left',
+      clickCount: 1,
     });
     await page.waitForTimeout(600);
   } finally {
-    await client.detach().catch(() => { /* best-effort cleanup */ });
+    await client.detach().catch(() => {
+      /* best-effort cleanup */
+    });
   }
 }
 
@@ -209,7 +224,7 @@ async function isMyTurn(page: Page): Promise<boolean> {
  * stable read after a drag should use `waitForPieceAt` instead.
  */
 async function hasPieceAt(page: Page, square: string): Promise<boolean> {
-  return await page.locator(`[data-square="${square}"] [data-piece]`).count() > 0;
+  return (await page.locator(`[data-square="${square}"] [data-piece]`).count()) > 0;
 }
 
 /**
@@ -222,7 +237,7 @@ async function waitForPieceAt(
   page: Page,
   square: string,
   expectPresent: boolean,
-  timeoutMs = 3_000,
+  timeoutMs = 3_000
 ): Promise<boolean> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
@@ -272,9 +287,14 @@ test.describe('Drag gesture — headed browser (real pointer events)', () => {
     const _aliceName = await loginAs(alice);
     const bobName = await loginAs(bob);
 
-    await expect(alice.getByRole('listitem').filter({ hasText: bobName })).toBeVisible({ timeout: 5_000 });
-    await alice.getByRole('listitem').filter({ hasText: bobName })
-      .getByRole('button', { name: 'Invite' }).click();
+    await expect(alice.getByRole('listitem').filter({ hasText: bobName })).toBeVisible({
+      timeout: 5_000,
+    });
+    await alice
+      .getByRole('listitem')
+      .filter({ hasText: bobName })
+      .getByRole('button', { name: 'Invite' })
+      .click();
     await bob.locator('button.lb-hub-btn').click();
     await bob.getByRole('button', { name: 'Accept' }).click();
     await Promise.all([alice.waitForURL('/setup'), bob.waitForURL('/setup')]);
@@ -322,9 +342,14 @@ test.describe('Drag gesture — headed browser (real pointer events)', () => {
     const _aliceName = await loginAs(alice);
     const bobName = await loginAs(bob);
 
-    await expect(alice.getByRole('listitem').filter({ hasText: bobName })).toBeVisible({ timeout: 5_000 });
-    await alice.getByRole('listitem').filter({ hasText: bobName })
-      .getByRole('button', { name: 'Invite' }).click();
+    await expect(alice.getByRole('listitem').filter({ hasText: bobName })).toBeVisible({
+      timeout: 5_000,
+    });
+    await alice
+      .getByRole('listitem')
+      .filter({ hasText: bobName })
+      .getByRole('button', { name: 'Invite' })
+      .click();
     await bob.locator('button.lb-hub-btn').click();
     await bob.getByRole('button', { name: 'Accept' }).click();
     await Promise.all([alice.waitForURL('/setup'), bob.waitForURL('/setup')]);
@@ -375,12 +400,17 @@ test.describe('Drag gesture — headed browser (real pointer events)', () => {
     await loginAndSetup(alice, bob);
 
     const whiteKingPath: Array<[string, string]> = [
-      ['e1', 'e2'], ['e2', 'e3'], ['e3', 'e4'], ['e4', 'e5'],
-      ['e5', 'e6'], ['e6', 'e7'], ['e7', 'e8'], // captures black king
+      ['e1', 'e2'],
+      ['e2', 'e3'],
+      ['e3', 'e4'],
+      ['e4', 'e5'],
+      ['e5', 'e6'],
+      ['e6', 'e7'],
+      ['e7', 'e8'], // captures black king
     ];
 
     const alicePass = alice.getByRole('button', { name: 'Pass turn' });
-    const bobPass   = bob.getByRole('button', { name: 'Pass turn' });
+    const bobPass = bob.getByRole('button', { name: 'Pass turn' });
 
     let pathIdx = 0;
     const MAX_ITERS = 40;
@@ -399,7 +429,10 @@ test.describe('Drag gesture — headed browser (real pointer events)', () => {
       let turnFlipped = false;
       const deadline = Date.now() + 2_000;
       while (Date.now() < deadline) {
-        if (await alicePass.isDisabled().catch(() => false)) { turnFlipped = true; break; }
+        if (await alicePass.isDisabled().catch(() => false)) {
+          turnFlipped = true;
+          break;
+        }
         await alice.waitForTimeout(100);
       }
 
@@ -422,7 +455,9 @@ test.describe('Drag gesture — headed browser (real pointer events)', () => {
     }
 
     if (pathIdx < whiteKingPath.length) {
-      throw new Error(`Drag king-march did not complete within ${MAX_ITERS} iters (stuck at step ${pathIdx})`);
+      throw new Error(
+        `Drag king-march did not complete within ${MAX_ITERS} iters (stuck at step ${pathIdx})`
+      );
     }
 
     // Both players see the game-over modal with king-capture reason.
@@ -481,7 +516,10 @@ test.describe('Drag gesture — headed browser (real pointer events)', () => {
    * `handleDrop` short-circuits on `!isMyTurn`, so nothing moves and the turn
    * remains bob's.
    */
-  test('out-of-turn drag — white tries to move while black has the turn', async ({ alice, bob }) => {
+  test('out-of-turn drag — white tries to move while black has the turn', async ({
+    alice,
+    bob,
+  }) => {
     await loginAndSetup(alice, bob);
 
     // Hand the turn to bob.
@@ -523,7 +561,7 @@ async function mouseDrag(
   from: string,
   to: string,
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  _promotion?: string,
+  _promotion?: string
 ): Promise<boolean> {
   try {
     const fromBox = await page.locator(`[data-square="${from}"]`).boundingBox();
@@ -551,9 +589,11 @@ async function mouseDrag(
 async function readFen(page: Page): Promise<string | null> {
   try {
     return await page.evaluate(() => {
-      const store = (window as unknown as {
-        __gameStore?: { getState: () => { actualFEN: string | null } };
-      }).__gameStore;
+      const store = (
+        window as unknown as {
+          __gameStore?: { getState: () => { actualFEN: string | null } };
+        }
+      ).__gameStore;
       return store?.getState().actualFEN ?? null;
     });
   } catch {
@@ -569,11 +609,7 @@ interface ReplayResult {
   endedAtPly: number | null;
 }
 
-async function replayGameHeaded(
-  alice: Page,
-  bob: Page,
-  moves: PgnMove[],
-): Promise<ReplayResult> {
+async function replayGameHeaded(alice: Page, bob: Page, moves: PgnMove[]): Promise<ReplayResult> {
   let completed = 0;
   let skipped = 0;
   let fenMismatches = 0;
@@ -589,8 +625,14 @@ async function replayGameHeaded(
     const activePage = whiteToMove ? alice : bob;
     const activePass = whiteToMove ? alicePass : bobPass;
 
-    const aliceOver = await alice.locator('.mo-card').isVisible().catch(() => false);
-    const bobOver = await bob.locator('.mo-card').isVisible().catch(() => false);
+    const aliceOver = await alice
+      .locator('.mo-card')
+      .isVisible()
+      .catch(() => false);
+    const bobOver = await bob
+      .locator('.mo-card')
+      .isVisible()
+      .catch(() => false);
     if (aliceOver || bobOver) {
       endedEarly = true;
       endedAtPly = i;
@@ -672,8 +714,8 @@ test.describe('pgn-replay headed: TCEC S15 Superfinal Game 61 (Stockfish vs Lc0)
     // eslint-disable-next-line no-console
     console.log(
       `[pgn-replay headed] completed=${result.completed} skipped=${result.skipped} ` +
-      `fenMismatches=${result.fenMismatches} endedEarly=${result.endedEarly} ` +
-      `endedAtPly=${result.endedAtPly}`,
+        `fenMismatches=${result.fenMismatches} endedEarly=${result.endedEarly} ` +
+        `endedAtPly=${result.endedAtPly}`
     );
 
     expect(result.fenMismatches).toBe(0);

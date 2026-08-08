@@ -21,9 +21,18 @@ export function positionToFEN(position, playerColor = 'white') {
       const sq = `${'abcdefgh'[fi]}${rank}`;
       const piece = position[sq];
       if (piece) {
-        if (empty > 0) { row += empty; empty = 0; }
-        if (piece[0] !== 'w' && piece[0] !== 'b') throw new Error(`positionToFEN: invalid piece code "${piece}" (expected 'wX' or 'bX' format)`);
-        if (!'PNBRQKpnbrqk'.includes(piece[1])) throw new Error(`positionToFEN: invalid piece type "${piece[1]}" in code "${piece}" (expected P N B R Q K)`);
+        if (empty > 0) {
+          row += empty;
+          empty = 0;
+        }
+        if (piece[0] !== 'w' && piece[0] !== 'b')
+          throw new Error(
+            `positionToFEN: invalid piece code "${piece}" (expected 'wX' or 'bX' format)`
+          );
+        if (!'PNBRQKpnbrqk'.includes(piece[1]))
+          throw new Error(
+            `positionToFEN: invalid piece type "${piece[1]}" in code "${piece}" (expected P N B R Q K)`
+          );
         // 'wP' → 'P', 'bP' → 'p'
         row += piece[0] === 'w' ? piece[1].toUpperCase() : piece[1].toLowerCase();
       } else {
@@ -46,11 +55,16 @@ export function positionToFEN(position, playerColor = 'white') {
 // Note: positionToFEN's playerColor parameter produces a side-to-move field that this function
 // intentionally discards — the per-player FEN side-to-move is a dead value by design (S-11).
 export function mergeFENs(myFEN, theirFEN, playerColor) {
-  if (playerColor !== 'white' && playerColor !== 'black') throw new Error(`mergeFENs: playerColor must be 'white' or 'black', got "${playerColor}"`);
+  if (playerColor !== 'white' && playerColor !== 'black')
+    throw new Error(`mergeFENs: playerColor must be 'white' or 'black', got "${playerColor}"`);
   const my = myFEN.split(' ')[0].split('/');
   const their = theirFEN.split(' ')[0].split('/');
-  if (my.length !== 8) throw new Error(`mergeFENs: myFEN has ${my.length} ranks, expected 8. FEN: "${myFEN}"`);
-  if (their.length !== 8) throw new Error(`mergeFENs: theirFEN has ${their.length} ranks, expected 8. FEN: "${theirFEN}"`);
+  if (my.length !== 8)
+    throw new Error(`mergeFENs: myFEN has ${my.length} ranks, expected 8. FEN: "${myFEN}"`);
+  if (their.length !== 8)
+    throw new Error(
+      `mergeFENs: theirFEN has ${their.length} ranks, expected 8. FEN: "${theirFEN}"`
+    );
   const VALID_RANK_RE = /^[rnbqkpRNBQKP1-8]+$/;
   function expandRank(rankStr) {
     return rankStr.split('').reduce((n, c) => n + (isNaN(c) ? 1 : parseInt(c, 10)), 0);
@@ -58,14 +72,18 @@ export function mergeFENs(myFEN, theirFEN, playerColor) {
   // Validate all 8 ranks from both FENs — a malformed rank in either FEN, even one
   // that won't appear in the merged result, is rejected early.
   for (const rank of my) {
-    if (!VALID_RANK_RE.test(rank)) throw new Error(`mergeFENs: myFEN rank "${rank}" contains invalid characters`);
+    if (!VALID_RANK_RE.test(rank))
+      throw new Error(`mergeFENs: myFEN rank "${rank}" contains invalid characters`);
     const sq = expandRank(rank);
-    if (sq !== 8) throw new Error(`mergeFENs: myFEN rank "${rank}" expands to ${sq} squares, expected 8`);
+    if (sq !== 8)
+      throw new Error(`mergeFENs: myFEN rank "${rank}" expands to ${sq} squares, expected 8`);
   }
   for (const rank of their) {
-    if (!VALID_RANK_RE.test(rank)) throw new Error(`mergeFENs: theirFEN rank "${rank}" contains invalid characters`);
+    if (!VALID_RANK_RE.test(rank))
+      throw new Error(`mergeFENs: theirFEN rank "${rank}" contains invalid characters`);
     const sq = expandRank(rank);
-    if (sq !== 8) throw new Error(`mergeFENs: theirFEN rank "${rank}" expands to ${sq} squares, expected 8`);
+    if (sq !== 8)
+      throw new Error(`mergeFENs: theirFEN rank "${rank}" expands to ${sq} squares, expected 8`);
   }
   let ranks;
   if (playerColor === 'white') {

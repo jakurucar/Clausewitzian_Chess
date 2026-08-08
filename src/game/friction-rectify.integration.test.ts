@@ -15,18 +15,114 @@ import type { PieceCapabilities } from './piece-config';
 
 // Caps where friction=true for ALL pieces (both colors)
 const capsAllFriction: PieceCapabilities = {
-  P: { viewRange: 2, sightStrength: 1, jammingValue: 0, showThreatening: false, showThreatened: false, friction: true, value: 1 },
-  N: { viewRange: 1, sightStrength: 1, jammingValue: 0, showThreatening: false, showThreatened: false, friction: true, value: 3 },
-  B: { viewRange: 1, sightStrength: 1, jammingValue: 0, showThreatening: false, showThreatened: false, friction: true, value: 3 },
-  R: { viewRange: 1, sightStrength: 1, jammingValue: 0, showThreatening: false, showThreatened: false, friction: true, value: 5 },
-  Q: { viewRange: 1, sightStrength: 1, jammingValue: 0, showThreatening: false, showThreatened: false, friction: true, value: 9 },
-  K: { viewRange: 1, sightStrength: 1, jammingValue: 0, showThreatening: false, showThreatened: false, friction: true, value: 2 },
-  p: { viewRange: 2, sightStrength: 1, jammingValue: 0, showThreatening: false, showThreatened: false, friction: true, value: 1 },
-  n: { viewRange: 1, sightStrength: 1, jammingValue: 0, showThreatening: false, showThreatened: false, friction: true, value: 3 },
-  b: { viewRange: 1, sightStrength: 1, jammingValue: 0, showThreatening: false, showThreatened: false, friction: true, value: 3 },
-  r: { viewRange: 1, sightStrength: 1, jammingValue: 0, showThreatening: false, showThreatened: false, friction: true, value: 5 },
-  q: { viewRange: 1, sightStrength: 1, jammingValue: 0, showThreatening: false, showThreatened: false, friction: true, value: 9 },
-  k: { viewRange: 1, sightStrength: 1, jammingValue: 0, showThreatening: false, showThreatened: false, friction: true, value: 2 },
+  P: {
+    viewRange: 2,
+    sightStrength: 1,
+    jammingValue: 0,
+    showThreatening: false,
+    showThreatened: false,
+    friction: true,
+    value: 1,
+  },
+  N: {
+    viewRange: 1,
+    sightStrength: 1,
+    jammingValue: 0,
+    showThreatening: false,
+    showThreatened: false,
+    friction: true,
+    value: 3,
+  },
+  B: {
+    viewRange: 1,
+    sightStrength: 1,
+    jammingValue: 0,
+    showThreatening: false,
+    showThreatened: false,
+    friction: true,
+    value: 3,
+  },
+  R: {
+    viewRange: 1,
+    sightStrength: 1,
+    jammingValue: 0,
+    showThreatening: false,
+    showThreatened: false,
+    friction: true,
+    value: 5,
+  },
+  Q: {
+    viewRange: 1,
+    sightStrength: 1,
+    jammingValue: 0,
+    showThreatening: false,
+    showThreatened: false,
+    friction: true,
+    value: 9,
+  },
+  K: {
+    viewRange: 1,
+    sightStrength: 1,
+    jammingValue: 0,
+    showThreatening: false,
+    showThreatened: false,
+    friction: true,
+    value: 2,
+  },
+  p: {
+    viewRange: 2,
+    sightStrength: 1,
+    jammingValue: 0,
+    showThreatening: false,
+    showThreatened: false,
+    friction: true,
+    value: 1,
+  },
+  n: {
+    viewRange: 1,
+    sightStrength: 1,
+    jammingValue: 0,
+    showThreatening: false,
+    showThreatened: false,
+    friction: true,
+    value: 3,
+  },
+  b: {
+    viewRange: 1,
+    sightStrength: 1,
+    jammingValue: 0,
+    showThreatening: false,
+    showThreatened: false,
+    friction: true,
+    value: 3,
+  },
+  r: {
+    viewRange: 1,
+    sightStrength: 1,
+    jammingValue: 0,
+    showThreatening: false,
+    showThreatened: false,
+    friction: true,
+    value: 5,
+  },
+  q: {
+    viewRange: 1,
+    sightStrength: 1,
+    jammingValue: 0,
+    showThreatening: false,
+    showThreatened: false,
+    friction: true,
+    value: 9,
+  },
+  k: {
+    viewRange: 1,
+    sightStrength: 1,
+    jammingValue: 0,
+    showThreatening: false,
+    showThreatened: false,
+    friction: true,
+    value: 2,
+  },
 };
 
 // ─── Test 1: Friction-blocked rook is orthogonal to fog visibility ────────────
@@ -37,8 +133,12 @@ const capsAllFriction: PieceCapabilities = {
 // that read board state are unaffected.
 
 describe('friction-blocked rook does not affect fog visibility (orthogonal layers)', () => {
-  beforeEach(() => { resetFriction(); });
-  afterEach(() => { resetFriction(); });
+  beforeEach(() => {
+    resetFriction();
+  });
+  afterEach(() => {
+    resetFriction();
+  });
 
   it('a friction-blocked rook is still present on the board and its square returns a piece', () => {
     // White rook on a1, both kings present for valid FEN
@@ -75,8 +175,12 @@ describe('friction-blocked rook does not affect fog visibility (orthogonal layer
 // ─── Test 2: Friction-blocked rook + rectifyIllegalMoves are independent layers
 
 describe('friction-blocked rook and rectifyIllegalMoves are independent layers', () => {
-  beforeEach(() => { resetFriction(); });
-  afterEach(() => { resetFriction(); });
+  beforeEach(() => {
+    resetFriction();
+  });
+  afterEach(() => {
+    resetFriction();
+  });
 
   it('rectifyIllegalMoves result is independent of whether isFrictionBlocked returned true', () => {
     // Rook on a1, white king on e1, black king on e8. Friction set to 'Rook' (rook is blocked).
@@ -92,11 +196,9 @@ describe('friction-blocked rook and rectifyIllegalMoves are independent layers',
     // rectifyIllegalMoves is called by Play.jsx independently — it does not
     // know or care about friction. A diagonal rook move has no valid relaxation.
     let executeCalled = false;
-    const snapback = rectifyIllegalMoves(
-      'a1', 'b2', 'R',
-      game,
-      () => { executeCalled = true; },
-    );
+    const snapback = rectifyIllegalMoves('a1', 'b2', 'R', game, () => {
+      executeCalled = true;
+    });
     // diagonal move for rook → snapback=true, no executeMove called
     expect(snapback).toBe(true);
     expect(executeCalled).toBe(false);
@@ -120,11 +222,9 @@ describe('friction-blocked rook and rectifyIllegalMoves are independent layers',
     // rectify tries to move rook a1→a5 but hits the king at a3 — it walks a1→a2 (a2 is the
     // last square before the blocker on the vertical).
     let executedMove: { from: string; to: string } | null = null;
-    const snapback = rectifyIllegalMoves(
-      'a1', 'a5', 'R',
-      game,
-      (move) => { executedMove = move as { from: string; to: string }; },
-    );
+    const snapback = rectifyIllegalMoves('a1', 'a5', 'R', game, (move) => {
+      executedMove = move as { from: string; to: string };
+    });
     // rectify found a2 as the best legal square before the a3 blocker
     expect(snapback).toBe(false);
     expect(executedMove).not.toBeNull();
@@ -234,7 +334,9 @@ describe('two FrictionState instances for two simultaneous games do not interfer
 // This integration test validates the fix propagates through the full call path.
 
 describe('isFrictionBlocked per-color caps lookup — integration-level validation', () => {
-  afterEach(() => { resetFriction(); });
+  afterEach(() => {
+    resetFriction();
+  });
 
   it('R.friction=true, r.friction=false → white rook blocked, black rook NOT blocked', () => {
     const asymCaps: PieceCapabilities = {
@@ -286,7 +388,9 @@ describe('isFrictionBlocked per-color caps lookup — integration-level validati
 // a real game context. Each mechanic is active simultaneously; no mocks are used.
 
 describe('Full cycle: friction-block → rectify → commit to real board', () => {
-  afterEach(() => { resetFriction(); });
+  afterEach(() => {
+    resetFriction();
+  });
 
   // ── Test 1: Pawn friction-blocked → rectify → committed pawn position is correct
   //
@@ -314,11 +418,9 @@ describe('Full cycle: friction-block → rectify → commit to real board', () =
     // handleDrop calls rectifyIllegalMoves when friction is blocked.
     // Player dragged the pawn toward e4 (two-square advance) — rectify tries e3 first,
     // finds it occupied, returns true (snapback).
-    const snappedBack = rectifyIllegalMoves(
-      'e2', 'e4', 'P',
-      game,
-      () => { executeCalled = true; },
-    );
+    const snappedBack = rectifyIllegalMoves('e2', 'e4', 'P', game, () => {
+      executeCalled = true;
+    });
 
     // rectify returns true → snapback, no commit
     expect(snappedBack).toBe(true);
@@ -350,11 +452,9 @@ describe('Full cycle: friction-block → rectify → commit to real board', () =
     expect(fs.isFrictionBlocked('e2', 'white', capsAllFriction, game)).toBe(true);
 
     let committedMove: { from: string; to: string } | null = null;
-    const snappedBack = rectifyIllegalMoves(
-      'e2', 'e4', 'P',
-      game,
-      (move) => { committedMove = move as { from: string; to: string }; },
-    );
+    const snappedBack = rectifyIllegalMoves('e2', 'e4', 'P', game, (move) => {
+      committedMove = move as { from: string; to: string };
+    });
 
     // rectify found e3 as legal → committed (returns false)
     expect(snappedBack).toBe(false);
@@ -405,11 +505,9 @@ describe('Full cycle: friction-block → rectify → commit to real board', () =
 
     // Player drags rook a1→a6. rectify walks a2→a3→a4 (hits blocker) → backs off to a3.
     let committedMove: { from: string; to: string } | null = null;
-    const snappedBack = rectifyIllegalMoves(
-      'a1', 'a6', 'R',
-      game,
-      (move) => { committedMove = move as { from: string; to: string }; },
-    );
+    const snappedBack = rectifyIllegalMoves('a1', 'a6', 'R', game, (move) => {
+      committedMove = move as { from: string; to: string };
+    });
 
     // rectify committed to a3 (one square before the a4 blocker)
     expect(snappedBack).toBe(false);
@@ -467,11 +565,9 @@ describe('Full cycle: friction-block → rectify → commit to real board', () =
     // Player drags rook d1→d6. rectify walks d2 (empty, but d3 has pawn) →
     // hits pawn at d3 → backs off to d2 and commits rook there.
     let committedMove: { from: string; to: string } | null = null;
-    const snappedBack = rectifyIllegalMoves(
-      'd1', 'd6', 'R',
-      game,
-      (move) => { committedMove = move as { from: string; to: string }; },
-    );
+    const snappedBack = rectifyIllegalMoves('d1', 'd6', 'R', game, (move) => {
+      committedMove = move as { from: string; to: string };
+    });
 
     // rectify committed to d2 (one step before the d3 blocker)
     expect(snappedBack).toBe(false);
@@ -520,7 +616,15 @@ describe('getVisibleGrid with partial caps — missing piece type is treated as 
     // Cast is intentional — simulates a JS caller bypassing the type system with
     // an incomplete caps object. PieceCapabilities now requires all 12 keys.
     const partialCaps = {
-      P: { viewRange: 2, sightStrength: 1, jammingValue: 0, showThreatening: false, showThreatened: false, friction: true, value: 1 },
+      P: {
+        viewRange: 2,
+        sightStrength: 1,
+        jammingValue: 0,
+        showThreatening: false,
+        showThreatened: false,
+        friction: true,
+        value: 1,
+      },
     } as PieceCapabilities;
 
     const grid = fenToGrid(STARTING_FEN_GRID);
@@ -535,7 +639,9 @@ describe('getVisibleGrid with partial caps — missing piece type is treated as 
     // All opponent pieces (black, lowercase) that lack caps entries are hidden.
     // The grid should contain no lowercase piece characters in the result.
     const flatResult = result!.flat();
-    const unexpectedOpponent = flatResult.filter((cell) => cell !== '-' && cell === cell.toLowerCase());
+    const unexpectedOpponent = flatResult.filter(
+      (cell) => cell !== '-' && cell === cell.toLowerCase()
+    );
     expect(unexpectedOpponent).toHaveLength(0);
   });
 });
@@ -547,7 +653,9 @@ describe('getVisibleGrid with partial caps — missing piece type is treated as 
 // true for pawns, false for rooks.
 
 describe('resetFriction between games — re-initialize flow', () => {
-  afterEach(() => { resetFriction(); });
+  afterEach(() => {
+    resetFriction();
+  });
 
   it('after resetFriction, getCurrentFrictionPiece is "Pawn"', () => {
     setCurrentFrictionPiece('Queen'); // simulate mid-game state from game 1

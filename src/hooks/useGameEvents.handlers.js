@@ -39,11 +39,15 @@ export function makeOnMove(rulesRef, pendingMoveRef, playerName, gameId, playerC
     if (moveData === 'pass' || moveData?.san === '--') {
       result = rulesRef.current.move('pass');
     } else {
-      result = rulesRef.current.move({ from: moveData.from, to: moveData.to, promotion: moveData.promotion });
+      result = rulesRef.current.move({
+        from: moveData.from,
+        to: moveData.to,
+        promotion: moveData.promotion,
+      });
     }
     if (!result) return;
 
-    const moveSan = (moveData === 'pass' || moveData?.san === '--') ? '--' : (result.san ?? '--');
+    const moveSan = moveData === 'pass' || moveData?.san === '--' ? '--' : result.san ?? '--';
     useGameStore.getState().appendMove(moveSan);
 
     const fen = rulesRef.current.fen();
@@ -127,7 +131,9 @@ export function makeOnCompareScores(playerName, gameId, emitSocket) {
       const { scores, victoryConditions } = useGameStore.getState();
       const { playerName: pn, gameId: gid, playerColor: pc } = useConnectionStore.getState();
       emitSocket.emit('comparescores', {
-        userId: pn, gameId: gid, pColor: pc,
+        userId: pn,
+        gameId: gid,
+        pColor: pc,
         scores: {
           KINGCAPTURE: scores.vcKing,
           THREECHECK: scores.vcChecks,

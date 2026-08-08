@@ -18,10 +18,7 @@ import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import { ClausewitzianRules } from '../lib/clausewitzian-rules';
 import { useGameStore } from '../store/gameStore';
 import { useConnectionStore } from '../store/connectionStore';
-import {
-  setNextFrictionPiece as fpSetNext,
-  resetFriction,
-} from '../game/friction';
+import { setNextFrictionPiece as fpSetNext, resetFriction } from '../game/friction';
 import {
   makeOnMove,
   makeOnGameOver,
@@ -241,9 +238,9 @@ describe('useGameEvents handler logic', () => {
     onSendScores({ userId: 'bob', gameId: 'game-1', scores: { MATERIAL: 7, PIECES: 4 } });
 
     const result = useGameStore.getState().opponentScores;
-    expect(result?.Condition).toBe('Most Material');   // preserved
-    expect(result?.MATERIAL).toBe(7);                  // overwritten
-    expect(result?.PIECES).toBe(4);                    // overwritten
+    expect(result?.Condition).toBe('Most Material'); // preserved
+    expect(result?.MATERIAL).toBe(7); // overwritten
+    expect(result?.PIECES).toBe(4); // overwritten
   });
 
   // -------------------------------------------------------------------------
@@ -279,7 +276,11 @@ describe('useGameEvents handler logic', () => {
   // -------------------------------------------------------------------------
   it('onCompareScores: sentScores flag blocks re-emission on second call', () => {
     let emitCount = 0;
-    const fakeSocket = { emit: () => { emitCount++; } };
+    const fakeSocket = {
+      emit: () => {
+        emitCount++;
+      },
+    };
 
     const onCompareScores = makeOnCompareScores('alice', 'game-1', fakeSocket);
 
@@ -290,7 +291,7 @@ describe('useGameEvents handler logic', () => {
 
     // Second call: sentScores=true → guard prevents second emit
     onCompareScores({ userId: 'bob', gameId: 'game-1', scores: {} });
-    expect(emitCount).toBe(1);  // still 1
+    expect(emitCount).toBe(1); // still 1
   });
 
   // -------------------------------------------------------------------------

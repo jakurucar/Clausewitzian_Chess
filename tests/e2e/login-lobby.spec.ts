@@ -13,16 +13,16 @@ async function attemptLogin(page: import('@playwright/test').Page, name: string)
   await page.goto('/login');
   await page.waitForFunction(
     () => typeof (window as Record<string, unknown>).__setTestUsername === 'function',
-    { timeout: 8_000 },
+    { timeout: 8_000 }
   );
   await page.evaluate(
     (n: string) => (window as Record<string, unknown>).__setTestUsername(n),
-    name,
+    name
   );
   await page.waitForFunction(
     (n: string) => document.querySelector('.lg-username-option--selected')?.textContent === n,
     name,
-    { timeout: 4_000 },
+    { timeout: 4_000 }
   );
   await page.click('button:has-text("Connect")');
 }
@@ -37,7 +37,7 @@ test('single user can log in and land on lobby', async ({ alice }) => {
 
 // ─── Two-player ──────────────────────────────────────────────────────────────
 
-test('two users log in and each appears in the other\'s player list', async ({ alice, bob }) => {
+test("two users log in and each appears in the other's player list", async ({ alice, bob }) => {
   const aliceName = await loginAs(alice);
   const bobName = await loginAs(bob);
   await expect(alice.getByRole('listitem').filter({ hasText: bobName })).toBeVisible();
@@ -48,9 +48,15 @@ test('Alice can send an invite to Bob — Bob sees challenge banner', async ({ a
   const aliceName = await loginAs(alice);
   const bobName = await loginAs(bob);
 
-  await alice.getByRole('listitem').filter({ hasText: bobName }).getByRole('button', { name: 'Invite' }).click();
+  await alice
+    .getByRole('listitem')
+    .filter({ hasText: bobName })
+    .getByRole('button', { name: 'Invite' })
+    .click();
   await expect(alice.getByText(/Waiting on/)).toBeVisible();
-  await expect(bob.getByText(new RegExp(aliceName + '.*challenged'))).toBeVisible({ timeout: 5_000 });
+  await expect(bob.getByText(new RegExp(aliceName + '.*challenged'))).toBeVisible({
+    timeout: 5_000,
+  });
   await bob.locator('button.lb-hub-btn').click();
   await expect(bob.getByRole('button', { name: 'Accept' })).toBeVisible();
   await expect(bob.getByRole('button', { name: 'Decline' })).toBeVisible();
@@ -60,7 +66,11 @@ test('Bob accepts invite — both navigate to /setup', async ({ alice, bob }) =>
   const _aliceName = await loginAs(alice);
   const bobName = await loginAs(bob);
 
-  await alice.getByRole('listitem').filter({ hasText: bobName }).getByRole('button', { name: 'Invite' }).click();
+  await alice
+    .getByRole('listitem')
+    .filter({ hasText: bobName })
+    .getByRole('button', { name: 'Invite' })
+    .click();
   await bob.locator('button.lb-hub-btn').click();
   await bob.getByRole('button', { name: 'Accept' }).click();
   await Promise.all([alice.waitForURL('/setup'), bob.waitForURL('/setup')]);
@@ -70,22 +80,33 @@ test('Bob declines invite — Alice sees denial, invite state clears', async ({ 
   const _aliceName = await loginAs(alice);
   const bobName = await loginAs(bob);
 
-  await alice.getByRole('listitem').filter({ hasText: bobName }).getByRole('button', { name: 'Invite' }).click();
+  await alice
+    .getByRole('listitem')
+    .filter({ hasText: bobName })
+    .getByRole('button', { name: 'Invite' })
+    .click();
   await bob.locator('button.lb-hub-btn').click();
   await bob.getByRole('button', { name: 'Decline' }).click();
 
   await expect(alice.getByText(/Waiting on/)).not.toBeVisible();
   await expect(
-    alice.getByRole('listitem').filter({ hasText: bobName }).getByRole('button', { name: 'Invite' }),
+    alice.getByRole('listitem').filter({ hasText: bobName }).getByRole('button', { name: 'Invite' })
   ).toBeEnabled();
   await expect(bob.getByRole('button', { name: 'Accept' })).not.toBeVisible();
 });
 
-test('Alice rescinds invite — Bob\'s hub clears and Alice\'s state clears', async ({ alice, bob }) => {
+test("Alice rescinds invite — Bob's hub clears and Alice's state clears", async ({
+  alice,
+  bob,
+}) => {
   const _aliceName = await loginAs(alice);
   const bobName = await loginAs(bob);
 
-  await alice.getByRole('listitem').filter({ hasText: bobName }).getByRole('button', { name: 'Invite' }).click();
+  await alice
+    .getByRole('listitem')
+    .filter({ hasText: bobName })
+    .getByRole('button', { name: 'Invite' })
+    .click();
   await bob.locator('button.lb-hub-btn').click();
   await expect(bob.getByRole('button', { name: 'Accept' })).toBeVisible();
   await alice.locator('.lb-quick').getByRole('button', { name: 'Cancel invite' }).click();
@@ -94,11 +115,15 @@ test('Alice rescinds invite — Bob\'s hub clears and Alice\'s state clears', as
   await expect(bob.getByRole('button', { name: 'Accept' })).not.toBeVisible({ timeout: 5_000 });
 });
 
-test('L-11: if Alice disconnects mid-invite, Bob\'s invite state clears', async ({ alice, bob }) => {
+test("L-11: if Alice disconnects mid-invite, Bob's invite state clears", async ({ alice, bob }) => {
   const _aliceName = await loginAs(alice);
   const bobName = await loginAs(bob);
 
-  await alice.getByRole('listitem').filter({ hasText: bobName }).getByRole('button', { name: 'Invite' }).click();
+  await alice
+    .getByRole('listitem')
+    .filter({ hasText: bobName })
+    .getByRole('button', { name: 'Invite' })
+    .click();
   await bob.locator('button.lb-hub-btn').click();
   await expect(bob.getByRole('button', { name: 'Accept' })).toBeVisible();
   await alice.close();
@@ -111,7 +136,7 @@ test.describe('Login validation', () => {
   test('login page always shows a valid vocabulary username', async ({ alice }) => {
     await alice.goto('/login');
     await alice.waitForSelector('.cw-card', { timeout: 8_000 });
-    const name = (await alice.locator('.lg-username-option').first().textContent() ?? '').trim();
+    const name = ((await alice.locator('.lg-username-option').first().textContent()) ?? '').trim();
     expect(name).toMatch(/^[A-Z][a-zA-Z]+$/);
     expect(name.length).toBeGreaterThan(4);
   });
@@ -119,12 +144,12 @@ test.describe('Login validation', () => {
   test('Re-roll button assigns a different valid vocabulary username', async ({ alice }) => {
     await alice.goto('/login');
     await alice.waitForSelector('.cw-card', { timeout: 8_000 });
-    const name1 = (await alice.locator('.lg-username-option').first().textContent() ?? '').trim();
+    const name1 = ((await alice.locator('.lg-username-option').first().textContent()) ?? '').trim();
     let name2 = name1;
     for (let i = 0; i < 5 && name2 === name1; i++) {
       await alice.click('button:has-text("Re-roll")');
       await alice.waitForTimeout(100);
-      name2 = (await alice.locator('.lg-username-option').first().textContent() ?? '').trim();
+      name2 = ((await alice.locator('.lg-username-option').first().textContent()) ?? '').trim();
     }
     expect(name2).not.toBe(name1);
     expect(name2).toMatch(/^[A-Z][a-zA-Z]+$/);
@@ -138,7 +163,10 @@ test.describe('Login validation', () => {
     await expect(bob.locator('.lg-error')).toContainText(/already taken/i);
   });
 
-  test('trimmed-collision: whitespace-padded vocab name treated as duplicate', async ({ alice, bob }) => {
+  test('trimmed-collision: whitespace-padded vocab name treated as duplicate', async ({
+    alice,
+    bob,
+  }) => {
     const aliceName = await loginAs(alice);
     await attemptLogin(bob, `  ${aliceName}  `);
     await expect(bob.locator('.lg-error')).toBeVisible({ timeout: 5_000 });
@@ -168,7 +196,9 @@ test.describe('Lobby player list', () => {
     await expect(alice.getByRole('listitem').filter({ hasText: bobName })).toBeVisible();
     await bob.getByRole('button', { name: 'Sign out' }).click();
     await expect(bob).toHaveURL(/\/login$/);
-    await expect(alice.getByRole('listitem').filter({ hasText: bobName })).not.toBeVisible({ timeout: 10_000 });
+    await expect(alice.getByRole('listitem').filter({ hasText: bobName })).not.toBeVisible({
+      timeout: 10_000,
+    });
   });
 
   test('player disappears from list after disconnect (browser close)', async ({ alice, bob }) => {
@@ -176,7 +206,9 @@ test.describe('Lobby player list', () => {
     const bobName = await loginAs(bob);
     await expect(alice.getByRole('listitem').filter({ hasText: bobName })).toBeVisible();
     await bob.close();
-    await expect(alice.getByRole('listitem').filter({ hasText: bobName })).not.toBeVisible({ timeout: 10_000 });
+    await expect(alice.getByRole('listitem').filter({ hasText: bobName })).not.toBeVisible({
+      timeout: 10_000,
+    });
   });
 
   test('Games in progress section shows empty state when no games active', async ({ alice }) => {
@@ -188,7 +220,11 @@ test.describe('Lobby player list', () => {
 // ─── Invite flow edge cases ──────────────────────────────────────────────────
 
 test.describe('Invite flow edge cases', () => {
-  test('invite-while-pending: third player invites a busy invitee', async ({ alice, bob, browser }) => {
+  test('invite-while-pending: third player invites a busy invitee', async ({
+    alice,
+    bob,
+    browser,
+  }) => {
     const carolCtx = await browser.newContext();
     const carol = await carolCtx.newPage();
 
@@ -197,12 +233,22 @@ test.describe('Invite flow edge cases', () => {
       const bobName = await loginAs(bob);
       const carolName = await loginAs(carol);
 
-      await alice.getByRole('listitem').filter({ hasText: bobName }).getByRole('button', { name: 'Invite' }).click();
-      await expect(bob.getByText(new RegExp(aliceName + '.*challenged'))).toBeVisible({ timeout: 5_000 });
+      await alice
+        .getByRole('listitem')
+        .filter({ hasText: bobName })
+        .getByRole('button', { name: 'Invite' })
+        .click();
+      await expect(bob.getByText(new RegExp(aliceName + '.*challenged'))).toBeVisible({
+        timeout: 5_000,
+      });
       await bob.locator('button.lb-hub-btn').click();
       await expect(bob.getByText(new RegExp(aliceName)).first()).toBeVisible();
 
-      await carol.getByRole('listitem').filter({ hasText: bobName }).getByRole('button', { name: 'Invite' }).click();
+      await carol
+        .getByRole('listitem')
+        .filter({ hasText: bobName })
+        .getByRole('button', { name: 'Invite' })
+        .click();
       await expect(bob.getByText(new RegExp(carolName)).first()).toBeVisible({ timeout: 5_000 });
       await expect(alice.getByText(/Waiting on/)).toBeVisible();
     } finally {
@@ -214,7 +260,11 @@ test.describe('Invite flow edge cases', () => {
     const aliceName = await loginAs(alice);
     const bobName = await loginAs(bob);
 
-    await alice.getByRole('listitem').filter({ hasText: bobName }).getByRole('button', { name: 'Invite' }).click();
+    await alice
+      .getByRole('listitem')
+      .filter({ hasText: bobName })
+      .getByRole('button', { name: 'Invite' })
+      .click();
     await bob.locator('button.lb-hub-btn').click();
     await expect(bob.getByRole('button', { name: 'Accept' })).toBeVisible();
     await alice.locator('.lb-quick').getByRole('button', { name: 'Cancel invite' }).click();
@@ -222,7 +272,10 @@ test.describe('Invite flow edge cases', () => {
 
     // Close Bob's hub before interacting with the player list
     await bob.locator('.mo-hub').getByRole('button', { name: 'Close' }).click();
-    const bobInviteAlice = bob.getByRole('listitem').filter({ hasText: aliceName }).getByRole('button', { name: 'Invite' });
+    const bobInviteAlice = bob
+      .getByRole('listitem')
+      .filter({ hasText: aliceName })
+      .getByRole('button', { name: 'Invite' });
     await expect(bobInviteAlice).toBeEnabled();
     await bobInviteAlice.click();
     await alice.locator('button.lb-hub-btn').click();
@@ -335,7 +388,11 @@ test.describe('Spectator navigation', () => {
     await expect(alice).toHaveURL(/\/spectator/);
   });
 
-  test('clicking an active game card navigates to /spectator?gameId=...', async ({ alice, bob, browser }) => {
+  test('clicking an active game card navigates to /spectator?gameId=...', async ({
+    alice,
+    bob,
+    browser,
+  }) => {
     const carolCtx = await browser.newContext();
     const carol = await carolCtx.newPage();
 
@@ -343,7 +400,11 @@ test.describe('Spectator navigation', () => {
       const aliceName = await loginAs(alice);
       const bobName = await loginAs(bob);
 
-      await alice.getByRole('listitem').filter({ hasText: bobName }).getByRole('button', { name: 'Invite' }).click();
+      await alice
+        .getByRole('listitem')
+        .filter({ hasText: bobName })
+        .getByRole('button', { name: 'Invite' })
+        .click();
       await bob.locator('button.lb-hub-btn').click();
       await bob.getByRole('button', { name: 'Accept' }).click();
       await Promise.all([alice.waitForURL('**/setup'), bob.waitForURL('**/setup')]);
@@ -366,7 +427,10 @@ test.describe('Spectator navigation', () => {
 // ─── C11 — Last game panel ────────────────────────────────────────────────────
 
 test.describe('C11: Last game panel in lobby', () => {
-  test('C11-01: last game panel appears after returning from a completed game', async ({ alice, bob }) => {
+  test('C11-01: last game panel appears after returning from a completed game', async ({
+    alice,
+    bob,
+  }) => {
     await loginAndSetup(alice, bob);
     await alice.getByRole('button', { name: 'Resign' }).click();
     await expect(alice.locator('.mo-card')).toBeVisible({ timeout: 8_000 });
@@ -381,7 +445,11 @@ test.describe('C11: Last game panel in lobby', () => {
   test('C11-02: last game panel shows opponent name and summary', async ({ alice, bob }) => {
     await loginAndSetup(alice, bob);
     const bobName = await bob.evaluate(() => {
-      return (window as unknown as { __connectionStore?: { getState: () => { playerName: string } } }).__connectionStore?.getState().playerName ?? '';
+      return (
+        (
+          window as unknown as { __connectionStore?: { getState: () => { playerName: string } } }
+        ).__connectionStore?.getState().playerName ?? ''
+      );
     });
 
     await alice.getByRole('button', { name: 'Resign' }).click();

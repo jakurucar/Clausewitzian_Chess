@@ -35,7 +35,7 @@ A fog-of-war and friction chess variant — two players, real-time, in the brows
 
 ## Screenshots
 
-> *Screenshots coming — run the server locally and grab one from `/play` and `/spectator`.*
+> _Screenshots coming — run the server locally and grab one from `/play` and `/spectator`._
 
 ---
 
@@ -46,12 +46,14 @@ Clausewitzian Chess is a two-player, browser-based chess variant originally buil
 The core idea: chess is a perfect-information game with deterministic outcomes. Real-world decision-making under conflict is none of those things. This variant removes the comfortable certainties one at a time.
 
 **What changes from standard chess:**
+
 - You can only see pieces within your visibility range
 - One piece type per turn is randomly blocked from moving
 - Each player picks their starting pieces and layout from a point budget
 - Each player gets a secret, randomly assigned victory condition — and the game is non-zero-sum
 
 **What does not change:**
+
 - The board, the piece movement rules, and the turn structure are standard chess
 - The game uses pseudo-legal moves — check is not enforced, and kings are captured like any other piece. This is intentional: it prevents check status from leaking information about hidden board state and keeps game-over conditions explicit
 
@@ -68,6 +70,7 @@ You cannot see the entire board. Each of your pieces has a **view range** (Cheby
 Default ranges: pawns see 2 squares away, all other pieces see 1 square away. Both players can configure these values before the game starts.
 
 Additional visibility modifiers:
+
 - **Jamming** — some pieces can reduce the effective sight range of nearby enemy observers
 - **Threat reveal** — a piece can be configured to become visible when it is attacking one of your pieces (or when one of your pieces can capture it), regardless of range
 
@@ -87,18 +90,18 @@ Before the game starts, both players build their army. Each player has a **point
 
 You must place at least one king. Blank boards default to the standard chess starting arrangement.
 
-This replaces the fixed starting position and models *composition* — players design their force before deploying it. Setup happens in real time; a chat channel is available during this phase.
+This replaces the fixed starting position and models _composition_ — players design their force before deploying it. Setup happens in real time; a chat channel is available during this phase.
 
 ### Asymmetric Victory Conditions
 
 Each player is randomly assigned one of four secret victory conditions at game start. You do not know your opponent's condition. The game is **non-zero-sum**: both players can win, both can lose, or outcomes can differ.
 
-| Condition | Win Criteria |
-|-----------|--------------|
-| **King Capture** | Physically capture the opponent's king |
-| **Three Check** | Put the opponent's king in check 3 or more times |
-| **Most Material** | Capture more total material value than your opponent when the game ends |
-| **Most Pieces** | Capture more total pieces (by count) than your opponent when the game ends |
+| Condition         | Win Criteria                                                               |
+| ----------------- | -------------------------------------------------------------------------- |
+| **King Capture**  | Physically capture the opponent's king                                     |
+| **Three Check**   | Put the opponent's king in check 3 or more times                           |
+| **Most Material** | Capture more total material value than your opponent when the game ends    |
+| **Most Pieces**   | Capture more total pieces (by count) than your opponent when the game ends |
 
 The game ends when the turn limit is reached (default 20 turns) or either player resigns. Kings are captured like any other piece — if both players draw King Capture, the turn limit is removed entirely and the game runs until one king falls.
 
@@ -108,7 +111,7 @@ Score values are tracked and optionally shared with your opponent during play. T
 
 ## The Clausewitz Connection
 
-The game is named after Carl von Clausewitz, the Prussian general whose 1832 treatise *On War* remains a foundational text in military theory. Clausewitz described three conditions that separate real conflict from idealized models:
+The game is named after Carl von Clausewitz, the Prussian general whose 1832 treatise _On War_ remains a foundational text in military theory. Clausewitz described three conditions that separate real conflict from idealized models:
 
 > **Fog of war** — hidden or uncertain information about friendly and adversary forces  
 > **Friction** — the gap between intended and executed action  
@@ -141,6 +144,7 @@ The game produces experiences that are easy to discuss and hard to manufacture i
 ## Local Setup
 
 **Prerequisites:**
+
 - Node.js 20 or newer
 - MongoDB running locally (7.x recommended)
 
@@ -223,11 +227,11 @@ No login required to spectate.
 
 The "vs. computer" button in the lobby launches a game against a bot. Three difficulty tiers are available:
 
-| Tier | Engine | Fog behavior | Notes |
-|------|--------|--------------|-------|
-| Beginner | Random | — | Picks any legal move. Always available. |
-| Intermediate | Minimax | Fog-blind | Negamax depth 3, evaluates visible FEN only. Always available. |
-| Hard | Fairy-Stockfish | Fog-blind | UCI engine, evaluates visible FEN. **Requires binary** — see below. |
+| Tier         | Engine          | Fog behavior | Notes                                                               |
+| ------------ | --------------- | ------------ | ------------------------------------------------------------------- |
+| Beginner     | Random          | —            | Picks any legal move. Always available.                             |
+| Intermediate | Minimax         | Fog-blind    | Negamax depth 3, evaluates visible FEN only. Always available.      |
+| Hard         | Fairy-Stockfish | Fog-blind    | UCI engine, evaluates visible FEN. **Requires binary** — see below. |
 
 **Fairy-Stockfish binary (Hard tier):**
 
@@ -257,7 +261,7 @@ export async function getMyEngineMove(
 }
 ```
 
-The FEN you receive is the bot's *visible* FEN — fogged squares are already removed. This keeps the bot fog-blind by default. If you want fog-awareness, you will need to pass the full FEN separately and handle hidden state yourself.
+The FEN you receive is the bot's _visible_ FEN — fogged squares are already removed. This keeps the bot fog-blind by default. If you want fog-awareness, you will need to pass the full FEN separately and handle hidden state yourself.
 
 **2. Add a case to `src/ai/index.ts`:**
 
@@ -352,4 +356,4 @@ PRs are reviewed by the maintainer (JK). Expect feedback on correctness, test co
 
 [BSD 3-Clause](LICENSE) — Copyright (c) 2019, MIT Lincoln Laboratory / DARPA.
 
-*This material is based upon work supported by the Defense Advanced Research Projects Agency under Air Force Contract No. FA8702-15-D-0001. Any opinions, findings, conclusions, or recommendations expressed in this material are those of the author(s) and do not necessarily reflect the views of the Defense Advanced Research Projects Agency. DISTRIBUTION STATEMENT A — Approved for public release. Distribution is unlimited.*
+_This material is based upon work supported by the Defense Advanced Research Projects Agency under Air Force Contract No. FA8702-15-D-0001. Any opinions, findings, conclusions, or recommendations expressed in this material are those of the author(s) and do not necessarily reflect the views of the Defense Advanced Research Projects Agency. DISTRIBUTION STATEMENT A — Approved for public release. Distribution is unlimited._

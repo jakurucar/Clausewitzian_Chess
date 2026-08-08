@@ -78,7 +78,12 @@ describe('pieceCapabilitiesDefault', () => {
 
   it('lowercase pieces match uppercase counterparts for all non-value fields', () => {
     const pairs: [string, string][] = [
-      ['P', 'p'], ['N', 'n'], ['B', 'b'], ['R', 'r'], ['Q', 'q'], ['K', 'k'],
+      ['P', 'p'],
+      ['N', 'n'],
+      ['B', 'b'],
+      ['R', 'r'],
+      ['Q', 'q'],
+      ['K', 'k'],
     ];
     for (const [upper, lower] of pairs) {
       const u = pieceCapabilitiesDefault[upper];
@@ -119,19 +124,19 @@ describe('getPieceCaps', () => {
 
   it('throws "Value Error: invalid piece passed to getPieceCaps" for invalid input', () => {
     expect(() => getPieceCaps('x', pieceCapabilitiesDefault)).toThrow(
-      'Value Error: invalid piece passed to getPieceCaps',
+      'Value Error: invalid piece passed to getPieceCaps'
     );
   });
 
   it('throws for empty string input', () => {
     expect(() => getPieceCaps('', pieceCapabilitiesDefault)).toThrow(
-      'Value Error: invalid piece passed to getPieceCaps',
+      'Value Error: invalid piece passed to getPieceCaps'
     );
   });
 
   it('throws for non-piece character like "x"', () => {
     expect(() => getPieceCaps('x', pieceCapabilitiesDefault)).toThrow(
-      'Value Error: invalid piece passed to getPieceCaps',
+      'Value Error: invalid piece passed to getPieceCaps'
     );
   });
 });
@@ -140,7 +145,12 @@ describe('getPieceCaps', () => {
 
 describe('pieceCapabilitiesDefault — black piece values', () => {
   const expectedValues: Record<string, number> = {
-    p: 1, n: 3, b: 3, r: 5, q: 9, k: 2,
+    p: 1,
+    n: 3,
+    b: 3,
+    r: 5,
+    q: 9,
+    k: 2,
   };
 
   for (const [piece, value] of Object.entries(expectedValues)) {
@@ -241,25 +251,25 @@ describe('PieceCapability interface completeness', () => {
 describe('getPieceCaps — edge cases', () => {
   it('throws for two-character piece string like "pp"', () => {
     expect(() => getPieceCaps('pp', pieceCapabilitiesDefault)).toThrow(
-      'Value Error: invalid piece passed to getPieceCaps',
+      'Value Error: invalid piece passed to getPieceCaps'
     );
   });
 
   it('throws for invalid uppercase letter "X"', () => {
     expect(() => getPieceCaps('X', pieceCapabilitiesDefault)).toThrow(
-      'Value Error: invalid piece passed to getPieceCaps',
+      'Value Error: invalid piece passed to getPieceCaps'
     );
   });
 
   it('throws for whitespace input', () => {
     expect(() => getPieceCaps(' ', pieceCapabilitiesDefault)).toThrow(
-      'Value Error: invalid piece passed to getPieceCaps',
+      'Value Error: invalid piece passed to getPieceCaps'
     );
   });
 
   it('throws for digit input "1"', () => {
     expect(() => getPieceCaps('1', pieceCapabilitiesDefault)).toThrow(
-      'Value Error: invalid piece passed to getPieceCaps',
+      'Value Error: invalid piece passed to getPieceCaps'
     );
   });
 
@@ -267,14 +277,14 @@ describe('getPieceCaps — edge cases', () => {
   // Per type signature, callers should never pass these — but the runtime guard catches them.
   it('throws when called with null (cast through any) — behavior documented', () => {
     expect(() => getPieceCaps(null as unknown as string, pieceCapabilitiesDefault)).toThrow(
-      'Value Error: invalid piece passed to getPieceCaps',
+      'Value Error: invalid piece passed to getPieceCaps'
     );
   });
 
   it('throws when called with undefined (cast through any) — behavior documented', () => {
-    expect(() =>
-      getPieceCaps(undefined as unknown as string, pieceCapabilitiesDefault),
-    ).toThrow('Value Error: invalid piece passed to getPieceCaps');
+    expect(() => getPieceCaps(undefined as unknown as string, pieceCapabilitiesDefault)).toThrow(
+      'Value Error: invalid piece passed to getPieceCaps'
+    );
   });
 
   // P1 gap from test-gap-list.md: VALID_PIECES check passes but caps[piece] is
@@ -288,7 +298,7 @@ describe('getPieceCaps — edge cases', () => {
       // intentionally missing 'Q' and everything else
     } as PieceCapabilities;
     expect(() => getPieceCaps('Q', partial)).toThrow(
-      'Value Error: no capability defined for piece "Q" in caps',
+      'Value Error: no capability defined for piece "Q" in caps'
     );
   });
 });
@@ -391,10 +401,20 @@ describe('budget calculation — caps × piece count', () => {
     // 8 pawns (1) + 2 knights (3) + 2 bishops (3) + 2 rooks (5) + 1 queen (9) + 1 king (2)
     // = 8 + 6 + 6 + 10 + 9 + 2 = 41 ... wait, 8+6+6+10+9+2 = 41
     const standard = [
-      'P', 'P', 'P', 'P', 'P', 'P', 'P', 'P',
-      'N', 'N',
-      'B', 'B',
-      'R', 'R',
+      'P',
+      'P',
+      'P',
+      'P',
+      'P',
+      'P',
+      'P',
+      'P',
+      'N',
+      'N',
+      'B',
+      'B',
+      'R',
+      'R',
       'Q',
       'K',
     ];
@@ -432,7 +452,9 @@ describe('caps × fog visibility (cross-module integration)', () => {
   // White's turn.
   const FACING_ROOKS_FEN = '4k3/8/8/3r4/3R4/8/8/4K3 w - - 0 1';
 
-  function makeCaps(overrides: Partial<Record<string, Partial<PieceCapability>>>): PieceCapabilities {
+  function makeCaps(
+    overrides: Partial<Record<string, Partial<PieceCapability>>>
+  ): PieceCapabilities {
     const next: PieceCapabilities = {};
     for (const piece of Object.keys(pieceCapabilitiesDefault)) {
       next[piece] = {

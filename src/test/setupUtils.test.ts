@@ -153,7 +153,12 @@ describe('computeBudget', () => {
   it('counts pieces correctly independent of budget', () => {
     // 6 pawns = 6 points, 6 pieces
     const pos = {
-      a2: 'wP', b2: 'wP', c2: 'wP', d2: 'wP', e2: 'wP', f2: 'wP',
+      a2: 'wP',
+      b2: 'wP',
+      c2: 'wP',
+      d2: 'wP',
+      e2: 'wP',
+      f2: 'wP',
     };
     const result = computeBudget(pos, val);
     expect(result.budget).toBe(6);

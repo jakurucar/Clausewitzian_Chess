@@ -30,21 +30,26 @@ import { loginAndSetup } from './helpers';
 
 async function dragPieceMouse(page: Page, from: string, to: string): Promise<void> {
   const fromEl = page.locator(`[data-square="${from}"] [data-piece]`).first();
-  const toEl   = page.locator(`[data-square="${to}"]`).first();
+  const toEl = page.locator(`[data-square="${to}"]`).first();
 
   await fromEl.waitFor({ state: 'visible', timeout: 5_000 });
 
   const fromBox = await fromEl.boundingBox();
-  const toBox   = await toEl.boundingBox();
+  const toBox = await toEl.boundingBox();
   if (!fromBox || !toBox) {
     throw new Error(`dragPieceMouse: missing bounding box for "${from}" or "${to}"`);
   }
-  const fromX = fromBox.x + fromBox.width  / 2;
+  const fromX = fromBox.x + fromBox.width / 2;
   const fromY = fromBox.y + fromBox.height / 2;
-  const toX   = toBox.x   + toBox.width    / 2;
-  const toY   = toBox.y   + toBox.height   / 2;
+  const toX = toBox.x + toBox.width / 2;
+  const toY = toBox.y + toBox.height / 2;
 
-  await fromEl.dispatchEvent('mousedown', { bubbles: true, buttons: 1, clientX: fromX, clientY: fromY });
+  await fromEl.dispatchEvent('mousedown', {
+    bubbles: true,
+    buttons: 1,
+    clientX: fromX,
+    clientY: fromY,
+  });
   await page.waitForTimeout(50);
 
   // Document-level mousemove sequence — dnd-kit's MouseSensor listens at the
@@ -52,23 +57,39 @@ async function dragPieceMouse(page: Page, from: string, to: string): Promise<voi
   // pointer leaves the original element.
   const steps = 15;
   for (let i = 1; i <= steps; i++) {
-    const x = fromX + (toX - fromX) * i / steps;
-    const y = fromY + (toY - fromY) * i / steps;
-    await page.evaluate(({ x, y }) => {
-      document.dispatchEvent(new MouseEvent('mousemove', {
-        bubbles: true, buttons: 1, clientX: x, clientY: y,
-      }));
-    }, { x, y });
+    const x = fromX + ((toX - fromX) * i) / steps;
+    const y = fromY + ((toY - fromY) * i) / steps;
+    await page.evaluate(
+      ({ x, y }) => {
+        document.dispatchEvent(
+          new MouseEvent('mousemove', {
+            bubbles: true,
+            buttons: 1,
+            clientX: x,
+            clientY: y,
+          })
+        );
+      },
+      { x, y }
+    );
     await page.waitForTimeout(20);
   }
 
   // Settle frame at exact target, then release on the destination square.
   await page.waitForTimeout(50);
-  await page.evaluate(({ x, y }) => {
-    document.dispatchEvent(new MouseEvent('mousemove', {
-      bubbles: true, buttons: 1, clientX: x, clientY: y,
-    }));
-  }, { x: toX, y: toY });
+  await page.evaluate(
+    ({ x, y }) => {
+      document.dispatchEvent(
+        new MouseEvent('mousemove', {
+          bubbles: true,
+          buttons: 1,
+          clientX: x,
+          clientY: y,
+        })
+      );
+    },
+    { x: toX, y: toY }
+  );
   await page.waitForTimeout(50);
 
   await toEl.dispatchEvent('mouseup', { bubbles: true, clientX: toX, clientY: toY });

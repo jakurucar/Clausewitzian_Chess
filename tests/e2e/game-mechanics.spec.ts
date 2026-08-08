@@ -33,7 +33,7 @@ async function placeKingAndRooks(page: Page): Promise<void> {
   const spare = page.locator('[data-testid="spare-panel"]');
   await expect(spare).toBeVisible({ timeout: 8_000 });
 
-  const isWhite = await spare.locator('button:has-text("♔")').count() > 0;
+  const isWhite = (await spare.locator('button:has-text("♔")').count()) > 0;
   const kingSym = isWhite ? '♔' : '♚';
   const rookSym = isWhite ? '♖' : '♜';
   const kingSquare = isWhite ? 'e1' : 'e8';
@@ -57,48 +57,60 @@ async function placeKingAndRooks(page: Page): Promise<void> {
  */
 async function dragPieceCDP(page: Page, from: string, to: string): Promise<void> {
   const fromEl = page.locator(`[data-square="${from}"] [data-piece]`).first();
-  const toEl   = page.locator(`[data-square="${to}"]`).first();
+  const toEl = page.locator(`[data-square="${to}"]`).first();
 
   await fromEl.waitFor({ state: 'visible', timeout: 5_000 });
 
   const fromBox = await fromEl.boundingBox();
-  const toBox   = await toEl.boundingBox();
+  const toBox = await toEl.boundingBox();
   if (!fromBox || !toBox) {
     throw new Error(`dragPieceCDP: missing bounding box for "${from}" or "${to}"`);
   }
-  const fromX = fromBox.x + fromBox.width  / 2;
+  const fromX = fromBox.x + fromBox.width / 2;
   const fromY = fromBox.y + fromBox.height / 2;
-  const toX   = toBox.x   + toBox.width    / 2;
-  const toY   = toBox.y   + toBox.height   / 2;
+  const toX = toBox.x + toBox.width / 2;
+  const toY = toBox.y + toBox.height / 2;
 
   const cdp = await page.context().newCDPSession(page);
   try {
     await cdp.send('Input.dispatchMouseEvent', {
-      type: 'mousePressed', x: fromX, y: fromY,
-      button: 'left', clickCount: 1, buttons: 1,
+      type: 'mousePressed',
+      x: fromX,
+      y: fromY,
+      button: 'left',
+      clickCount: 1,
+      buttons: 1,
     });
 
     const steps = 20;
     for (let i = 1; i <= steps; i++) {
       await cdp.send('Input.dispatchMouseEvent', {
         type: 'mouseMoved',
-        x: fromX + (toX - fromX) * i / steps,
-        y: fromY + (toY - fromY) * i / steps,
-        button: 'left', buttons: 1,
+        x: fromX + ((toX - fromX) * i) / steps,
+        y: fromY + ((toY - fromY) * i) / steps,
+        button: 'left',
+        buttons: 1,
       });
       await page.waitForTimeout(10);
     }
 
     await page.waitForTimeout(50);
     await cdp.send('Input.dispatchMouseEvent', {
-      type: 'mouseMoved', x: toX, y: toY,
-      button: 'left', buttons: 1,
+      type: 'mouseMoved',
+      x: toX,
+      y: toY,
+      button: 'left',
+      buttons: 1,
     });
     await page.waitForTimeout(50);
 
     await cdp.send('Input.dispatchMouseEvent', {
-      type: 'mouseReleased', x: toX, y: toY,
-      button: 'left', clickCount: 1, buttons: 0,
+      type: 'mouseReleased',
+      x: toX,
+      y: toY,
+      button: 'left',
+      clickCount: 1,
+      buttons: 0,
     });
   } finally {
     await cdp.detach();
@@ -118,41 +130,62 @@ async function dragPieceCDP(page: Page, from: string, to: string): Promise<void>
  */
 async function dragPieceMouse(page: Page, from: string, to: string): Promise<void> {
   const fromEl = page.locator(`[data-square="${from}"] [data-piece]`).first();
-  const toEl   = page.locator(`[data-square="${to}"]`).first();
+  const toEl = page.locator(`[data-square="${to}"]`).first();
 
   await fromEl.waitFor({ state: 'visible', timeout: 5_000 });
 
   const fromBox = await fromEl.boundingBox();
-  const toBox   = await toEl.boundingBox();
+  const toBox = await toEl.boundingBox();
   if (!fromBox || !toBox) {
     throw new Error(`dragPieceMouse: missing bounding box for "${from}" or "${to}"`);
   }
-  const fromX = fromBox.x + fromBox.width  / 2;
+  const fromX = fromBox.x + fromBox.width / 2;
   const fromY = fromBox.y + fromBox.height / 2;
-  const toX   = toBox.x   + toBox.width    / 2;
-  const toY   = toBox.y   + toBox.height   / 2;
+  const toX = toBox.x + toBox.width / 2;
+  const toY = toBox.y + toBox.height / 2;
 
-  await fromEl.dispatchEvent('mousedown', { bubbles: true, buttons: 1, clientX: fromX, clientY: fromY });
+  await fromEl.dispatchEvent('mousedown', {
+    bubbles: true,
+    buttons: 1,
+    clientX: fromX,
+    clientY: fromY,
+  });
   await page.waitForTimeout(50);
 
   const steps = 15;
   for (let i = 1; i <= steps; i++) {
-    const x = fromX + (toX - fromX) * i / steps;
-    const y = fromY + (toY - fromY) * i / steps;
-    await page.evaluate(({ x, y }) => {
-      document.dispatchEvent(new MouseEvent('mousemove', {
-        bubbles: true, buttons: 1, clientX: x, clientY: y,
-      }));
-    }, { x, y });
+    const x = fromX + ((toX - fromX) * i) / steps;
+    const y = fromY + ((toY - fromY) * i) / steps;
+    await page.evaluate(
+      ({ x, y }) => {
+        document.dispatchEvent(
+          new MouseEvent('mousemove', {
+            bubbles: true,
+            buttons: 1,
+            clientX: x,
+            clientY: y,
+          })
+        );
+      },
+      { x, y }
+    );
     await page.waitForTimeout(20);
   }
 
   await page.waitForTimeout(50);
-  await page.evaluate(({ x, y }) => {
-    document.dispatchEvent(new MouseEvent('mousemove', {
-      bubbles: true, buttons: 1, clientX: x, clientY: y,
-    }));
-  }, { x: toX, y: toY });
+  await page.evaluate(
+    ({ x, y }) => {
+      document.dispatchEvent(
+        new MouseEvent('mousemove', {
+          bubbles: true,
+          buttons: 1,
+          clientX: x,
+          clientY: y,
+        })
+      );
+    },
+    { x: toX, y: toY }
+  );
   await page.waitForTimeout(50);
 
   await toEl.dispatchEvent('mouseup', { bubbles: true, clientX: toX, clientY: toY });
@@ -163,9 +196,7 @@ async function dragPieceMouse(page: Page, from: string, to: string): Promise<voi
 
 async function whoseTurn(alice: Page, bob: Page): Promise<{ active: Page; waiting: Page }> {
   const aliceEnabled = await alice.getByRole('button', { name: 'Pass turn' }).isEnabled();
-  return aliceEnabled
-    ? { active: alice, waiting: bob }
-    : { active: bob,   waiting: alice };
+  return aliceEnabled ? { active: alice, waiting: bob } : { active: bob, waiting: alice };
 }
 
 async function readActualFEN(page: Page): Promise<string | null> {
@@ -184,7 +215,9 @@ async function readMoveNumber(page: Page): Promise<number | null> {
   });
 }
 
-async function readScores(page: Page): Promise<{ vcKing: boolean; vcChecks: number; vcMaterial: number; vcPieces: number } | null> {
+async function readScores(
+  page: Page
+): Promise<{ vcKing: boolean; vcChecks: number; vcMaterial: number; vcPieces: number } | null> {
   return page.evaluate(() => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const store = (window as any).__gameStore;
@@ -220,10 +253,10 @@ async function dragWithFrictionRetries(
   from: string,
   to: string,
   maxAttempts = 4,
-  dragFn: (page: Page, from: string, to: string) => Promise<void> = dragPieceCDP,
+  dragFn: (page: Page, from: string, to: string) => Promise<void> = dragPieceCDP
 ): Promise<boolean> {
   const pagePass = page.getByRole('button', { name: 'Pass turn' });
-  const oppPass  = opp.getByRole('button', { name: 'Pass turn' });
+  const oppPass = opp.getByRole('button', { name: 'Pass turn' });
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     // If Pass isn't enabled in 3s, game has likely ended — bail out fast.
@@ -258,7 +291,11 @@ async function dragWithFrictionRetries(
   return false;
 }
 
-async function setVCBoth(alice: Page, bob: Page, vc: 'King Capture' | 'Three Check' | 'Most Material' | 'Most Pieces'): Promise<void> {
+async function setVCBoth(
+  alice: Page,
+  bob: Page,
+  vc: 'King Capture' | 'Three Check' | 'Most Material' | 'Most Pieces'
+): Promise<void> {
   for (const p of [alice, bob]) {
     await p.evaluate((value) => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -273,7 +310,12 @@ async function setVCBoth(alice: Page, bob: Page, vc: 'King Capture' | 'Three Che
  * Wait until Alice or Bob's actualFEN reflects a piece on `square` (or absence).
  * Used to confirm server propagation after a drag.
  */
-async function waitForPieceOnSquare(page: Page, square: string, present: boolean, timeoutMs = 3_000): Promise<boolean> {
+async function waitForPieceOnSquare(
+  page: Page,
+  square: string,
+  present: boolean,
+  timeoutMs = 3_000
+): Promise<boolean> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const count = await page.locator(`[data-square="${square}"] [data-piece]`).count();
@@ -307,7 +349,7 @@ test.describe('Move execution and board sync (CDP drag)', () => {
     // Server propagates to Bob — his actualFEN matches Alice's
     await bob.waitForTimeout(500);
     const aliceFEN = await readActualFEN(alice);
-    const bobFEN   = await readActualFEN(bob);
+    const bobFEN = await readActualFEN(bob);
     expect(aliceFEN).toBeTruthy();
     expect(bobFEN).toBe(aliceFEN);
 
@@ -316,13 +358,16 @@ test.describe('Move execution and board sync (CDP drag)', () => {
     await expect(bob.getByRole('button', { name: 'Pass turn' })).toBeEnabled({ timeout: 3_000 });
   });
 
-  test('Black moves rook a8→a5 after white passes — both players see rook on a5', async ({ alice, bob }) => {
+  test('Black moves rook a8→a5 after white passes — both players see rook on a5', async ({
+    alice,
+    bob,
+  }) => {
     test.setTimeout(90_000);
     await loginAndSetupWith(alice, bob, placeKingAndRooks);
 
     // White passes, transferring turn to black
     const alicePass = alice.getByRole('button', { name: 'Pass turn' });
-    const bobPass   = bob.getByRole('button', { name: 'Pass turn' });
+    const bobPass = bob.getByRole('button', { name: 'Pass turn' });
     await alicePass.click();
     await expect(bobPass).toBeEnabled({ timeout: 5_000 });
 
@@ -337,7 +382,7 @@ test.describe('Move execution and board sync (CDP drag)', () => {
     // FENs sync across players
     await alice.waitForTimeout(500);
     const aliceFEN = await readActualFEN(alice);
-    const bobFEN   = await readActualFEN(bob);
+    const bobFEN = await readActualFEN(bob);
     expect(aliceFEN).toBe(bobFEN);
   });
 
@@ -363,7 +408,7 @@ test.describe('Move execution and board sync (CDP drag)', () => {
     // Verify shared truth FENs (rook positions in FEN must match)
     await bob.waitForTimeout(400);
     const aliceFEN = await readActualFEN(alice);
-    const bobFEN   = await readActualFEN(bob);
+    const bobFEN = await readActualFEN(bob);
     expect(aliceFEN).toBe(bobFEN);
   });
 });
@@ -373,7 +418,10 @@ test.describe('Move execution and board sync (CDP drag)', () => {
 // ────────────────────────────────────────────────────────────────────────────
 
 test.describe('Captures and material tracking', () => {
-  test('White rook captures black rook — captured piece disappears for both players', async ({ alice, bob }) => {
+  test('White rook captures black rook — captured piece disappears for both players', async ({
+    alice,
+    bob,
+  }) => {
     test.setTimeout(120_000);
     await loginAndSetupWith(alice, bob, placeKingAndRooks);
 
@@ -397,7 +445,7 @@ test.describe('Captures and material tracking', () => {
     // Server propagates state to Bob
     await bob.waitForTimeout(500);
     const aliceFEN = await readActualFEN(alice);
-    const bobFEN   = await readActualFEN(bob);
+    const bobFEN = await readActualFEN(bob);
     expect(aliceFEN).toBe(bobFEN);
   });
 
@@ -437,7 +485,10 @@ test.describe('Captures and material tracking', () => {
 // ────────────────────────────────────────────────────────────────────────────
 
 test.describe('Fog updates after moves', () => {
-  test('Alice and Bob have independent fog views — moving a piece does not reveal squares to opponent', async ({ alice, bob }) => {
+  test('Alice and Bob have independent fog views — moving a piece does not reveal squares to opponent', async ({
+    alice,
+    bob,
+  }) => {
     test.setTimeout(120_000);
     await loginAndSetupWith(alice, bob, placeKingAndRooks);
 
@@ -474,7 +525,10 @@ test.describe('Fog updates after moves', () => {
     expect(bobVisibleFEN).not.toBe(bobActualFEN);
   });
 
-  test('Alice\'s visible FEN reflects her piece move (own-piece view updates)', async ({ alice, bob }) => {
+  test("Alice's visible FEN reflects her piece move (own-piece view updates)", async ({
+    alice,
+    bob,
+  }) => {
     test.setTimeout(120_000);
     await loginAndSetupWith(alice, bob, placeKingAndRooks);
 
@@ -510,7 +564,10 @@ test.describe('Fog updates after moves', () => {
 // ────────────────────────────────────────────────────────────────────────────
 
 test.describe('Friction and move rejection', () => {
-  test('Friction-blocked piece snap-back: piece stays on origin, turn does not advance', async ({ alice, bob }) => {
+  test('Friction-blocked piece snap-back: piece stays on origin, turn does not advance', async ({
+    alice,
+    bob,
+  }) => {
     test.setTimeout(90_000);
     await loginAndSetupWith(alice, bob, placeKingAndRooks);
 
@@ -526,7 +583,7 @@ test.describe('Friction and move rejection', () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const w = window as any;
       w.__frictionOverride('Rook');
-      w.__setFrictionRandom(() => 1.0);  // guarantee 'blocked' outcome
+      w.__setFrictionRandom(() => 1.0); // guarantee 'blocked' outcome
     });
 
     // Confirm the store reflects the injected value before proceeding.
@@ -534,7 +591,7 @@ test.describe('Friction and move rejection', () => {
     expect(fp).toBe('Rook');
 
     // a1 is always occupied by Alice's rook after placeKingAndRooks (no moves taken yet).
-    const a1HasRook = await alice.locator('[data-square="a1"] [data-piece]').count() > 0;
+    const a1HasRook = (await alice.locator('[data-square="a1"] [data-piece]').count()) > 0;
     expect(a1HasRook).toBe(true);
 
     // Try to move a1→a4 via the test hook. Friction-on-Rook blocks handleDrop
@@ -549,10 +606,15 @@ test.describe('Friction and move rejection', () => {
     // Turn still belongs to Alice — friction blocking does not consume the turn
     await expect(alicePass).toBeEnabled({ timeout: 1_500 });
     // Restore RNG
-    await alice.evaluate(() => { (window as any).__resetFrictionRandom(); });
+    await alice.evaluate(() => {
+      (window as any).__resetFrictionRandom();
+    });
   });
 
-  test('Rectify: rook tries to move horizontally past king — lands on d1 (only correct outcome)', async ({ alice, bob }) => {
+  test('Rectify: rook tries to move horizontally past king — lands on d1 (only correct outcome)', async ({
+    alice,
+    bob,
+  }) => {
     test.setTimeout(150_000);
     await loginAndSetupWith(alice, bob, placeKingAndRooks);
 
@@ -591,9 +653,11 @@ test.describe('Friction and move rejection', () => {
     // so the move attempt reaches chess.js, which rejects it (path blocked),
     // and rectify fires → lands on d1.
     const moved = await alice.evaluate(() => {
-      const fn = (window as unknown as {
-        __onPieceDrop?: (f: string, t: string) => boolean;
-      }).__onPieceDrop;
+      const fn = (
+        window as unknown as {
+          __onPieceDrop?: (f: string, t: string) => boolean;
+        }
+      ).__onPieceDrop;
       if (!fn) throw new Error('__onPieceDrop hook missing — was VITE_TEST_MODE set?');
       return fn('a1', 'h1');
     });
@@ -604,7 +668,7 @@ test.describe('Friction and move rejection', () => {
     // Rook must be on d1 — the ONLY correct rectify landing square.
     expect(
       await alice.locator('[data-square="d1"] [data-piece]').count(),
-      'rectify must land rook on d1 (last empty square before the king on e1)',
+      'rectify must land rook on d1 (last empty square before the king on e1)'
     ).toBeGreaterThan(0);
 
     // a1 is now empty — rook moved
@@ -614,19 +678,19 @@ test.describe('Friction and move rejection', () => {
     // are all bugs.
     expect(
       await alice.locator('[data-square="b1"] [data-piece]').count(),
-      'rook must NOT partially rectify to b1',
+      'rook must NOT partially rectify to b1'
     ).toBe(0);
     expect(
       await alice.locator('[data-square="c1"] [data-piece]').count(),
-      'rook must NOT partially rectify to c1',
+      'rook must NOT partially rectify to c1'
     ).toBe(0);
     expect(
       await alice.locator('[data-square="f1"] [data-piece]').count(),
-      'rook must NOT appear on f1 (past the king)',
+      'rook must NOT appear on f1 (past the king)'
     ).toBe(0);
     expect(
       await alice.locator('[data-square="g1"] [data-piece]').count(),
-      'rook must NOT appear on g1 (past the king)',
+      'rook must NOT appear on g1 (past the king)'
     ).toBe(0);
 
     // King on e1 must still be there (never captured/displaced)
@@ -638,16 +702,19 @@ test.describe('Friction and move rejection', () => {
     // Server-side propagation: Bob sees the same FEN as Alice.
     await bob.waitForTimeout(400);
     const aliceFEN = await readActualFEN(alice);
-    const bobFEN   = await readActualFEN(bob);
+    const bobFEN = await readActualFEN(bob);
     expect(aliceFEN).toBe(bobFEN);
   });
 
-  test('Out-of-turn move rejected: Bob tries to move on Alice\'s turn — piece does not move', async ({ alice, bob }) => {
+  test("Out-of-turn move rejected: Bob tries to move on Alice's turn — piece does not move", async ({
+    alice,
+    bob,
+  }) => {
     test.setTimeout(60_000);
     await loginAndSetupWith(alice, bob, placeKingAndRooks);
 
     const alicePass = alice.getByRole('button', { name: 'Pass turn' });
-    const bobPass   = bob.getByRole('button', { name: 'Pass turn' });
+    const bobPass = bob.getByRole('button', { name: 'Pass turn' });
 
     // Alice's turn first — Bob's Pass is disabled
     await expect(alicePass).toBeEnabled({ timeout: 5_000 });
@@ -686,12 +753,15 @@ test.describe('King capture VC: move-driven game end', () => {
    * Uses King + 3 pawns layout (white King e1 vs black King e8) so the
    * king walk is unobstructed.
    */
-  test('Three consecutive white-king pushes (e1→e4) — FEN evolves, turn flips, no game-over yet', async ({ alice, bob }) => {
+  test('Three consecutive white-king pushes (e1→e4) — FEN evolves, turn flips, no game-over yet', async ({
+    alice,
+    bob,
+  }) => {
     test.setTimeout(180_000);
     await loginAndSetupWith(alice, bob, placePieces);
 
     const alicePass = alice.getByRole('button', { name: 'Pass turn' });
-    const bobPass   = bob.getByRole('button', { name: 'Pass turn' });
+    const bobPass = bob.getByRole('button', { name: 'Pass turn' });
 
     const steps: Array<[string, string]> = [
       ['e1', 'e2'],
@@ -712,11 +782,15 @@ test.describe('King capture VC: move-driven game end', () => {
       try {
         await expect(alicePass).toBeDisabled({ timeout: 2_000 });
         moved = true;
-      } catch { /* friction blocked */ }
+      } catch {
+        /* friction blocked */
+      }
 
       if (moved) {
         // King moved — confirm on board
-        await expect(alice.locator(`[data-square="${to}"] [data-piece]`)).toBeVisible({ timeout: 2_000 });
+        await expect(alice.locator(`[data-square="${to}"] [data-piece]`)).toBeVisible({
+          timeout: 2_000,
+        });
         completed++;
       } else {
         // Pass instead (friction-on-King)
@@ -737,7 +811,7 @@ test.describe('King capture VC: move-driven game end', () => {
 
     // FENs in sync between players
     const aliceFEN = await readActualFEN(alice);
-    const bobFEN   = await readActualFEN(bob);
+    const bobFEN = await readActualFEN(bob);
     expect(aliceFEN).toBe(bobFEN);
   });
 });
@@ -770,7 +844,7 @@ test.describe('Game-over modal: Back to lobby', () => {
     ];
 
     const alicePass = alice.getByRole('button', { name: 'Pass turn' });
-    const bobPass   = bob.getByRole('button', { name: 'Pass turn' });
+    const bobPass = bob.getByRole('button', { name: 'Pass turn' });
 
     // Disable friction entirely so the king march is never friction-blocked.
     // The null override is sticky — no re-application needed in the loop.
@@ -788,13 +862,15 @@ test.describe('Game-over modal: Back to lobby', () => {
       const [from, to] = whiteKingPath[pathIdx];
       const moved = await alice.evaluate(
         ([f, t]) => {
-          const fn = (window as unknown as {
-            __onPieceDrop?: (f: string, t: string) => boolean;
-          }).__onPieceDrop;
+          const fn = (
+            window as unknown as {
+              __onPieceDrop?: (f: string, t: string) => boolean;
+            }
+          ).__onPieceDrop;
           if (!fn) throw new Error('__onPieceDrop hook missing — was VITE_TEST_MODE set?');
           return fn(f, t);
         },
-        [from, to] as const,
+        [from, to] as const
       );
 
       if (moved) {
@@ -817,7 +893,9 @@ test.describe('Game-over modal: Back to lobby', () => {
     }
 
     if (pathIdx < whiteKingPath.length) {
-      throw new Error(`King-capture did not complete within ${MAX_ITERS} iters (stuck at ${pathIdx})`);
+      throw new Error(
+        `King-capture did not complete within ${MAX_ITERS} iters (stuck at ${pathIdx})`
+      );
     }
 
     // Both players see the game-over modal
@@ -825,13 +903,16 @@ test.describe('Game-over modal: Back to lobby', () => {
     await expect(bob.locator('.mo-card')).toBeVisible({ timeout: 10_000 });
 
     // Click Back to lobby on both — verify navigation to /lobby
-    await alice.locator('.mo-card').getByRole('button', { name: /back to lobby/i }).click();
-    await bob.locator('.mo-card').getByRole('button', { name: /back to lobby/i }).click();
+    await alice
+      .locator('.mo-card')
+      .getByRole('button', { name: /back to lobby/i })
+      .click();
+    await bob
+      .locator('.mo-card')
+      .getByRole('button', { name: /back to lobby/i })
+      .click();
 
-    await Promise.all([
-      alice.waitForURL('/lobby'),
-      bob.waitForURL('/lobby'),
-    ]);
+    await Promise.all([alice.waitForURL('/lobby'), bob.waitForURL('/lobby')]);
   });
 });
 
@@ -851,7 +932,7 @@ test.describe('Pass vs move: move number progression', () => {
     await loginAndSetupWith(alice, bob, placeKingAndRooks);
 
     const alicePass = alice.getByRole('button', { name: 'Pass turn' });
-    const bobPass   = bob.getByRole('button', { name: 'Pass turn' });
+    const bobPass = bob.getByRole('button', { name: 'Pass turn' });
 
     // Initial move number on Alice's side
     const moveStart = await readMoveNumber(alice);
@@ -955,13 +1036,16 @@ test.describe('Move execution via MouseSensor (dispatchEvent) — overlapping co
 
     await bob.waitForTimeout(500);
     const aliceFEN = await readActualFEN(alice);
-    const bobFEN   = await readActualFEN(bob);
+    const bobFEN = await readActualFEN(bob);
     expect(aliceFEN).toBe(bobFEN);
 
     await expect(alicePass).toBeDisabled({ timeout: 2_000 });
   });
 
-  test('White rook captures black rook via dispatchEvent — material increments', async ({ alice, bob }) => {
+  test('White rook captures black rook via dispatchEvent — material increments', async ({
+    alice,
+    bob,
+  }) => {
     test.setTimeout(150_000);
     await loginAndSetupWith(alice, bob, placeKingAndRooks);
 
@@ -1014,7 +1098,7 @@ test.describe('Real pawn move: a2→a4 via __onPieceDrop hook', () => {
     await loginAndSetupWith(alice, bob, placePieces);
 
     const alicePass = alice.getByRole('button', { name: 'Pass turn' });
-    const bobPass   = bob.getByRole('button', { name: 'Pass turn' });
+    const bobPass = bob.getByRole('button', { name: 'Pass turn' });
 
     // Alice must start (white) per SEED.color = 'inviter'
     await expect(alicePass).toBeEnabled({ timeout: 5_000 });
@@ -1036,10 +1120,13 @@ test.describe('Real pawn move: a2→a4 via __onPieceDrop hook', () => {
       await expect(alicePass).toBeEnabled({ timeout: 5_000 });
 
       moved = await alice.evaluate(() => {
-        const fn = (window as unknown as {
-          __onPieceDrop?: (f: string, t: string) => boolean;
-        }).__onPieceDrop;
-        if (!fn) throw new Error('__onPieceDrop hook missing — was VITE_TEST_MODE set at build time?');
+        const fn = (
+          window as unknown as {
+            __onPieceDrop?: (f: string, t: string) => boolean;
+          }
+        ).__onPieceDrop;
+        if (!fn)
+          throw new Error('__onPieceDrop hook missing — was VITE_TEST_MODE set at build time?');
         return fn('a2', 'a4');
       });
 
@@ -1064,7 +1151,7 @@ test.describe('Real pawn move: a2→a4 via __onPieceDrop hook', () => {
     // Wait briefly for the socket round-trip to reach Bob's client.
     await bob.waitForTimeout(500);
     const aliceFEN = await readActualFEN(alice);
-    const bobFEN   = await readActualFEN(bob);
+    const bobFEN = await readActualFEN(bob);
     expect(aliceFEN).toBeTruthy();
     expect(bobFEN).toBeTruthy();
     expect(bobFEN).toBe(aliceFEN);
@@ -1088,12 +1175,12 @@ test.describe('Real pawn move: a2→a4 via __onPieceDrop hook', () => {
    * Instead it confirms Bob's visibleFEN changed, proving the fog pipeline
    * fired end-to-end.
    */
-  test('a2→a4: Bob\'s visibleFEN changes after White\'s pawn move', async ({ alice, bob }) => {
+  test("a2→a4: Bob's visibleFEN changes after White's pawn move", async ({ alice, bob }) => {
     test.setTimeout(90_000);
     await loginAndSetupWith(alice, bob, placePieces);
 
     const alicePass = alice.getByRole('button', { name: 'Pass turn' });
-    const bobPass   = bob.getByRole('button', { name: 'Pass turn' });
+    const bobPass = bob.getByRole('button', { name: 'Pass turn' });
 
     await expect(alicePass).toBeEnabled({ timeout: 5_000 });
 
@@ -1121,10 +1208,13 @@ test.describe('Real pawn move: a2→a4 via __onPieceDrop hook', () => {
       await expect(alicePass).toBeEnabled({ timeout: 5_000 });
 
       moved = await alice.evaluate(() => {
-        const fn = (window as unknown as {
-          __onPieceDrop?: (f: string, t: string) => boolean;
-        }).__onPieceDrop;
-        if (!fn) throw new Error('__onPieceDrop hook missing — was VITE_TEST_MODE set at build time?');
+        const fn = (
+          window as unknown as {
+            __onPieceDrop?: (f: string, t: string) => boolean;
+          }
+        ).__onPieceDrop;
+        if (!fn)
+          throw new Error('__onPieceDrop hook missing — was VITE_TEST_MODE set at build time?');
         return fn('a2', 'a4');
       });
 
@@ -1178,12 +1268,15 @@ test.describe('Fog visibility: piece enters view range', () => {
    * showThreatening and showThreatened are both false for Rooks, so the only
    * reveal path here is range-based — a clean isolation of the view-range logic.
    */
-  test('White rook a1→a7 brings Black rook on a8 into view range — piece appears on Alice\'s board', async ({ alice, bob }) => {
+  test("White rook a1→a7 brings Black rook on a8 into view range — piece appears on Alice's board", async ({
+    alice,
+    bob,
+  }) => {
     test.setTimeout(120_000);
     await loginAndSetupWith(alice, bob, placeKingAndRooks);
 
     const alicePass = alice.getByRole('button', { name: 'Pass turn' });
-    const bobPass   = bob.getByRole('button', { name: 'Pass turn' });
+    const bobPass = bob.getByRole('button', { name: 'Pass turn' });
 
     // ── Pre-condition: a8 must NOT be visible to Alice before the move ────────
     // With Rook viewRange=1, a8 (Chebyshev distance 7 from a1) is outside all
@@ -1215,13 +1308,15 @@ test.describe('Fog visibility: piece enters view range', () => {
 
       const dropped = await alice.evaluate(
         ([f, t]) => {
-          const fn = (window as unknown as {
-            __onPieceDrop?: (f: string, t: string) => boolean;
-          }).__onPieceDrop;
+          const fn = (
+            window as unknown as {
+              __onPieceDrop?: (f: string, t: string) => boolean;
+            }
+          ).__onPieceDrop;
           if (!fn) throw new Error('__onPieceDrop hook missing — was VITE_TEST_MODE set?');
           return fn(f, t);
         },
-        ['a1', 'a7'] as const,
+        ['a1', 'a7'] as const
       );
 
       if (dropped) {
@@ -1250,7 +1345,7 @@ test.describe('Fog visibility: piece enters view range', () => {
     // DOM: [data-piece] now rendered at a8 on Alice's board.
     await expect(
       alice.locator('[data-square="a8"] [data-piece]'),
-      'Black rook at a8 must be visible on Alice\'s board after a1→a7 brings it into range',
+      "Black rook at a8 must be visible on Alice's board after a1→a7 brings it into range"
     ).toBeVisible({ timeout: 3_000 });
 
     // Store: visibleFEN changed (fog mask lifted).
@@ -1262,13 +1357,13 @@ test.describe('Fog visibility: piece enters view range', () => {
     expect(visibleFENAfter, 'visibleFEN must be set after the move').toBeTruthy();
     expect(
       visibleFENAfter,
-      'visibleFEN must change after White rook enters range of Black rook',
+      'visibleFEN must change after White rook enters range of Black rook'
     ).not.toBe(visibleFENBefore);
 
     // Sanity: actualFEN in sync between Alice and Bob (server propagated).
     await bob.waitForTimeout(300);
     const aliceActual = await readActualFEN(alice);
-    const bobActual   = await readActualFEN(bob);
+    const bobActual = await readActualFEN(bob);
     expect(aliceActual).toBeTruthy();
     expect(aliceActual).toBe(bobActual);
 
@@ -1296,7 +1391,7 @@ test.describe('Fog visibility: piece enters view range', () => {
     }
     expect(
       fenSquareValue(visibleFENAfter!, 'd', 5),
-      'd5 must be hidden (null) in Alice\'s visibleFEN — outside all white piece view ranges',
+      "d5 must be hidden (null) in Alice's visibleFEN — outside all white piece view ranges"
     ).toBeNull();
   });
 });
@@ -1350,20 +1445,27 @@ test.describe('Pawn promotion via __onPieceDrop hook', () => {
    * Path: a2->a4 -> a5 -> a6 -> a7 -> a8 (promotion).
    * Black plays king-only so the a-file is clear. Bob passes each turn.
    */
-  test('a2->a8: pawn advances and auto-promotes to queen, FEN shows Q on a8', async ({ alice, bob }) => {
+  test('a2->a8: pawn advances and auto-promotes to queen, FEN shows Q on a8', async ({
+    alice,
+    bob,
+  }) => {
     test.setTimeout(120_000);
     await loginAndSetupWith(alice, bob, placeKingAndPromotionPawn);
 
     const alicePass = alice.getByRole('button', { name: 'Pass turn' });
-    const bobPass   = bob.getByRole('button', { name: 'Pass turn' });
+    const bobPass = bob.getByRole('button', { name: 'Pass turn' });
 
     await expect(alicePass).toBeEnabled({ timeout: 5_000 });
 
     // Disable friction on both boards so no move is ever blocked
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await alice.evaluate(() => { (window as any).__frictionOverride(null); });
+    await alice.evaluate(() => {
+      (window as any).__frictionOverride(null);
+    });
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await bob.evaluate(() => { (window as any).__frictionOverride(null); });
+    await bob.evaluate(() => {
+      (window as any).__frictionOverride(null);
+    });
     expect(await readCurrentFrictionPiece(alice)).toBeNull();
 
     const alicePath: Array<[string, string]> = [
@@ -1381,13 +1483,19 @@ test.describe('Pawn promotion via __onPieceDrop hook', () => {
       await expect(alicePass).toBeEnabled({ timeout: 5_000 });
 
       const [from, to] = alicePath[pathIdx];
-      const accepted = await alice.evaluate(([f, t]) => {
-        const fn = (window as unknown as {
-          __onPieceDrop?: (f: string, t: string) => boolean;
-        }).__onPieceDrop;
-        if (!fn) throw new Error('__onPieceDrop hook missing — was VITE_TEST_MODE set at build time?');
-        return fn(f, t);
-      }, [from, to] as const);
+      const accepted = await alice.evaluate(
+        ([f, t]) => {
+          const fn = (
+            window as unknown as {
+              __onPieceDrop?: (f: string, t: string) => boolean;
+            }
+          ).__onPieceDrop;
+          if (!fn)
+            throw new Error('__onPieceDrop hook missing — was VITE_TEST_MODE set at build time?');
+          return fn(f, t);
+        },
+        [from, to] as const
+      );
 
       if (accepted) {
         pathIdx++;
@@ -1409,7 +1517,7 @@ test.describe('Pawn promotion via __onPieceDrop hook', () => {
 
     await bob.waitForTimeout(500);
     const aliceFEN = await readActualFEN(alice);
-    const bobFEN   = await readActualFEN(bob);
+    const bobFEN = await readActualFEN(bob);
     expect(aliceFEN).toBeTruthy();
     expect(bobFEN).toBeTruthy();
     expect(bobFEN, 'both players share actualFEN after promotion').toBe(aliceFEN);

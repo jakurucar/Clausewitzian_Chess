@@ -7,7 +7,9 @@ import { chromium } from 'playwright';
 const BASE = 'http://localhost:5174';
 const TIMEOUT = 8000;
 
-async function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+async function sleep(ms) {
+  return new Promise((r) => setTimeout(r, ms));
+}
 
 async function login(page, name) {
   await page.goto(`${BASE}/login`);
@@ -51,8 +53,12 @@ async function run() {
 
   // Capture console errors
   const errors = [];
-  alice.on('console', m => { if (m.type() === 'error') errors.push(`[Alice] ${m.text()}`); });
-  bob.on('console', m => { if (m.type() === 'error') errors.push(`[Bob] ${m.text()}`); });
+  alice.on('console', (m) => {
+    if (m.type() === 'error') errors.push(`[Alice] ${m.text()}`);
+  });
+  bob.on('console', (m) => {
+    if (m.type() === 'error') errors.push(`[Bob] ${m.text()}`);
+  });
 
   try {
     console.log('\n=== STEP 1: Login ===');
@@ -113,7 +119,9 @@ async function run() {
       await sleep(1000);
       // Bob should now have an enabled Pass button
       const bobPassDisabled = await bob.locator('button:has-text("Pass")').isDisabled();
-      console.log(`  [Bob] Pass button disabled after Alice passed: ${bobPassDisabled} (expect false)`);
+      console.log(
+        `  [Bob] Pass button disabled after Alice passed: ${bobPassDisabled} (expect false)`
+      );
     }
 
     console.log('\n=== STEP 7: Resign test ===');
@@ -130,11 +138,10 @@ async function run() {
     if (errors.length === 0) {
       console.log('  None ✓');
     } else {
-      errors.forEach(e => console.log(' ', e));
+      errors.forEach((e) => console.log(' ', e));
     }
 
     console.log('\n=== RESULT: PASS ===');
-
   } catch (err) {
     console.error('\n=== RESULT: FAIL ===');
     console.error('Error:', err.message);
@@ -143,7 +150,7 @@ async function run() {
     console.error('Bob URL:', bob.url());
     if (errors.length) {
       console.error('Console errors:');
-      errors.forEach(e => console.error(' ', e));
+      errors.forEach((e) => console.error(' ', e));
     }
     // Snapshot current state
     const aliceSnap = await alice.textContent('body').catch(() => '(no body)');

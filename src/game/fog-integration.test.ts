@@ -205,7 +205,7 @@ describe('fog × king-capture — getMoves and getVisibleFEN recovery', () => {
 describe('fog-integration — post-move fog computation', () => {
   const defaultCaps = pieceCapabilitiesDefault;
 
-  it('white pawn e2→e4 brings e4 into white\'s own view range', () => {
+  it("white pawn e2→e4 brings e4 into white's own view range", () => {
     const rules = new ClausewitzianRules();
     rules.move({ from: 'e2', to: 'e4' });
     const actualFEN = rules.fen();

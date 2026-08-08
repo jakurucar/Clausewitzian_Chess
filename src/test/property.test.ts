@@ -14,18 +14,14 @@ import {
   getVisibleFEN,
   runRangeTest,
 } from '../game/fog';
-import {
-  pieceCapabilitiesDefault,
-  getPieceCaps,
-  PieceCapabilities,
-} from '../game/piece-config';
+import { pieceCapabilitiesDefault, getPieceCaps, PieceCapabilities } from '../game/piece-config';
 import { rectifyIllegalMoves } from '../game/rectify';
 import { showVictories, VictoryCondition } from '../game/victory';
 import { ClausewitzianRules } from '../lib/clausewitzian-rules';
 
 // Not exported from piece-config — mirror it here
 const VALID_PIECES = ['k', 'q', 'r', 'n', 'b', 'p', 'K', 'Q', 'R', 'N', 'B', 'P'] as const;
-type ValidPiece = typeof VALID_PIECES[number];
+type ValidPiece = (typeof VALID_PIECES)[number];
 
 // Starting FEN used throughout
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -36,15 +32,11 @@ const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 describe('Property 1: squareToGridIndex ↔ gridIndexToSquare round-trip', () => {
   it('gridIndexToSquare → squareToGridIndex returns original (i, j) for all board positions', () => {
     fc.assert(
-      fc.property(
-        fc.integer({ min: 0, max: 7 }),
-        fc.integer({ min: 0, max: 7 }),
-        (i, j) => {
-          const sq = gridIndexToSquare(i, j);
-          const [ri, rj] = squareToGridIndex(sq);
-          return ri === i && rj === j;
-        },
-      ),
+      fc.property(fc.integer({ min: 0, max: 7 }), fc.integer({ min: 0, max: 7 }), (i, j) => {
+        const sq = gridIndexToSquare(i, j);
+        const [ri, rj] = squareToGridIndex(sq);
+        return ri === i && rj === j;
+      })
     );
   });
 });
@@ -75,7 +67,7 @@ describe('Property 2: fenToGrid ↔ gridToFenPos round-trip', () => {
         const reconstructed = gridToFenPos(grid);
         return reconstructed === posField;
       }),
-      { numRuns: 200 },
+      { numRuns: 200 }
     );
   });
 });
@@ -159,9 +151,9 @@ describe('Property 3: getVisibleGrid monotonicity', () => {
             g.flat().filter((c) => c !== '-' && c === c.toLowerCase()).length;
 
           return wideVisible !== null && countBlack(wideVisible) >= countBlack(narrowVisible);
-        },
+        }
       ),
-      { numRuns: 200 },
+      { numRuns: 200 }
     );
   });
 });
@@ -193,9 +185,9 @@ describe('Property 4: getVisibleGrid idempotence', () => {
             }
           }
           return true;
-        },
+        }
       ),
-      { numRuns: 100 },
+      { numRuns: 100 }
     );
   });
 });
@@ -210,26 +202,23 @@ describe('Property 5: own pieces always visible regardless of caps', () => {
     const pieceArb = fc.constantFrom<ValidPiece>('P', 'R', 'B', 'N', 'Q');
 
     fc.assert(
-      fc.property(
-        fc.tuple(rowArb, colArb, pieceArb),
-        ([row, col, piece]) => {
-          // Skip squares occupied by the fixed kings
-          if ((row === 7 && col === 4) || (row === 0 && col === 4)) return true;
+      fc.property(fc.tuple(rowArb, colArb, pieceArb), ([row, col, piece]) => {
+        // Skip squares occupied by the fixed kings
+        if ((row === 7 && col === 4) || (row === 0 && col === 4)) return true;
 
-          const { grid, fen } = gridWithKings([[row, col, piece]]);
+        const { grid, fen } = gridWithKings([[row, col, piece]]);
 
-          // Zero viewRange for everything — white pieces can still see themselves
-          const blindCaps: PieceCapabilities = {};
-          for (const key of Object.keys(pieceCapabilitiesDefault)) {
-            blindCaps[key] = { ...pieceCapabilitiesDefault[key], viewRange: 0 };
-          }
+        // Zero viewRange for everything — white pieces can still see themselves
+        const blindCaps: PieceCapabilities = {};
+        for (const key of Object.keys(pieceCapabilitiesDefault)) {
+          blindCaps[key] = { ...pieceCapabilitiesDefault[key], viewRange: 0 };
+        }
 
-          const visible = getVisibleGrid(grid, 'white', blindCaps, fen);
-          // The white piece placed at [row, col] must still appear in visible grid
-          return visible[row][col] === piece;
-        },
-      ),
-      { numRuns: 300 },
+        const visible = getVisibleGrid(grid, 'white', blindCaps, fen);
+        // The white piece placed at [row, col] must still appear in visible grid
+        return visible[row][col] === piece;
+      }),
+      { numRuns: 300 }
     );
   });
 });
@@ -258,7 +247,7 @@ describe('Property 6: move() then undo() restores FEN', () => {
         game.undo();
         return game.fen() === before;
       }),
-      { numRuns: 50 },
+      { numRuns: 50 }
     );
   });
 
@@ -277,7 +266,7 @@ describe('Property 6: move() then undo() restores FEN', () => {
         game.undo();
         return game.fen() === before;
       }),
-      { numRuns: 100 },
+      { numRuns: 100 }
     );
   });
 });
@@ -288,13 +277,18 @@ describe('Property 6: move() then undo() restores FEN', () => {
 describe('Property 7: pieceCapabilitiesDefault symmetric values', () => {
   it('uppercase and lowercase entries have the same .value for each piece type', () => {
     const pairArb = fc.constantFrom<[ValidPiece, ValidPiece]>(
-      ['P', 'p'], ['N', 'n'], ['B', 'b'], ['R', 'r'], ['Q', 'q'], ['K', 'k'],
+      ['P', 'p'],
+      ['N', 'n'],
+      ['B', 'b'],
+      ['R', 'r'],
+      ['Q', 'q'],
+      ['K', 'k']
     );
 
     fc.assert(
       fc.property(pairArb, ([upper, lower]) => {
         return pieceCapabilitiesDefault[upper].value === pieceCapabilitiesDefault[lower].value;
-      }),
+      })
     );
   });
 });
@@ -308,11 +302,9 @@ describe('Property 8: getPieceCaps returns complete capability objects', () => {
       fc.property(fc.constantFrom(...VALID_PIECES), (piece) => {
         const caps = getPieceCaps(piece, pieceCapabilitiesDefault);
         return (
-          caps.friction !== undefined &&
-          caps.viewRange !== undefined &&
-          caps.value !== undefined
+          caps.friction !== undefined && caps.viewRange !== undefined && caps.value !== undefined
         );
-      }),
+      })
     );
   });
 });
@@ -323,53 +315,76 @@ describe('Property 8: getPieceCaps returns complete capability objects', () => {
 describe('Property 9: showVictories zero-sum for King Capture', () => {
   it('my TOTAL VICTORY via King Capture is unaffected by opponent VictoryCondition', () => {
     const conditionArb = fc.constantFrom<VictoryCondition>(
-      'King Capture', 'Three Check', 'Most Material', 'Most Pieces',
+      'King Capture',
+      'Three Check',
+      'Most Material',
+      'Most Pieces'
     );
     // Vary opponent numeric scores to ensure king-capture victory is independent of all opponent state
     const numericArb = fc.integer({ min: 0, max: 10 });
 
     fc.assert(
-      fc.property(conditionArb, numericArb, numericArb, numericArb, (theirCondition, theirChecks, theirMaterial, theirPieces) => {
-        const myScores = { vcKing: true, vcChecks: 0, vcMaterial: 0, vcPieces: 0 };
-        const oppScores = {
-          KINGCAPTURE: false,
-          THREECHECK: theirChecks,
-          MATERIAL: theirMaterial,
-          PIECES: theirPieces,
-          Condition: theirCondition,
-        };
+      fc.property(
+        conditionArb,
+        numericArb,
+        numericArb,
+        numericArb,
+        (theirCondition, theirChecks, theirMaterial, theirPieces) => {
+          const myScores = { vcKing: true, vcChecks: 0, vcMaterial: 0, vcPieces: 0 };
+          const oppScores = {
+            KINGCAPTURE: false,
+            THREECHECK: theirChecks,
+            MATERIAL: theirMaterial,
+            PIECES: theirPieces,
+            Condition: theirCondition,
+          };
 
-        const result = showVictories(['King Capture'], myScores, oppScores);
-        // My outcome is always TOTAL VICTORY when vcKing is true
-        return result.myOutcome === 'TOTAL VICTORY!!!';
-      }),
-      { numRuns: 50 },
+          const result = showVictories(['King Capture'], myScores, oppScores);
+          // My outcome is always TOTAL VICTORY when vcKing is true
+          return result.myOutcome === 'TOTAL VICTORY!!!';
+        }
+      ),
+      { numRuns: 50 }
     );
   });
 
   it('opponent TOTAL VICTORY via King Capture does not depend on my Condition', () => {
     const conditionArb = fc.constantFrom<VictoryCondition>(
-      'King Capture', 'Three Check', 'Most Material', 'Most Pieces',
+      'King Capture',
+      'Three Check',
+      'Most Material',
+      'Most Pieces'
     );
     // Vary my numeric scores to ensure opponent king-capture victory is independent of my state
     const numericArb = fc.integer({ min: 0, max: 10 });
 
     fc.assert(
-      fc.property(conditionArb, numericArb, numericArb, numericArb, (myCondition, myChecks, myMaterial, myPieces) => {
-        const myScores = { vcKing: false, vcChecks: myChecks, vcMaterial: myMaterial, vcPieces: myPieces };
-        const oppScores = {
-          KINGCAPTURE: true,
-          THREECHECK: 0,
-          MATERIAL: 0,
-          PIECES: 0,
-          Condition: 'King Capture' as VictoryCondition,
-        };
+      fc.property(
+        conditionArb,
+        numericArb,
+        numericArb,
+        numericArb,
+        (myCondition, myChecks, myMaterial, myPieces) => {
+          const myScores = {
+            vcKing: false,
+            vcChecks: myChecks,
+            vcMaterial: myMaterial,
+            vcPieces: myPieces,
+          };
+          const oppScores = {
+            KINGCAPTURE: true,
+            THREECHECK: 0,
+            MATERIAL: 0,
+            PIECES: 0,
+            Condition: 'King Capture' as VictoryCondition,
+          };
 
-        const result = showVictories([myCondition], myScores, oppScores);
-        // Opponent always gets TOTAL VICTORY when they captured the king, regardless of my VC
-        return result.theirOutcome === 'TOTAL VICTORY!!!';
-      }),
-      { numRuns: 50 },
+          const result = showVictories([myCondition], myScores, oppScores);
+          // Opponent always gets TOTAL VICTORY when they captured the king, regardless of my VC
+          return result.theirOutcome === 'TOTAL VICTORY!!!';
+        }
+      ),
+      { numRuns: 50 }
     );
   });
 });
@@ -391,29 +406,26 @@ describe('Property 10: rectifyIllegalMoves snapback invariant', () => {
     // (game.move → null, game.get → null) causes non-K/N pieces to snapback too,
     // giving us full piece-type coverage of this invariant.
     fc.assert(
-      fc.property(
-        allPieceArb,
-        squareArb,
-        squareArb,
-        (piece, source, target) => {
-          let executeCalled = false;
-          const mockGame = {
-            get: (_sq: string) => null as { type: string; color: string } | null,
-            move: (_spec: unknown) => null,
-          };
-          const executeMove = () => { executeCalled = true; };
+      fc.property(allPieceArb, squareArb, squareArb, (piece, source, target) => {
+        let executeCalled = false;
+        const mockGame = {
+          get: (_sq: string) => null as { type: string; color: string } | null,
+          move: (_spec: unknown) => null,
+        };
+        const executeMove = () => {
+          executeCalled = true;
+        };
 
-          const snapped = rectifyIllegalMoves(source, target, piece, mockGame, executeMove);
+        const snapped = rectifyIllegalMoves(source, target, piece, mockGame, executeMove);
 
-          // Core invariant: snapback (true) → executeMove was never called
-          if (snapped) {
-            return !executeCalled;
-          }
-          // executeMove was called (move succeeded) — not the snapback invariant, still valid
-          return true;
-        },
-      ),
-      { numRuns: 300 },
+        // Core invariant: snapback (true) → executeMove was never called
+        if (snapped) {
+          return !executeCalled;
+        }
+        // executeMove was called (move succeeded) — not the snapback invariant, still valid
+        return true;
+      }),
+      { numRuns: 300 }
     );
   });
 
@@ -432,14 +444,16 @@ describe('Property 10: rectifyIllegalMoves snapback invariant', () => {
             get: (_sq: string) => null as { type: string; color: string } | null,
             move: (_spec: unknown) => ({ from: source, to: target }),
           };
-          const executeMove = () => { executeCalled = true; };
+          const executeMove = () => {
+            executeCalled = true;
+          };
 
           const snapped = rectifyIllegalMoves(source, target, piece, mockGame, executeMove);
 
           return snapped === true && !executeCalled;
-        },
+        }
       ),
-      { numRuns: 200 },
+      { numRuns: 200 }
     );
   });
 });
@@ -480,7 +494,7 @@ describe('Property 11: runRangeTest — piece always covers its own square', () 
           return inRange === false;
         }
       }),
-      { numRuns: 300 },
+      { numRuns: 300 }
     );
   });
 
@@ -508,7 +522,7 @@ describe('Property 11: runRangeTest — piece always covers its own square', () 
           return inRange === false;
         }
       }),
-      { numRuns: 300 },
+      { numRuns: 300 }
     );
   });
 });
@@ -539,8 +553,8 @@ describe('Property 12: fog structural invariant — getVisibleFEN masks at least
         (fen, color) => {
           const visible = getVisibleFEN(fen, color, pieceCapabilitiesDefault);
           return visible !== fen;
-        },
-      ),
+        }
+      )
     );
   });
 });

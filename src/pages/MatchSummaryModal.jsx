@@ -26,39 +26,66 @@ export default function MatchSummaryModal() {
 
   const { playerName, opponentName, gameId, playerColor, setPhase } = useConnectionStore();
   const {
-    scores, opponentScores, victoryConditions, gameEndReason, resignedByMe,
-    actualFEN, setupFEN, theirStartFEN, moveHistory, moveNumber, pieceCapabilities,
-    setGameOver, setGameEndReason, setSentScores, setMeReady,
-    setOpponentReady, setActualFEN, setVisibleFEN,
-    setScores, setOpponentScores, setVictoryConditions, setDualKingCapture, setIsMyTurn,
-    setSetupFEN, setTheirStartFEN, setResignedByMe, resetMoveHistory,
+    scores,
+    opponentScores,
+    victoryConditions,
+    gameEndReason,
+    resignedByMe,
+    actualFEN,
+    setupFEN,
+    theirStartFEN,
+    moveHistory,
+    moveNumber,
+    pieceCapabilities,
+    setGameOver,
+    setGameEndReason,
+    setSentScores,
+    setMeReady,
+    setOpponentReady,
+    setActualFEN,
+    setVisibleFEN,
+    setScores,
+    setOpponentScores,
+    setVictoryConditions,
+    setDualKingCapture,
+    setIsMyTurn,
+    setSetupFEN,
+    setTheirStartFEN,
+    setResignedByMe,
+    resetMoveHistory,
   } = useGameStore();
   const { setInviteState, setPendingInviters, setSentInviteTo } = useLobbyStore();
   const { saveLastGame } = useLastGameStore();
 
   const initialFEN = useMemo(() => {
     if (setupFEN && theirStartFEN && playerColor) {
-      try { return mergeFENs(setupFEN, theirStartFEN, playerColor); } catch { return null; }
+      try {
+        return mergeFENs(setupFEN, theirStartFEN, playerColor);
+      } catch {
+        return null;
+      }
     }
     return null;
   }, [setupFEN, theirStartFEN, playerColor]);
 
-  const hasReplayData = (moveHistory?.length > 0) || !!initialFEN;
+  const hasReplayData = moveHistory?.length > 0 || !!initialFEN;
 
   const [showRematchToast, setShowRematchToast] = useState(false);
 
   const myVCs = victoryConditions ?? [];
-  const result = opponentScores && myVCs.length > 0
-    ? showVictories(myVCs, scores, opponentScores)
-    : null;
-  const vcProgress = myVCs.length > 0
-    ? checkAllVCs(myVCs, scores, opponentScores)
-    : [];
+  const result =
+    opponentScores && myVCs.length > 0 ? showVictories(myVCs, scores, opponentScores) : null;
+  const vcProgress = myVCs.length > 0 ? checkAllVCs(myVCs, scores, opponentScores) : [];
 
   const resignLabel = resignedByMe ? 'You resigned.' : 'Opponent resigned.';
   const won = result && result.myOutcome !== 'NO Victory!';
 
-  useEffect(() => () => { clearTimeout(rematchTimerRef.current); }, []);
+  useEffect(
+    () => () => {
+      clearTimeout(rematchTimerRef.current);
+    },
+    []
+  );
 
   useEffect(() => {
     function onInviteReceived(data) {
@@ -152,13 +179,11 @@ export default function MatchSummaryModal() {
       victoryConditions: myVCs,
       moveNumber,
     };
-    const moves = (moveHistory ?? []).map((san) =>
-      typeof san === 'string' ? { san } : san
-    );
+    const moves = (moveHistory ?? []).map((san) => (typeof san === 'string' ? { san } : san));
     const text = toPgn(moves, meta);
     triggerDownload(
       new Blob([text], { type: 'application/x-chess-pgn' }),
-      `clausewitzian-${gameId}-${Date.now()}.pgn`,
+      `clausewitzian-${gameId}-${Date.now()}.pgn`
     );
   }
 
@@ -173,13 +198,11 @@ export default function MatchSummaryModal() {
       victoryConditions: myVCs,
       moveNumber,
     };
-    const moves = (moveHistory ?? []).map((san) =>
-      typeof san === 'string' ? { san } : san
-    );
+    const moves = (moveHistory ?? []).map((san) => (typeof san === 'string' ? { san } : san));
     const text = toJson(moves, meta);
     triggerDownload(
       new Blob([text], { type: 'application/json' }),
-      `clausewitzian-${gameId}-${Date.now()}.json`,
+      `clausewitzian-${gameId}-${Date.now()}.json`
     );
   }
 
@@ -192,7 +215,6 @@ export default function MatchSummaryModal() {
       />
 
       <div className="mo-card" style={{ maxWidth: 520 }}>
-
         {/* ── Section 1: Header ── */}
         <div>
           <div
@@ -210,18 +232,22 @@ export default function MatchSummaryModal() {
               <span className="cw-eyebrow" style={{ color: won ? 'var(--sage)' : 'var(--claret)' }}>
                 {result ? (won ? 'Victory' : 'Defeat') : 'Game Over'}
               </span>
-              {gameId && (
-                <span className="ms-game-id">[gameId: {gameId}]</span>
-              )}
+              {gameId && <span className="ms-game-id">[gameId: {gameId}]</span>}
             </div>
             <h2 className="mo-card__title" style={{ marginTop: 4 }}>
-              {gameEndReason === 'resign'
-                ? resignLabel
-                : result
-                  ? (won
-                    ? <><em>{result.myOutcome}</em></>
-                    : <>Your opponent reached their objective.</>)
-                  : 'Waiting for opponent scores…'}
+              {gameEndReason === 'resign' ? (
+                resignLabel
+              ) : result ? (
+                won ? (
+                  <>
+                    <em>{result.myOutcome}</em>
+                  </>
+                ) : (
+                  <>Your opponent reached their objective.</>
+                )
+              ) : (
+                'Waiting for opponent scores…'
+              )}
             </h2>
             {gameEndReason && gameEndReason !== 'resign' && (
               <p style={{ fontSize: 13, color: 'var(--fg-3)', marginTop: 4 }}>
@@ -232,27 +258,52 @@ export default function MatchSummaryModal() {
         </div>
 
         {/* ── Section 2: Scores ── */}
-        <div style={{
-          display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 10,
-          padding: 16, background: 'rgba(255,255,255,0.03)', borderRadius: 'var(--r-md)',
-        }}>
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(2, 1fr)',
+            gap: 10,
+            padding: 16,
+            background: 'rgba(255,255,255,0.03)',
+            borderRadius: 'var(--r-md)',
+          }}
+        >
           <div>
             <div className="cw-label">Your scores</div>
-            <div style={{ fontFamily: 'var(--font-mono)', fontSize: 13, color: 'var(--cream)', marginTop: 4, lineHeight: 1.7 }}>
-              {scores.vcKing ? '✓' : '—'} King Capture<br />
-              {scores.vcChecks} / 3 Checks<br />
-              {scores.vcMaterial} Material<br />
+            <div
+              style={{
+                fontFamily: 'var(--font-mono)',
+                fontSize: 13,
+                color: 'var(--cream)',
+                marginTop: 4,
+                lineHeight: 1.7,
+              }}
+            >
+              {scores.vcKing ? '✓' : '—'} King Capture
+              <br />
+              {scores.vcChecks} / 3 Checks
+              <br />
+              {scores.vcMaterial} Material
+              <br />
               {scores.vcPieces} Pieces
             </div>
             {vcProgress.length > 0 && (
               <div style={{ marginTop: 8 }}>
-                <div className="cw-label" style={{ marginBottom: 4 }}>Victory condition:</div>
+                <div className="cw-label" style={{ marginBottom: 4 }}>
+                  Victory condition:
+                </div>
                 {vcProgress.map(({ vc, met }) => (
-                  <div key={vc} style={{
-                    display: 'flex', alignItems: 'center', gap: 6,
-                    fontSize: 12, color: met ? 'var(--sage)' : 'var(--fg-3)',
-                    marginBottom: 3,
-                  }}>
+                  <div
+                    key={vc}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      fontSize: 12,
+                      color: met ? 'var(--sage)' : 'var(--fg-3)',
+                      marginBottom: 3,
+                    }}
+                  >
                     <span>{met ? '✓' : '✗'}</span>
                     <span>{vc}</span>
                   </div>
@@ -263,15 +314,28 @@ export default function MatchSummaryModal() {
           {opponentScores && (
             <div>
               <div className="cw-label">Opponent scores</div>
-              <div style={{ fontFamily: 'var(--font-mono)', fontSize: 13, color: 'var(--fg-2)', marginTop: 4, lineHeight: 1.7 }}>
-                {opponentScores.KINGCAPTURE ? '✓' : '—'} King Capture<br />
-                {opponentScores.THREECHECK} / 3 Checks<br />
-                {opponentScores.MATERIAL} Material<br />
+              <div
+                style={{
+                  fontFamily: 'var(--font-mono)',
+                  fontSize: 13,
+                  color: 'var(--fg-2)',
+                  marginTop: 4,
+                  lineHeight: 1.7,
+                }}
+              >
+                {opponentScores.KINGCAPTURE ? '✓' : '—'} King Capture
+                <br />
+                {opponentScores.THREECHECK} / 3 Checks
+                <br />
+                {opponentScores.MATERIAL} Material
+                <br />
                 {opponentScores.PIECES} Pieces
               </div>
               {(opponentScores.Conditions?.length || opponentScores.Condition) && (
                 <div style={{ marginTop: 6 }}>
-                  <div className="cw-label" style={{ marginBottom: 2 }}>Victory condition:</div>
+                  <div className="cw-label" style={{ marginBottom: 2 }}>
+                    Victory condition:
+                  </div>
                   <div style={{ fontSize: 11, color: 'var(--fg-3)', fontStyle: 'italic' }}>
                     {(opponentScores.Conditions ?? [opponentScores.Condition]).join(' + ')}
                   </div>
@@ -324,7 +388,6 @@ export default function MatchSummaryModal() {
             Back to lobby
           </button>
         </div>
-
       </div>
     </div>
   );

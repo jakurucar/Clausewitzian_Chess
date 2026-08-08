@@ -47,13 +47,16 @@ import { loginAndSetup } from './helpers';
 async function dragPiece(page: Page, from: string, to: string): Promise<boolean> {
   return await page.evaluate(
     ([f, t]) => {
-      const fn = (window as unknown as {
-        __onPieceDrop?: (f: string, t: string) => boolean;
-      }).__onPieceDrop;
-      if (!fn) throw new Error('__onPieceDrop hook missing — was VITE_TEST_MODE set at build time?');
+      const fn = (
+        window as unknown as {
+          __onPieceDrop?: (f: string, t: string) => boolean;
+        }
+      ).__onPieceDrop;
+      if (!fn)
+        throw new Error('__onPieceDrop hook missing — was VITE_TEST_MODE set at build time?');
       return fn(f, t);
     },
-    [from, to] as const,
+    [from, to] as const
   );
 }
 
@@ -76,7 +79,10 @@ test.describe('King capture → game-over modal (B-11)', () => {
   // (the B-11 regression). It uses Play.jsx's `__onPieceDrop` window hook to
   // bypass the drag-and-drop UI; see `dragPiece` above for the rationale.
   // Drag gesture testing is tracked separately (T-09).
-  test('king capture ends the game — both players see the game-over modal', async ({ alice, bob }) => {
+  test('king capture ends the game — both players see the game-over modal', async ({
+    alice,
+    bob,
+  }) => {
     // Friction (random per turn) can block the white king — we pass and retry
     // when that happens, so the full sequence can take ~10-15 turns.
     test.setTimeout(60_000);
@@ -100,7 +106,7 @@ test.describe('King capture → game-over modal (B-11)', () => {
     ];
 
     const alicePass = alice.getByRole('button', { name: 'Pass turn' });
-    const bobPass   = bob.getByRole('button', { name: 'Pass turn' });
+    const bobPass = bob.getByRole('button', { name: 'Pass turn' });
 
     let pathIdx = 0;
     const MAX_ITERS = 25;
@@ -131,7 +137,9 @@ test.describe('King capture → game-over modal (B-11)', () => {
     }
 
     if (pathIdx < whiteKingPath.length) {
-      throw new Error(`King-capture sequence did not complete within ${MAX_ITERS} iters (stuck at step ${pathIdx})`);
+      throw new Error(
+        `King-capture sequence did not complete within ${MAX_ITERS} iters (stuck at step ${pathIdx})`
+      );
     }
 
     // ── Assertions ───────────────────────────────────────────────────────────
@@ -156,7 +164,12 @@ test.describe('King capture → game-over modal (B-11)', () => {
     // after capturing the king, so the modal renders "✓ King Capture" (not "— King Capture").
     // .first() — the modal renders vcKing in two places (raw scores block + vcProgress);
     // both show ✓, causing a strict mode violation without the disambiguator.
-    await expect(alice.locator('.mo-card').getByText(/✓.*King Capture/).first()).toBeVisible();
+    await expect(
+      alice
+        .locator('.mo-card')
+        .getByText(/✓.*King Capture/)
+        .first()
+    ).toBeVisible();
 
     // Bob (the loser) did not capture a king, so his vcKing is false → "— King Capture".
     // "—" only appears in the raw scores block (vcProgress uses "✗"), so no ambiguity.
@@ -176,7 +189,10 @@ test.describe('King capture → game-over modal (B-11)', () => {
    *  - VC = King Capture
    *  - Starting position: King e1 + Pawns a2 b2 c2 vs King e8 + Pawns a7 b7 c7
    */
-  test('black king captures white king — Bob wins, Alice loses (P13 reverse path)', async ({ alice, bob }) => {
+  test('black king captures white king — Bob wins, Alice loses (P13 reverse path)', async ({
+    alice,
+    bob,
+  }) => {
     // Friction (random per turn) can block the black king — we override it to
     // eliminate blocking and make the sequence deterministic.
     test.setTimeout(60_000);
@@ -188,22 +204,24 @@ test.describe('King capture → game-over modal (B-11)', () => {
     // random. We read the actual state rather than assuming, so the test is
     // resilient to either outcome.
     const alicePassBtn = alice.getByRole('button', { name: 'Pass turn' });
-    const bobPassBtn   = bob.getByRole('button', { name: 'Pass turn' });
+    const bobPassBtn = bob.getByRole('button', { name: 'Pass turn' });
 
     // Wait for at least one player's Pass to be enabled (game is live).
     await Promise.race([
       expect(alicePassBtn).toBeEnabled({ timeout: 8_000 }),
       expect(bobPassBtn).toBeEnabled({ timeout: 8_000 }),
-    ]).catch(() => { /* checked explicitly below */ });
+    ]).catch(() => {
+      /* checked explicitly below */
+    });
 
     const aliceIsWhite = await alicePassBtn.isEnabled();
 
     // Assign roles based on actual color. The test exercises the "black king
     // captures white king" path regardless of which named player controls each side.
     const whitePage = aliceIsWhite ? alice : bob;
-    const blackPage = aliceIsWhite ? bob   : alice;
+    const blackPage = aliceIsWhite ? bob : alice;
     const whitePass = aliceIsWhite ? alicePassBtn : bobPassBtn;
-    const blackPass = aliceIsWhite ? bobPassBtn   : alicePassBtn;
+    const blackPass = aliceIsWhite ? bobPassBtn : alicePassBtn;
 
     // Black king marches down the e-file toward the white king on e1.
     const blackKingPath: Array<[string, string]> = [
@@ -256,7 +274,9 @@ test.describe('King capture → game-over modal (B-11)', () => {
     }
 
     if (pathIdx < blackKingPath.length) {
-      throw new Error(`Black king-capture sequence did not complete within ${MAX_ITERS} iters (stuck at step ${pathIdx})`);
+      throw new Error(
+        `Black king-capture sequence did not complete within ${MAX_ITERS} iters (stuck at step ${pathIdx})`
+      );
     }
 
     // Both players must see the game-over modal.
@@ -274,7 +294,12 @@ test.describe('King capture → game-over modal (B-11)', () => {
     // The black player (whoever captured) gets vcKing=true → "✓ King Capture".
     // The white player (whose king was captured) gets vcKing=false → "— King Capture".
     // .first() — modal renders vcKing in two places; need to disambiguate for strict mode.
-    await expect(blackPage.locator('.mo-card').getByText(/✓.*King Capture/).first()).toBeVisible();
+    await expect(
+      blackPage
+        .locator('.mo-card')
+        .getByText(/✓.*King Capture/)
+        .first()
+    ).toBeVisible();
     await expect(whitePage.locator('.mo-card').getByText(/—.*King Capture/)).toBeVisible();
   });
 
@@ -306,14 +331,16 @@ test.describe('King capture → game-over modal (B-11)', () => {
     // King Capture VC is active in the store — VITE_TEST_VC=0 maps to 'King Capture'
     const aliceVC = await alice.evaluate(() => {
       const store = (window as any).__gameStore;
-      if (!store) throw new Error('__gameStore not exposed — was VITE_TEST_MODE set at build time?');
+      if (!store)
+        throw new Error('__gameStore not exposed — was VITE_TEST_MODE set at build time?');
       return store.getState().victoryConditions?.[0] ?? null;
     });
     expect(aliceVC, 'Alice victoryConditions[0] should be King Capture').toBe('King Capture');
 
     const bobVC = await bob.evaluate(() => {
       const store = (window as any).__gameStore;
-      if (!store) throw new Error('__gameStore not exposed — was VITE_TEST_MODE set at build time?');
+      if (!store)
+        throw new Error('__gameStore not exposed — was VITE_TEST_MODE set at build time?');
       return store.getState().victoryConditions?.[0] ?? null;
     });
     expect(bobVC, 'Bob victoryConditions[0] should be King Capture').toBe('King Capture');

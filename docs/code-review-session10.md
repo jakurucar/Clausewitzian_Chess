@@ -9,19 +9,19 @@ Target: straight A's
 
 ## Grade Summary
 
-| File | Previous | New | Delta |
-|------|----------|-----|-------|
-| fog.ts | B | B+ | up |
-| friction.ts | A- | A- | same |
-| piece-config.ts | A | A | same |
-| rectify.ts | B- | B+ | up 2 |
-| victory.ts | B+ | B+ | same |
-| clausewitzian-rules.ts | C | B- | up 2 |
-| fenUtils.js | B | B+ | up |
-| app.js | C- | C+ | up |
-| Play.jsx | C+ | B- | up (new regression) |
-| Setup.jsx | B- | B | up |
-| **Overall** | **C+** | **C+** | same |
+| File                   | Previous | New    | Delta               |
+| ---------------------- | -------- | ------ | ------------------- |
+| fog.ts                 | B        | B+     | up                  |
+| friction.ts            | A-       | A-     | same                |
+| piece-config.ts        | A        | A      | same                |
+| rectify.ts             | B-       | B+     | up 2                |
+| victory.ts             | B+       | B+     | same                |
+| clausewitzian-rules.ts | C        | B-     | up 2                |
+| fenUtils.js            | B        | B+     | up                  |
+| app.js                 | C-       | C+     | up                  |
+| Play.jsx               | C+       | B-     | up (new regression) |
+| Setup.jsx              | B-       | B      | up                  |
+| **Overall**            | **C+**   | **C+** | same                |
 
 ---
 
@@ -75,7 +75,7 @@ No changes. Still clean.
 
 ### clausewitzian-rules.ts — Grade: B-
 
-**What improved:** Private API comment block at top names 1.4.0 and lists the four private fields. `load()` @remarks warns callers to call `set_move_number()`. Catch block comment is accurate. chess.js pinned to exact 1.4.0 confirmed. King-state bug (put/remove calling _scanKings) fixed.
+**What improved:** Private API comment block at top names 1.4.0 and lists the four private fields. `load()` @remarks warns callers to call `set_move_number()`. Catch block comment is accurate. chess.js pinned to exact 1.4.0 confirmed. King-state bug (put/remove calling \_scanKings) fixed.
 
 **Remaining issues:** `_turn` flip in catch block still corrupts undo() — documented but not fixed. `load()` footgun documented but not auto-fixed. Four `as unknown as` casts remain.
 
@@ -98,6 +98,7 @@ No changes. Still clean.
 **What improved:** Socket auth on resign, gameover, configupdate, adminupdate, move, sendscores, kingcapture, settingsUpdate. CORS env var. sendscores pColor derived server-side. Username sanitization regex. inviteaccepted race fix. handleGameCleanupWithDroppedPlayer uses deleteActiveAndUserGamesSafely. All inner functions at module level.
 
 **Remaining issues:**
+
 - [SECURITY] `tolobby` accepts untrusted `msg.userId` — calls `doLobbyRejoin(socket, msg.userId)` without checking `socket.userId`. Lobby session hijacking possible.
 - [SECURITY] `settingsReadyUp`, `settingsReset`, `settingsResolve` have no auth check.
 - [SECURITY] `sendchat` unauthenticated — content goes straight to MongoDB.
@@ -113,6 +114,7 @@ No changes. Still clean.
 **What improved:** Double gameover emit fixed (early return after king capture). Friction singleton reset on mount unconditionally. `__onPieceDrop` in useEffect with cleanup.
 
 **Remaining issues:**
+
 - [NEW REGRESSION] `sendscores` sends `userID` (capital D), server auth checks `msg.userId` (lowercase d). Every `sendscores` and `kingcapture` triggers a false auth violation — server emits `autherror` for every score update.
 - `handleResign` sets `gameOver: true` locally without server confirmation.
 - `handlePass` not wrapped in `useCallback`.

@@ -8,14 +8,14 @@ Synthesized from: chess site stack research, board library research, framework r
 
 **React 18 + Vite + react-chessboard + chess.js + Zustand + Socket.io-client 4.x**
 
-| Component | Replaces | Reason |
-|---|---|---|
-| React 18 | Vanilla DOM + jQuery show/hide routing | Component model handles the config panel complexity (12×7 table, reactive state) that broke the monolithic `default.js` |
-| Vite | No build tool | Fast HMR, native ESM, dead simple proxy config for Socket.io WebSocket upgrade |
-| react-chessboard v5.x | chessboard.js (vendored, dead) | Native React, SVG rendering, MIT license, active maintenance (Feb 2026) — takes a `position` prop that maps directly to `visibleFEN` |
-| chess.js | chess.js (same library, pin version — see §4) | Move validation, FEN manipulation; keep same version to avoid API breaks |
-| Zustand | Scattered `var` globals in `default.js` | Minimal boilerplate, no provider wrap, singleton-friendly for Socket.io integration; store shape maps cleanly to existing game state variables |
-| Socket.io-client 4.x | socket.io-client 1.2.0 (vendored in `public/lib/`) | Protocol-compatible with Socket.io 4.x server; must upgrade server simultaneously |
+| Component             | Replaces                                           | Reason                                                                                                                                         |
+| --------------------- | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| React 18              | Vanilla DOM + jQuery show/hide routing             | Component model handles the config panel complexity (12×7 table, reactive state) that broke the monolithic `default.js`                        |
+| Vite                  | No build tool                                      | Fast HMR, native ESM, dead simple proxy config for Socket.io WebSocket upgrade                                                                 |
+| react-chessboard v5.x | chessboard.js (vendored, dead)                     | Native React, SVG rendering, MIT license, active maintenance (Feb 2026) — takes a `position` prop that maps directly to `visibleFEN`           |
+| chess.js              | chess.js (same library, pin version — see §4)      | Move validation, FEN manipulation; keep same version to avoid API breaks                                                                       |
+| Zustand               | Scattered `var` globals in `default.js`            | Minimal boilerplate, no provider wrap, singleton-friendly for Socket.io integration; store shape maps cleanly to existing game state variables |
+| Socket.io-client 4.x  | socket.io-client 1.2.0 (vendored in `public/lib/`) | Protocol-compatible with Socket.io 4.x server; must upgrade server simultaneously                                                              |
 
 ### Why React over the alternatives
 
@@ -29,14 +29,14 @@ Synthesized from: chess site stack research, board library research, framework r
 
 ## 2. What We're Replacing
 
-| Current | Replacement | Reason |
-|---|---|---|
-| jQuery 1.11.1 | React (native DOM, event handling) | Dead weight; all usage is DOM manipulation and event binding that React handles |
-| jQuery UI (dialogs) | react-modal or headlessui | Invite flow modals, game-over modal |
-| WinJS 4.0 | Nothing | UI chrome library from Microsoft's Metro era; no meaningful functionality used |
-| chessboard.js (vendored) | react-chessboard v5.x | Unmaintained; no React integration; SVG rendering in react-chessboard is superior |
-| socket.io-client 1.2.0 (vendored) | socket.io-client 4.x (npm) | Mismatched with server (1.3.5 → upgrading to 4.x); vendored pattern replaced by npm |
-| Vanilla DOM manipulation | React component tree | Eliminates the CSS show/hide multi-page pattern; replace with proper routing (React Router or manual state) |
+| Current                           | Replacement                        | Reason                                                                                                      |
+| --------------------------------- | ---------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| jQuery 1.11.1                     | React (native DOM, event handling) | Dead weight; all usage is DOM manipulation and event binding that React handles                             |
+| jQuery UI (dialogs)               | react-modal or headlessui          | Invite flow modals, game-over modal                                                                         |
+| WinJS 4.0                         | Nothing                            | UI chrome library from Microsoft's Metro era; no meaningful functionality used                              |
+| chessboard.js (vendored)          | react-chessboard v5.x              | Unmaintained; no React integration; SVG rendering in react-chessboard is superior                           |
+| socket.io-client 1.2.0 (vendored) | socket.io-client 4.x (npm)         | Mismatched with server (1.3.5 → upgrading to 4.x); vendored pattern replaced by npm                         |
+| Vanilla DOM manipulation          | React component tree               | Eliminates the CSS show/hide multi-page pattern; replace with proper routing (React Router or manual state) |
 
 ---
 
@@ -153,12 +153,12 @@ This means `fog.js` must import chess.js and construct temporary `Chess` instanc
 
 **chess.js version pinning — critical:** The current codebase uses chess.js with an older API: `game.in_check()`, `game.move()`, `game.game_over()`, `game.get()`, `game.moves({ verbose: true })`. Chess.js v1.x (released 2023) broke all of these:
 
-| Old API (v0.10.x) | New API (v1.x) |
-|---|---|
-| `game.in_check()` | `game.inCheck()` |
-| `game.game_over()` | `game.isGameOver()` |
-| `game.move(obj)` | `game.move(obj)` (compatible but return value changed) |
-| `game.moves({verbose:true})` | `game.moves({verbose:true})` (compatible) |
+| Old API (v0.10.x)            | New API (v1.x)                                         |
+| ---------------------------- | ------------------------------------------------------ |
+| `game.in_check()`            | `game.inCheck()`                                       |
+| `game.game_over()`           | `game.isGameOver()`                                    |
+| `game.move(obj)`             | `game.move(obj)` (compatible but return value changed) |
+| `game.moves({verbose:true})` | `game.moves({verbose:true})` (compatible)              |
 
 **Recommendation:** Pin chess.js at `0.10.x` for the initial frontend replacement. The API migration to v1.x is a separate, bounded task. Do not combine it with the frontend replacement — the surface area of changes is too large to debug simultaneously.
 
@@ -174,11 +174,19 @@ This is load-bearing. Without it, sliding pieces cannot move through fog — any
 
 ```jsx
 // Conceptual shape
-const PIECES = ['K','Q','R','B','N','P','k','q','r','b','n','p'];
-const ATTRS = ['viewRange','sightStrength','jammingValue','showThreatening','showThreatened','friction','value'];
+const PIECES = ['K', 'Q', 'R', 'B', 'N', 'P', 'k', 'q', 'r', 'b', 'n', 'p'];
+const ATTRS = [
+  'viewRange',
+  'sightStrength',
+  'jammingValue',
+  'showThreatening',
+  'showThreatened',
+  'friction',
+  'value',
+];
 
 function PieceConfigTable() {
-  const caps = useGameStore(s => s.pieceCapabilities);
+  const caps = useGameStore((s) => s.pieceCapabilities);
   // render 12×7 grid of controlled inputs
   // on change: update Zustand, emit configupdate socket event
 }
@@ -193,11 +201,13 @@ The server (1.7.4) and client must upgrade together. Socket.io 1.x and 4.x are p
 **However:** You can build and test the React frontend in parallel against the old server by installing `socket.io-client@1.x` from npm (not the vendored file) during development. This lets you scaffold components, stores, and UI without blocking on the server upgrade. The constraint is that the final integration PR must upgrade both sides simultaneously.
 
 Recommended sequence:
+
 1. Scaffold the React app in `src/` using `socket.io-client@1.x` (matching the current server)
 2. Build and validate the full frontend against the existing server
 3. In a single PR: bump `socket.io` on the server to 4.x, add CORS config, install `socket.io-client@4.x` in the frontend, validate end-to-end
 
 Key server-side changes for Socket.io 4.x:
+
 - Explicit CORS config required: `const io = new Server(server, { cors: { origin: 'http://localhost:5173', methods: ['GET', 'POST'] } })`
 - `socket.handshake.auth` replaces `socket.query` for connection metadata
 - The 1→4 hop crosses two protocol-breaking boundaries (1→2 and 2→3); the 3→4 hop is API-only. All three hops happen in one version bump when going directly 1→4.
@@ -211,6 +221,7 @@ Replace jQuery UI dialogs with react-modal (MIT, 850 bytes gzipped) or headlessu
 The existing `dashboard/` uses the same vendored socket.io-client 1.2.0 as the current frontend. When the server upgrades to Socket.io 4.x, the dashboard breaks — it cannot connect to a v4 server. This must be addressed in the Socket.io upgrade PR, not deferred.
 
 Options:
+
 1. **Minimal fix**: Replace the vendored socket.io-client in `dashboard/dashboard.html` with a CDN link to socket.io-client 4.x and update any changed event API calls. The dashboard is a simple monitoring view — the surface area is small.
 2. **Defer the dashboard entirely**: Disconnect it from Socket.io and serve it as a static read-only page (polling a REST endpoint for state). This is more work but makes it independent of the real-time protocol.
 
@@ -258,21 +269,21 @@ No castling. Pawn on rank 1/8 gets single-square move only. Promotion always to 
 
 ## 6. Migration Sequence
 
-| Step | Work | Notes |
-|---|---|---|
-| 1 | Fix root route (`GET /` → `public/index.html`) | One-line change in `app.js`; do immediately |
-| 2 | Refactor DB credentials to `.env` | See `.env.example`; do before any deployment |
-| 3 | Scaffold React app in `src/` with Vite | Install deps; configure Vite proxy; leave `public/` intact |
-| 4 | Implement socket singleton and Zustand stores | Event contracts first; no UI yet; validate events fire correctly against old server using socket.io-client@1.x |
-| 5 | Port `fog.js` and `rectify.js` to `src/lib/` | Write unit tests for both — these are pure(-ish) functions; test against known FEN inputs before touching the UI |
-| 6 | Implement pages: Login, Lobby, Game shell | Routing, basic layout, socket event wiring |
-| 7 | Implement board rendering with react-chessboard + fog filter | Board displays visibleFEN; onDrop calls rectify logic |
-| 8 | Implement piece setup phase | Spare pieces, budget tracking, readyup handshake |
-| 9 | Implement config panel (PieceConfigTable) and admin panel | 12×7 table, configupdate/adminupdate events |
-| 10 | Implement chat, friction display, score panel, modals | Remaining UI surface |
-| 11 | Socket.io upgrade PR: server 1.7.4 → 4.x, client 1.x → 4.x, dashboard fix | Single PR; upgrade both sides; validate all event contracts end-to-end |
-| 12 | Full game flow validation | Login → invite → setup → play → gameover; both players; both browsers |
-| 13 | Replace `public/` with Vite build output | Delete old frontend; update `app.js` static serve path |
+| Step | Work                                                                      | Notes                                                                                                            |
+| ---- | ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| 1    | Fix root route (`GET /` → `public/index.html`)                            | One-line change in `app.js`; do immediately                                                                      |
+| 2    | Refactor DB credentials to `.env`                                         | See `.env.example`; do before any deployment                                                                     |
+| 3    | Scaffold React app in `src/` with Vite                                    | Install deps; configure Vite proxy; leave `public/` intact                                                       |
+| 4    | Implement socket singleton and Zustand stores                             | Event contracts first; no UI yet; validate events fire correctly against old server using socket.io-client@1.x   |
+| 5    | Port `fog.js` and `rectify.js` to `src/lib/`                              | Write unit tests for both — these are pure(-ish) functions; test against known FEN inputs before touching the UI |
+| 6    | Implement pages: Login, Lobby, Game shell                                 | Routing, basic layout, socket event wiring                                                                       |
+| 7    | Implement board rendering with react-chessboard + fog filter              | Board displays visibleFEN; onDrop calls rectify logic                                                            |
+| 8    | Implement piece setup phase                                               | Spare pieces, budget tracking, readyup handshake                                                                 |
+| 9    | Implement config panel (PieceConfigTable) and admin panel                 | 12×7 table, configupdate/adminupdate events                                                                      |
+| 10   | Implement chat, friction display, score panel, modals                     | Remaining UI surface                                                                                             |
+| 11   | Socket.io upgrade PR: server 1.7.4 → 4.x, client 1.x → 4.x, dashboard fix | Single PR; upgrade both sides; validate all event contracts end-to-end                                           |
+| 12   | Full game flow validation                                                 | Login → invite → setup → play → gameover; both players; both browsers                                            |
+| 13   | Replace `public/` with Vite build output                                  | Delete old frontend; update `app.js` static serve path                                                           |
 
 ---
 

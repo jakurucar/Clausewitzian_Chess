@@ -25,14 +25,20 @@ import { loginAs } from './fixtures';
 export async function loginAndSetupWith(
   alice: Page,
   bob: Page,
-  layout: (page: Page) => Promise<void>,
+  layout: (page: Page) => Promise<void>
 ): Promise<{ aliceName: string; bobName: string }> {
   const aliceName = await loginAs(alice);
   const bobName = await loginAs(bob);
 
-  await expect(alice.getByRole('listitem').filter({ hasText: bobName })).toBeVisible({ timeout: 5_000 });
+  await expect(alice.getByRole('listitem').filter({ hasText: bobName })).toBeVisible({
+    timeout: 5_000,
+  });
 
-  await alice.getByRole('listitem').filter({ hasText: bobName }).getByRole('button', { name: 'Invite' }).click();
+  await alice
+    .getByRole('listitem')
+    .filter({ hasText: bobName })
+    .getByRole('button', { name: 'Invite' })
+    .click();
   await bob.locator('button.lb-hub-btn').click();
   await bob.getByRole('button', { name: 'Accept' }).click();
   await Promise.all([alice.waitForURL('/setup'), bob.waitForURL('/setup')]);
@@ -74,14 +80,20 @@ export async function loginAndSetup(alice: Page, bob: Page): Promise<void> {
  */
 export async function loginAndSetupFullBoard(
   alice: Page,
-  bob: Page,
+  bob: Page
 ): Promise<{ aliceName: string; bobName: string }> {
   const aliceName = await loginAs(alice);
   const bobName = await loginAs(bob);
 
-  await expect(alice.getByRole('listitem').filter({ hasText: bobName })).toBeVisible({ timeout: 5_000 });
+  await expect(alice.getByRole('listitem').filter({ hasText: bobName })).toBeVisible({
+    timeout: 5_000,
+  });
 
-  await alice.getByRole('listitem').filter({ hasText: bobName }).getByRole('button', { name: 'Invite' }).click();
+  await alice
+    .getByRole('listitem')
+    .filter({ hasText: bobName })
+    .getByRole('button', { name: 'Invite' })
+    .click();
   await bob.locator('button.lb-hub-btn').click();
   await bob.getByRole('button', { name: 'Accept' }).click();
   await Promise.all([alice.waitForURL('/setup'), bob.waitForURL('/setup')]);
@@ -99,13 +111,15 @@ export async function loginAndSetupFullBoard(
     alice.evaluate(() => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const store = (window as any).__gameStore;
-      if (!store) throw new Error('__gameStore not exposed — was VITE_TEST_MODE set at build time?');
+      if (!store)
+        throw new Error('__gameStore not exposed — was VITE_TEST_MODE set at build time?');
       store.getState().setMaxTurns(200);
     }),
     bob.evaluate(() => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const store = (window as any).__gameStore;
-      if (!store) throw new Error('__gameStore not exposed — was VITE_TEST_MODE set at build time?');
+      if (!store)
+        throw new Error('__gameStore not exposed — was VITE_TEST_MODE set at build time?');
       store.getState().setMaxTurns(200);
     }),
   ]);
@@ -128,9 +142,9 @@ export async function placePieces(page: Page): Promise<void> {
   const spare = page.locator('[data-testid="spare-panel"]');
   await expect(spare).toBeVisible({ timeout: 8_000 });
 
-  const isWhite = await spare.locator('button:has-text("♔")').count() > 0;
-  const kingSym    = isWhite ? '♔' : '♚';
-  const pawnSym    = isWhite ? '♙' : '♟';
+  const isWhite = (await spare.locator('button:has-text("♔")').count()) > 0;
+  const kingSym = isWhite ? '♔' : '♚';
+  const pawnSym = isWhite ? '♙' : '♟';
   const kingSquare = isWhite ? 'e1' : 'e8';
   const pawnSquares = isWhite ? ['a2', 'b2', 'c2'] : ['a7', 'b7', 'c7'];
 
@@ -198,8 +212,14 @@ export async function detectColor(page: Page): Promise<'white' | 'black'> {
  * re-detecting color from the DOM.
  */
 export function piecesFor(color: 'white' | 'black'): {
-  K: string; Q: string; R: string; B: string; N: string; P: string;
-  kingSq: string; myRanks: string[];
+  K: string;
+  Q: string;
+  R: string;
+  B: string;
+  N: string;
+  P: string;
+  kingSq: string;
+  myRanks: string[];
 } {
   return color === 'white'
     ? { K: '♔', Q: '♕', R: '♖', B: '♗', N: '♘', P: '♙', kingSq: 'e1', myRanks: ['1', '2'] }
@@ -217,7 +237,10 @@ export function piecesFor(color: 'white' | 'black'): {
  */
 export async function setSlider(slider: Locator, value: number): Promise<void> {
   await slider.evaluate((el, v) => {
-    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!;
+    const setter = Object.getOwnPropertyDescriptor(
+      window.HTMLInputElement.prototype,
+      'value'
+    )!.set!;
     setter.call(el, String(v));
     el.dispatchEvent(new Event('input', { bubbles: true }));
     el.dispatchEvent(new Event('change', { bubbles: true }));

@@ -6,12 +6,12 @@ Build the custom TypeScript evaluator. It is a ~2.5-day build using `Clausewitzi
 
 ## Compatibility Matrix
 
-| Approach | Feasibility | Fog Quality | Effort | Verdict |
-|---|---|---|---|---|
-| Custom TS evaluator | High — uses existing `ClausewitzianRules.moves()` + `undo()` | Structurally fog-blind; each side evaluates from its own visible board only | ~2.5 days | **Build now** |
-| Fairy-Stockfish WASM | High — `fairy-stockfish-nnue.wasm` npm package exists; King Capture via `extinctionValue = win` | Structurally fog-blind, cannot be fixed within the library | ~1 day to wire | **Hint layer only, after evaluator** |
-| MCTS belief-state (Obscuro-style) | Research-grade — no off-shelf integration path | Theoretically correct fog reasoning via sampled hidden worlds | Thesis-scale | **Document only** |
-| Leela Chess Zero | Low — GPU-dependent, requires retraining on variant rules | Same structural fog-blindness as Stockfish | Months | **Do not pursue** |
+| Approach                          | Feasibility                                                                                     | Fog Quality                                                                 | Effort         | Verdict                              |
+| --------------------------------- | ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | -------------- | ------------------------------------ |
+| Custom TS evaluator               | High — uses existing `ClausewitzianRules.moves()` + `undo()`                                    | Structurally fog-blind; each side evaluates from its own visible board only | ~2.5 days      | **Build now**                        |
+| Fairy-Stockfish WASM              | High — `fairy-stockfish-nnue.wasm` npm package exists; King Capture via `extinctionValue = win` | Structurally fog-blind, cannot be fixed within the library                  | ~1 day to wire | **Hint layer only, after evaluator** |
+| MCTS belief-state (Obscuro-style) | Research-grade — no off-shelf integration path                                                  | Theoretically correct fog reasoning via sampled hidden worlds               | Thesis-scale   | **Document only**                    |
+| Leela Chess Zero                  | Low — GPU-dependent, requires retraining on variant rules                                       | Same structural fog-blindness as Stockfish                                  | Months         | **Do not pursue**                    |
 
 ## Action Items
 
@@ -27,7 +27,7 @@ The evaluator will be a weak opponent against any player who actively uses fog. 
 
 ## Research Path
 
-The theoretically correct approach is MCTS over sampled belief states: sample N plausible completions of the hidden board, run MCTS on each, aggregate move scores. This handles fog correctly at the cost of significant compute. The key reference is **Obscuro**, an approach applying MCTS to imperfect-information games via world sampling — search arXiv for "Obscuro imperfect information MCTS chess" to find the current paper (the arxiv ID in the compatibility analysis may be provisional; verify before citing). A broader entry point is the literature on **Information Set MCTS (ISMCTS)**, introduced by Cowling, Powley, and Whitehouse (2012) — "Information Set Monte Carlo Tree Search," *IEEE Transactions on Computational Intelligence and AI in Games* — which is the foundational technique Obscuro and similar systems build on. The right student onramp: read ISMCTS, then scope a single-player MCTS prototype using `ClausewitzianRules.moves({ legal: false })` as the move generator and compare win rates against the depth-3 evaluator. This is a semester-scale project, not a weekend build.
+The theoretically correct approach is MCTS over sampled belief states: sample N plausible completions of the hidden board, run MCTS on each, aggregate move scores. This handles fog correctly at the cost of significant compute. The key reference is **Obscuro**, an approach applying MCTS to imperfect-information games via world sampling — search arXiv for "Obscuro imperfect information MCTS chess" to find the current paper (the arxiv ID in the compatibility analysis may be provisional; verify before citing). A broader entry point is the literature on **Information Set MCTS (ISMCTS)**, introduced by Cowling, Powley, and Whitehouse (2012) — "Information Set Monte Carlo Tree Search," _IEEE Transactions on Computational Intelligence and AI in Games_ — which is the foundational technique Obscuro and similar systems build on. The right student onramp: read ISMCTS, then scope a single-player MCTS prototype using `ClausewitzianRules.moves({ legal: false })` as the move generator and compare win rates against the depth-3 evaluator. This is a semester-scale project, not a weekend build.
 
 ## JK Decisions (2026-05-11)
 

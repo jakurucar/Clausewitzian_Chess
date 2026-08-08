@@ -27,12 +27,14 @@ The suite time halving (39 → 19.7 min) is the most consequential infrastructur
 Three voices, no fundamental disagreement on the core question. The consensus: test work is done, quality gate evidence is present, Session 13 is the right next step.
 
 **Points of consensus:**
+
 - Unit layer is genuinely strong — grades earned, not inflated
 - E2E suite is functional and maintainable after this session's cleanup
 - Infrastructure is healthier than it was (halved suite time, no phantom skips)
 - The `app.js` branch gap is structural, not a quality failure
 
 **Minority views on record:**
+
 - Clan 2 flags the missing spectator post-gameover E2E assertion as a real gap, not cosmetic. The fix shipped without a test. First-order item for Session 13.
 - Clan 3 flags the perft timeout as pre-deployment risk. Low urgency now but urgent by Session 18-19 when CI becomes the gate. Tech-debt.md entry recommended.
 
@@ -61,6 +63,7 @@ The arc is on track. No architectural decisions pending. No debt items that thre
 Evidence: All three prior matriarchy blockers resolved. Quality gate (B floor on all 10 files) met — every file at B+ or better. 1035 unit tests passing, 114 E2E passing, 0 failed. No phantom skips, no structural test debt introduced.
 
 **Session 13 first-order items:**
+
 1. Add E2E assertion for spectator featured-panel state after gameover
 2. Raise perft timeout to 120s or add slow-environment skip guard
 3. Verify `kingcapture`/`gameover` auth guard implementation matches resign/move

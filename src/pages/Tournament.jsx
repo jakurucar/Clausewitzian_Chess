@@ -55,7 +55,9 @@ export default function Tournament() {
       .catch(() => {
         if (!cancelled) setStatus('error');
       });
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // Auto-load most recent tournament detail when list arrives
@@ -89,9 +91,11 @@ export default function Tournament() {
     // Fetch game detail if not already loaded
     if (openGameData[gameId]) return;
     fetch(`/api/game/${gameId}`)
-      .then((res) => res.ok ? res.json() : Promise.reject())
+      .then((res) => (res.ok ? res.json() : Promise.reject()))
       .then((data) => setOpenGameData((prev) => ({ ...prev, [gameId]: data })))
-      .catch(() => {/* silently fail — ReplayViewer won't render */});
+      .catch(() => {
+        /* silently fail — ReplayViewer won't render */
+      });
   }
 
   const standings = selected?.standings ?? null;
@@ -113,7 +117,10 @@ export default function Tournament() {
       <div className="cw-page__grid" />
 
       <div className="tn-page">
-        <header className="tn-header" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>
+        <header
+          className="tn-header"
+          style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}
+        >
           <div>
             <span className="cw-eyebrow">Clausewitzian Chess</span>
             <h1 className="tn-header__title">AI Tournament</h1>
@@ -217,9 +224,8 @@ export default function Tournament() {
                     {(selected.results ?? []).map((result, i) => {
                       const isOpen = openGameId === result.gameId;
                       const gameData = openGameData[result.gameId];
-                      const durationSec = result.duration != null
-                        ? (result.duration / 1000).toFixed(1) + 's'
-                        : '—';
+                      const durationSec =
+                        result.duration != null ? (result.duration / 1000).toFixed(1) + 's' : '—';
                       return (
                         <div key={result.gameId ?? i} className="tn-game-block">
                           <div
@@ -227,7 +233,9 @@ export default function Tournament() {
                             onClick={() => toggleGame(result.gameId)}
                             role="button"
                             tabIndex={0}
-                            onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && toggleGame(result.gameId)}
+                            onKeyDown={(e) =>
+                              (e.key === 'Enter' || e.key === ' ') && toggleGame(result.gameId)
+                            }
                           >
                             <span className="tn-game-row__bots">
                               <span className="tn-game-row__side tn-game-row__side--white">

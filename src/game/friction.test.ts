@@ -25,18 +25,114 @@ function mockGame(piece: { type: string; color: string } | null) {
 
 // Custom PieceCapabilities with friction:true for all pieces
 const capsWithFriction: PieceCapabilities = {
-  P: { viewRange: 2, sightStrength: 1, jammingValue: 0, showThreatening: false, showThreatened: false, friction: true, value: 1 },
-  N: { viewRange: 1, sightStrength: 1, jammingValue: 0, showThreatening: false, showThreatened: false, friction: true, value: 3 },
-  B: { viewRange: 1, sightStrength: 1, jammingValue: 0, showThreatening: false, showThreatened: false, friction: true, value: 3 },
-  R: { viewRange: 1, sightStrength: 1, jammingValue: 0, showThreatening: false, showThreatened: false, friction: true, value: 5 },
-  Q: { viewRange: 1, sightStrength: 1, jammingValue: 0, showThreatening: false, showThreatened: false, friction: true, value: 9 },
-  K: { viewRange: 1, sightStrength: 1, jammingValue: 0, showThreatening: false, showThreatened: false, friction: true, value: 2 },
-  p: { viewRange: 2, sightStrength: 1, jammingValue: 0, showThreatening: false, showThreatened: false, friction: true, value: 1 },
-  n: { viewRange: 1, sightStrength: 1, jammingValue: 0, showThreatening: false, showThreatened: false, friction: true, value: 3 },
-  b: { viewRange: 1, sightStrength: 1, jammingValue: 0, showThreatening: false, showThreatened: false, friction: true, value: 3 },
-  r: { viewRange: 1, sightStrength: 1, jammingValue: 0, showThreatening: false, showThreatened: false, friction: true, value: 5 },
-  q: { viewRange: 1, sightStrength: 1, jammingValue: 0, showThreatening: false, showThreatened: false, friction: true, value: 9 },
-  k: { viewRange: 1, sightStrength: 1, jammingValue: 0, showThreatening: false, showThreatened: false, friction: true, value: 2 },
+  P: {
+    viewRange: 2,
+    sightStrength: 1,
+    jammingValue: 0,
+    showThreatening: false,
+    showThreatened: false,
+    friction: true,
+    value: 1,
+  },
+  N: {
+    viewRange: 1,
+    sightStrength: 1,
+    jammingValue: 0,
+    showThreatening: false,
+    showThreatened: false,
+    friction: true,
+    value: 3,
+  },
+  B: {
+    viewRange: 1,
+    sightStrength: 1,
+    jammingValue: 0,
+    showThreatening: false,
+    showThreatened: false,
+    friction: true,
+    value: 3,
+  },
+  R: {
+    viewRange: 1,
+    sightStrength: 1,
+    jammingValue: 0,
+    showThreatening: false,
+    showThreatened: false,
+    friction: true,
+    value: 5,
+  },
+  Q: {
+    viewRange: 1,
+    sightStrength: 1,
+    jammingValue: 0,
+    showThreatening: false,
+    showThreatened: false,
+    friction: true,
+    value: 9,
+  },
+  K: {
+    viewRange: 1,
+    sightStrength: 1,
+    jammingValue: 0,
+    showThreatening: false,
+    showThreatened: false,
+    friction: true,
+    value: 2,
+  },
+  p: {
+    viewRange: 2,
+    sightStrength: 1,
+    jammingValue: 0,
+    showThreatening: false,
+    showThreatened: false,
+    friction: true,
+    value: 1,
+  },
+  n: {
+    viewRange: 1,
+    sightStrength: 1,
+    jammingValue: 0,
+    showThreatening: false,
+    showThreatened: false,
+    friction: true,
+    value: 3,
+  },
+  b: {
+    viewRange: 1,
+    sightStrength: 1,
+    jammingValue: 0,
+    showThreatening: false,
+    showThreatened: false,
+    friction: true,
+    value: 3,
+  },
+  r: {
+    viewRange: 1,
+    sightStrength: 1,
+    jammingValue: 0,
+    showThreatening: false,
+    showThreatened: false,
+    friction: true,
+    value: 5,
+  },
+  q: {
+    viewRange: 1,
+    sightStrength: 1,
+    jammingValue: 0,
+    showThreatening: false,
+    showThreatened: false,
+    friction: true,
+    value: 9,
+  },
+  k: {
+    viewRange: 1,
+    sightStrength: 1,
+    jammingValue: 0,
+    showThreatening: false,
+    showThreatened: false,
+    friction: true,
+    value: 2,
+  },
 };
 
 // Custom caps with friction:false on Rook (immune)
@@ -215,11 +311,19 @@ describe('isFrictionBlocked', () => {
   it('returns false when pieceCapabilities is missing the piece entry (null guard line 73)', () => {
     const fs = createFrictionState();
     fs.setCurrentFrictionPiece('Rook');
-    const partialCaps = { ...capsWithFriction } as Partial<typeof capsWithFriction> & Record<string, unknown>;
+    const partialCaps = { ...capsWithFriction } as Partial<typeof capsWithFriction> &
+      Record<string, unknown>;
     delete (partialCaps as Record<string, unknown>)['R'];
     // White rook: sourceType = 'R', caps['R'] is undefined → fpCap falsy → returns false
     const game = mockGame({ type: 'r', color: 'w' });
-    expect(fs.isFrictionBlocked('e4', 'white', partialCaps as Parameters<typeof fs.isFrictionBlocked>[2], game)).toBe(false);
+    expect(
+      fs.isFrictionBlocked(
+        'e4',
+        'white',
+        partialCaps as Parameters<typeof fs.isFrictionBlocked>[2],
+        game
+      )
+    ).toBe(false);
   });
 });
 
@@ -475,7 +579,7 @@ describe('Friction × rectify gate', () => {
       source: string,
       color: 'white' | 'black',
       caps: PieceCapabilities,
-      game: { get: (sq: string) => { type: string; color: string } | null },
+      game: { get: (sq: string) => { type: string; color: string } | null }
     ): void {
       if (isFrictionBlocked(source, color, caps, game)) {
         rectifyCalled = true; // stand-in for rectifyIllegalMoves
@@ -558,7 +662,7 @@ describe('ADV-D2: createFrictionState() provides isolated instances', () => {
 
   it('module-level default is independent from created instances', () => {
     const instance = createFrictionState();
-    setCurrentFrictionPiece('Rook');  // mutates the module default
+    setCurrentFrictionPiece('Rook'); // mutates the module default
 
     // Isolated instance is unaffected
     expect(instance.getCurrentFrictionPiece()).toBe('Pawn');
@@ -572,12 +676,15 @@ describe('ADV-D2: createFrictionState() provides isolated instances', () => {
 // When currentPiece is null (sticky-disabled mode), it must no-op — null stays.
 
 describe('FrictionState.advanceFriction — null guard', () => {
-  afterEach(() => { resetFriction(); resetFrictionRandom(); });
+  afterEach(() => {
+    resetFriction();
+    resetFrictionRandom();
+  });
 
   it('advanceFriction no-ops when currentPiece is null — null is sticky disabled', () => {
     const state = createFrictionState();
     state.setCurrentFrictionPiece(null);
-    state.advanceFriction();  // should not change currentPiece
+    state.advanceFriction(); // should not change currentPiece
     expect(state.getCurrentFrictionPiece()).toBeNull();
   });
 
@@ -631,7 +738,10 @@ describe('FrictionState.advanceFriction — null guard', () => {
 // ─── resetFriction ────────────────────────────────────────────────────────────
 
 describe('resetFriction()', () => {
-  afterEach(() => { resetFriction(); resetFrictionRandom(); });
+  afterEach(() => {
+    resetFriction();
+    resetFrictionRandom();
+  });
 
   it('resets currentFrictionPiece to "Pawn" after being set to "Knight"', () => {
     setCurrentFrictionPiece('Knight');
@@ -659,7 +769,10 @@ describe('resetFriction()', () => {
 // ─── _frictionRandom seeded deterministic tests ──────────────────────────────
 
 describe('_frictionRandom — seeded deterministic tests (all 6 indices)', () => {
-  afterEach(() => { resetFriction(); resetFrictionRandom(); });
+  afterEach(() => {
+    resetFriction();
+    resetFrictionRandom();
+  });
 
   const PIECES: FrictionPieceValue[] = ['Pawn', 'Rook', 'Bishop', 'Knight', 'Queen', 'King'];
 
@@ -686,7 +799,9 @@ describe('_frictionRandom — seeded deterministic tests (all 6 indices)', () =>
 // lowercase capability entry, not the uppercase (white) entry.
 
 describe('isFrictionBlocked — black piece uses correct lowercase caps key', () => {
-  afterEach(() => { resetFriction(); });
+  afterEach(() => {
+    resetFriction();
+  });
 
   it('black rook uses lowercase r caps — r.friction=false → NOT blocked (R.friction=true ignored)', () => {
     setCurrentFrictionPiece('Rook');
@@ -804,8 +919,12 @@ describe('FrictionState module-level default isolation from instances', () => {
 // ─── Module-level state isolation ─────────────────────────────────────────────
 
 describe('friction module-level state isolation', () => {
-  beforeEach(() => { resetFriction(); });
-  afterEach(() => { resetFriction(); });
+  beforeEach(() => {
+    resetFriction();
+  });
+  afterEach(() => {
+    resetFriction();
+  });
 
   it('each test starts with Pawn as current friction piece (isolation from other tests)', () => {
     expect(getCurrentFrictionPiece()).toBe('Pawn');
@@ -827,7 +946,9 @@ describe('friction module-level state isolation', () => {
 // But with correct 6: floor((5/6)*6)=floor(5)=5 → 'King'.
 // So verifying the 6th bucket (King) is reachable via rand just below 1.0 distinguishes * 6 from * 5.
 describe('getNextFP — multiplier 6 mutation guard (session 12)', () => {
-  afterEach(() => { resetFrictionRandom(); });
+  afterEach(() => {
+    resetFrictionRandom();
+  });
 
   it('rand = 5/6 (exact bucket 5 lower boundary) → "King" (floor(5/6 * 6)=floor(5)=5)', () => {
     // rand = 5/6 exactly: floor(5/6 * 6) = floor(5.0) = 5 → King
@@ -882,7 +1003,9 @@ describe('getNextFP — multiplier 6 mutation guard (session 12)', () => {
 // If mutated to `raw >= 5`, the last valid bucket (King) would always be clamped.
 // The existing test `() => 1.0` verifies the clamp fires and returns 'King'. These tests pin it tighter.
 describe('getNextFP — raw >= 6 clamp mutation guard (session 12)', () => {
-  afterEach(() => { resetFrictionRandom(); });
+  afterEach(() => {
+    resetFrictionRandom();
+  });
 
   it('rand = 1.0 produces raw=6, clamp fires → returns "King" (index=5)', () => {
     // Math.floor(1.0 * 6) = 6; index = 6 >= 6 ? 5 : 6 = 5 → King.
@@ -931,7 +1054,7 @@ describe('getNextFP — raw >= 6 clamp mutation guard (session 12)', () => {
 
 function mockGameWithMoves(
   piece: { type: string; color: string } | null,
-  movesFromSquare: Array<{ from: string; to: string }>,
+  movesFromSquare: Array<{ from: string; to: string }>
 ) {
   return {
     get: (_sq: string) => piece,
@@ -940,8 +1063,14 @@ function mockGameWithMoves(
 }
 
 describe('resolveFriction — no friction applies', () => {
-  beforeEach(() => { resetFriction(); resetFrictionRandom(); });
-  afterEach(() => { resetFriction(); resetFrictionRandom(); });
+  beforeEach(() => {
+    resetFriction();
+    resetFrictionRandom();
+  });
+  afterEach(() => {
+    resetFriction();
+    resetFrictionRandom();
+  });
 
   it('returns normal when no piece at source', () => {
     setCurrentFrictionPiece('Knight');
@@ -981,13 +1110,22 @@ describe('resolveFriction — no friction applies', () => {
 });
 
 describe('resolveFriction — normal outcome (roll < 1/3)', () => {
-  beforeEach(() => { resetFriction(); resetFrictionRandom(); });
-  afterEach(() => { resetFriction(); resetFrictionRandom(); });
+  beforeEach(() => {
+    resetFriction();
+    resetFrictionRandom();
+  });
+  afterEach(() => {
+    resetFriction();
+    resetFrictionRandom();
+  });
 
   it('roll=0 → normal', () => {
     setCurrentFrictionPiece('Knight');
     setFrictionRandom(() => 0);
-    const game = mockGameWithMoves({ type: 'n', color: 'w' }, [{ from: 'g1', to: 'f3' }, { from: 'g1', to: 'h3' }]);
+    const game = mockGameWithMoves({ type: 'n', color: 'w' }, [
+      { from: 'g1', to: 'f3' },
+      { from: 'g1', to: 'h3' },
+    ]);
     const r = resolveFriction('g1', 'white', capsWithFriction, game);
     expect(r.outcome).toBe('normal');
     expect(r.actualMove).toBeUndefined();
@@ -996,25 +1134,34 @@ describe('resolveFriction — normal outcome (roll < 1/3)', () => {
   it('roll=1/3 - epsilon → normal', () => {
     setCurrentFrictionPiece('Knight');
     setFrictionRandom(() => 1 / 3 - 0.0001);
-    const game = mockGameWithMoves({ type: 'n', color: 'w' }, [{ from: 'g1', to: 'f3' }, { from: 'g1', to: 'h3' }]);
+    const game = mockGameWithMoves({ type: 'n', color: 'w' }, [
+      { from: 'g1', to: 'f3' },
+      { from: 'g1', to: 'h3' },
+    ]);
     const r = resolveFriction('g1', 'white', capsWithFriction, game);
     expect(r.outcome).toBe('normal');
   });
 });
 
 describe('resolveFriction — deviated outcome (1/3 ≤ roll < 2/3)', () => {
-  beforeEach(() => { resetFriction(); resetFrictionRandom(); });
-  afterEach(() => { resetFriction(); resetFrictionRandom(); });
+  beforeEach(() => {
+    resetFriction();
+    resetFrictionRandom();
+  });
+  afterEach(() => {
+    resetFriction();
+    resetFrictionRandom();
+  });
 
   it('roll=1/3 → deviated, actualMove is set', () => {
     setCurrentFrictionPiece('Knight');
     // First call is the outcome roll (1/3), second call picks the index (0)
     let callCount = 0;
-    setFrictionRandom(() => callCount++ === 0 ? 1 / 3 : 0);
-    const game = mockGameWithMoves(
-      { type: 'n', color: 'w' },
-      [{ from: 'g1', to: 'f3' }, { from: 'g1', to: 'h3' }],
-    );
+    setFrictionRandom(() => (callCount++ === 0 ? 1 / 3 : 0));
+    const game = mockGameWithMoves({ type: 'n', color: 'w' }, [
+      { from: 'g1', to: 'f3' },
+      { from: 'g1', to: 'h3' },
+    ]);
     const r = resolveFriction('g1', 'white', capsWithFriction, game, 'f3');
     expect(r.outcome).toBe('deviated');
     expect(r.actualMove).toBeDefined();
@@ -1025,11 +1172,11 @@ describe('resolveFriction — deviated outcome (1/3 ≤ roll < 2/3)', () => {
   it('roll=2/3 - epsilon → deviated', () => {
     setCurrentFrictionPiece('Knight');
     let callCount = 0;
-    setFrictionRandom(() => callCount++ === 0 ? 2 / 3 - 0.0001 : 0);
-    const game = mockGameWithMoves(
-      { type: 'n', color: 'w' },
-      [{ from: 'g1', to: 'f3' }, { from: 'g1', to: 'h3' }],
-    );
+    setFrictionRandom(() => (callCount++ === 0 ? 2 / 3 - 0.0001 : 0));
+    const game = mockGameWithMoves({ type: 'n', color: 'w' }, [
+      { from: 'g1', to: 'f3' },
+      { from: 'g1', to: 'h3' },
+    ]);
     const r = resolveFriction('g1', 'white', capsWithFriction, game, 'f3');
     expect(r.outcome).toBe('deviated');
   });
@@ -1037,11 +1184,11 @@ describe('resolveFriction — deviated outcome (1/3 ≤ roll < 2/3)', () => {
   it('deviated: actualMove.from equals the source square', () => {
     setCurrentFrictionPiece('Bishop');
     let callCount = 0;
-    setFrictionRandom(() => callCount++ === 0 ? 0.5 : 0);
-    const game = mockGameWithMoves(
-      { type: 'b', color: 'w' },
-      [{ from: 'c1', to: 'd2' }, { from: 'c1', to: 'e3' }],
-    );
+    setFrictionRandom(() => (callCount++ === 0 ? 0.5 : 0));
+    const game = mockGameWithMoves({ type: 'b', color: 'w' }, [
+      { from: 'c1', to: 'd2' },
+      { from: 'c1', to: 'e3' },
+    ]);
     const r = resolveFriction('c1', 'white', capsWithFriction, game, 'd2');
     expect(r.outcome).toBe('deviated');
     expect(r.actualMove?.from).toBe('c1');
@@ -1050,8 +1197,11 @@ describe('resolveFriction — deviated outcome (1/3 ≤ roll < 2/3)', () => {
   it('deviated: when intendedTo not provided, all candidates are eligible', () => {
     setCurrentFrictionPiece('Rook');
     let callCount = 0;
-    setFrictionRandom(() => callCount++ === 0 ? 0.5 : 0);
-    const candidates = [{ from: 'a1', to: 'a3' }, { from: 'a1', to: 'a5' }];
+    setFrictionRandom(() => (callCount++ === 0 ? 0.5 : 0));
+    const candidates = [
+      { from: 'a1', to: 'a3' },
+      { from: 'a1', to: 'a5' },
+    ];
     const game = mockGameWithMoves({ type: 'r', color: 'w' }, candidates);
     const r = resolveFriction('a1', 'white', capsWithFriction, game);
     expect(r.outcome).toBe('deviated');
@@ -1060,8 +1210,14 @@ describe('resolveFriction — deviated outcome (1/3 ≤ roll < 2/3)', () => {
 });
 
 describe('resolveFriction — blocked outcome (roll ≥ 2/3)', () => {
-  beforeEach(() => { resetFriction(); resetFrictionRandom(); });
-  afterEach(() => { resetFriction(); resetFrictionRandom(); });
+  beforeEach(() => {
+    resetFriction();
+    resetFrictionRandom();
+  });
+  afterEach(() => {
+    resetFriction();
+    resetFrictionRandom();
+  });
 
   it('roll=2/3 → blocked', () => {
     setCurrentFrictionPiece('Pawn');
@@ -1082,8 +1238,14 @@ describe('resolveFriction — blocked outcome (roll ≥ 2/3)', () => {
 });
 
 describe('resolveFriction — fallback to blocked when candidates empty after filter', () => {
-  beforeEach(() => { resetFriction(); resetFrictionRandom(); });
-  afterEach(() => { resetFriction(); resetFrictionRandom(); });
+  beforeEach(() => {
+    resetFriction();
+    resetFrictionRandom();
+  });
+  afterEach(() => {
+    resetFriction();
+    resetFrictionRandom();
+  });
 
   it('deviated roll but no legal moves → blocked', () => {
     setCurrentFrictionPiece('Pawn');

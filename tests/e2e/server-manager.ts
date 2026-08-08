@@ -36,16 +36,18 @@ export function pollReady(url: string, timeoutMs: number): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   return new Promise((resolve, reject) => {
     function attempt() {
-      http.get(url, (res) => {
-        res.resume();
-        resolve();
-      }).on('error', () => {
-        if (Date.now() >= deadline) {
-          reject(new Error(`Server did not become ready at ${url} within ${timeoutMs}ms`));
-        } else {
-          setTimeout(attempt, POLL_INTERVAL_MS);
-        }
-      });
+      http
+        .get(url, (res) => {
+          res.resume();
+          resolve();
+        })
+        .on('error', () => {
+          if (Date.now() >= deadline) {
+            reject(new Error(`Server did not become ready at ${url} within ${timeoutMs}ms`));
+          } else {
+            setTimeout(attempt, POLL_INTERVAL_MS);
+          }
+        });
     }
     attempt();
   });
@@ -74,10 +76,12 @@ export async function waitForServerReady(server: ChildProcess): Promise<void> {
       if (buffer.includes(SERVER_READY_STDOUT)) resolve();
     });
     server.on('exit', (code, signal) => {
-      reject(new Error(
-        `Server process exited (code=${code}, signal=${signal}) before becoming ready.\n` +
-        `stderr:\n${stderrLines.join('')}`
-      ));
+      reject(
+        new Error(
+          `Server process exited (code=${code}, signal=${signal}) before becoming ready.\n` +
+            `stderr:\n${stderrLines.join('')}`
+        )
+      );
     });
   });
 
@@ -103,7 +107,11 @@ export async function stopServer(pid: number): Promise<void> {
           process.kill(pid, 0); // signal 0 = existence check
           attempts++;
           if (attempts > 20) {
-            try { process.kill(pid, 'SIGKILL'); } catch { /* already gone */ }
+            try {
+              process.kill(pid, 'SIGKILL');
+            } catch {
+              /* already gone */
+            }
             clearInterval(check);
             resolve();
           }

@@ -1,4 +1,5 @@
 # Test Suite Adversarial Review — Session 9
+
 **Reviewer:** /tester (Senior QA Engineer perspective)  
 **Date:** 2026-05-15  
 **Scope:** Full codebase + all unit and E2E tests  
@@ -34,15 +35,18 @@ All files          | 93.37% stmts | 99.66% branch | 98.43% funcs | 93.37% lines
 ## Grades by Module
 
 ### 1. `game/fog.ts` — Unit Tests
+
 **Grade: B+**
 
 **What's good:**
+
 - 151 tests, all boundary corners covered, jamming × sight interactions well-tested
 - Round-trip property test for squareToGridIndex ↔ gridIndexToSquare is the right instinct
 - No-king FEN recovery tested
 - Black attacker branch (line 171) now covered
 
 **Real gaps:**
+
 - **91.66% function coverage**: One function is never invoked. Based on v8 internals this is the anonymous arrow `(raw) => new Move(tempGame, raw)` inside `getMoves` on the throw-recovery path. When `getMoves` throws, it returns `[]` and the `.map()` callback never fires. This callback IS executed in normal tests — so v8 is counting the specific callback instance inside the try block separately from the one that executes. Low practical value to fix, but `/* v8 ignore next */` on that arrow would clean it up.
 - **`getMoves` strips castling rights** (`fields[2] = '-'`): No test verifies that a position with castling rights available produces the SAME fog visibility as one without (since the fog code loses castling moves in `allTheirMoves`). A king-side castling move could change threat visibility. This is a semantic gap, not a coverage gap.
 - **`getVisibleGrid` for black player**: Most tests use `'white'`. The black-perspective computation is symmetric in theory but only partially exercised. Specifically: the `isOwn` check for black (`grid[i][j] === grid[i][j].toLowerCase()`) would treat a `-` dash character as "own" since `'-' === '-'.toLowerCase()`. The `if (grid[i][j] === '-') continue` guard fires first, so it's safe — but this is fragile and no test exercises a grid with mixed case pieces from black's perspective simultaneously.
@@ -51,18 +55,21 @@ All files          | 93.37% stmts | 99.66% branch | 98.43% funcs | 93.37% lines
 ---
 
 ### 2. `game/friction.ts` — Unit Tests
+
 **Grade: B**
 
 **What's good:**
+
 - `resetFriction()` now tested
 - Seeded `_frictionRandom` tests cover all 6 indices deterministically
 - Module-level isolation test is exactly right — ordering dependency exposed
 
 **Real gaps:**
+
 - **`isFrictionBlocked` color asymmetry is a known bug that is documented but not fixed.** The code at line 69 reads white caps for both colors. Tests document this behavior. But the tests pass because they document the BROKEN behavior. A student who fixes this correctly will break the current tests. The tests should instead:
   1. Assert the correct behavior (black piece uses black caps)
   2. Have a failing test for the current bug state  
-  This is currently backwards — we're cementing wrong behavior.
+     This is currently backwards — we're cementing wrong behavior.
 - **`getFrictionPieceByVal` non-null assertion (`!`)**: If `currentPiece` is somehow invalid (e.g., serialization round-trip, network payload), `find()` returns `undefined`, the `!` suppresses the type error, and `frictionKey` is `undefined`. Then `sourceType.toLowerCase() === undefined` is `false` → no friction. Silent incorrect behavior. No test for this path.
 - **`setCurrentFrictionPiece(null)` / `setCurrentFrictionPiece(undefined)` path**: The method calls `getNextFP()` when fp is null/undefined. No test exercises the null-trigger path.
 - **Concurrency / instance isolation**: `createFrictionState()` is tested, but there's no test that two simultaneous games with different friction states don't interfere. This is the whole point of the FrictionState class.
@@ -70,14 +77,17 @@ All files          | 93.37% stmts | 99.66% branch | 98.43% funcs | 93.37% lines
 ---
 
 ### 3. `game/victory.ts` — Unit Tests
+
 **Grade: B−**
 
 **What's good:**
+
 - 81 tests, all 4 VCs tested
 - `checkScores` multi-capture accumulation tested
 - Default/exhaustiveness guards tested (socket bypass scenario)
 
 **Real gaps:**
+
 - **LINE 103 UNCOVERED BRANCH**: `theirOutcome = oppScores.PIECES > myScores.vcPieces ? 'VICTORY!' : 'NO Victory!'`. The `'NO Victory!'` branch (opponent has fewer or equal pieces) is never executed. Every Most Pieces `theirOutcome` test sets `oppScores.PIECES` to a value greater than `myScores.vcPieces`. There is no test where `oppScores.PIECES ≤ myScores.vcPieces` with `oppScores.Condition = 'Most Pieces'`. Fix: add `showVictories(myScores, oppScores({ Condition: 'Most Pieces', PIECES: 0 }), 'King Capture')` and assert `result.theirOutcome === 'NO Victory!'`.
 - **`checkScores` accumulation across multiple captures**: No test makes 3+ sequential captures and verifies cumulative `vcMaterial`. What if there's an off-by-one in the accumulation? The code is a simple `+=` but this isn't tested.
 - **`checkScores` with simultaneous capture + check**: No test covers a move that both captures a piece AND puts the opponent in check. Both `vcPieces`, `vcMaterial`, AND `vcChecks` should increment. This is a real multiplayer scenario.
@@ -88,25 +98,30 @@ All files          | 93.37% stmts | 99.66% branch | 98.43% funcs | 93.37% lines
 ---
 
 ### 4. `game/rectify.ts` — Unit Tests
+
 **Grade: A−**
 
 **What's good:**
+
 - 100% coverage across all metrics
 - Boundary cases well-covered
 - `v8 ignore` on dead code correctly applied
 - Fog×rectify integration test added
 
 **Real gaps:**
+
 - **`rectifyIllegalMoves` rook non-H/V branch**: Line 186 `console.error(...)` path fires when a rook move is neither horizontal nor vertical. This is geometrically impossible for valid chess moves, but the code handles it. No test for this defensive path. Low priority but it emits an error; a student debugging might see it and panic.
-- **`diagonalDirection` when `rowDiff === 0` and `colDiff` is any sign**: The function returns `'dl'` by default when none of the first 3 conditions match. This default is only reached when `rowDiff >= 0 && colDiff <= 0` — but `rowDiff = 0, colDiff = 0` would be a no-move, geometrically impossible when called from `rectifyIllegalMoves`. Still, the `'dl'` default is a silent wrong answer for an impossible input. No test. 
+- **`diagonalDirection` when `rowDiff === 0` and `colDiff` is any sign**: The function returns `'dl'` by default when none of the first 3 conditions match. This default is only reached when `rowDiff >= 0 && colDiff <= 0` — but `rowDiff = 0, colDiff = 0` would be a no-move, geometrically impossible when called from `rectifyIllegalMoves`. Still, the `'dl'` default is a silent wrong answer for an impossible input. No test.
 - **Double-block scenario**: No test where the blocker's backup square is ALSO occupied, making both `game.move()` calls fail. The code handles this (returns `true` when `game.move()` returns null), but only the single-block case is tested.
 
 ---
 
 ### 5. `lib/clausewitzian-rules.ts` — Unit Tests
+
 **Grade: A−**
 
 **What's good:**
+
 - 100% coverage after this session's additions
 - `put()`/`remove()` bug fixed AND tested
 - `undo()` null path tested
@@ -114,6 +129,7 @@ All files          | 93.37% stmts | 99.66% branch | 98.43% funcs | 93.37% lines
 - Friction-at-app-layer architecture documented in test
 
 **Real gaps:**
+
 - **`forceEnd()` direct behavior**: We test `game_over()` after `set_max_move_number(n)` + moves, but `forceEnd()` sets `maxMoveNumber = moveNumber - 1`. No test verifies `game_over()` returns `true` IMMEDIATELY after `forceEnd()` without any further moves.
 - **`set_move_number()` public API**: Exists (used by fog/victory modules). No test.
 - **`moves({ verbose: true })` overload**: The verbose overload returns `Move[]` instead of `string[]`. No test that the returned objects are actually `Move` instances with `.from`, `.to`, `.san` properties.
@@ -125,14 +141,17 @@ All files          | 93.37% stmts | 99.66% branch | 98.43% funcs | 93.37% lines
 ---
 
 ### 6. `src/lib/perft.test.ts` — Performance Regression
+
 **Grade: C**
 
 **What's good:**
+
 - Baseline locked in for depths 1-3 from starting position
 - 5-run determinism checks confirm no randomness
 - Standard chess cross-check at depths 1-2 verified
 
 **Problems:**
+
 - **CRITICAL: Test suite takes 56 seconds.** The depth-3 perft runs 25 seconds alone. Five 5-run determinism checks at depth 2 add another ~20 seconds. This is unacceptable for a unit test suite. CI will hate this. Fix: move depth-3 tests and 5-run depth-2 tests to a separate `perft.slow.test.ts` or `test:perft` script. The fast suite should run in <5 seconds.
 - **Mid-game position depth 2 determinism takes 18 seconds**: Same issue. Move to slow suite.
 - **No depth-3 regression anchor for mid-game position**: We check determinism but don't lock in the absolute count. If a move generation bug only manifests from non-starting positions, we won't catch it.
@@ -142,28 +161,30 @@ All files          | 93.37% stmts | 99.66% branch | 98.43% funcs | 93.37% lines
 ---
 
 ### 7. E2E Test Suite Overall
+
 **Grade: C+**
 
 **Score by file:**
 
-| File | Tests | Grade | Key Issue |
-|---|---|---|---|
-| login-lobby.spec.ts | 26 | B | Good coverage of lobby flows |
-| setup.spec.ts | 38 | B | Good, king validation added |
-| game-play.spec.ts | 19 | D | **Zero real moves. All Pass/Resign only.** |
-| game-mechanics.spec.ts | 17 | B− | Good but friction test is non-deterministic |
-| drag-approaches.spec.ts | 1 | D | Single test, headless only, no captures |
-| drag-headed.spec.ts | 5 | B | Headed tests cover capture drag |
-| king-capture.spec.ts | 2 | F | **Both tests skipped or trivial** |
-| pgn-replay.spec.ts | 3 | A− | Excellent — 163-move replay with FEN checks |
-| spectator.spec.ts | 7 | D | **Written this session but never run** |
-| error-flows.spec.ts | 9 | D | **Several tests are vacuous (see below)** |
+| File                    | Tests | Grade | Key Issue                                   |
+| ----------------------- | ----- | ----- | ------------------------------------------- |
+| login-lobby.spec.ts     | 26    | B     | Good coverage of lobby flows                |
+| setup.spec.ts           | 38    | B     | Good, king validation added                 |
+| game-play.spec.ts       | 19    | D     | **Zero real moves. All Pass/Resign only.**  |
+| game-mechanics.spec.ts  | 17    | B−    | Good but friction test is non-deterministic |
+| drag-approaches.spec.ts | 1     | D     | Single test, headless only, no captures     |
+| drag-headed.spec.ts     | 5     | B     | Headed tests cover capture drag             |
+| king-capture.spec.ts    | 2     | F     | **Both tests skipped or trivial**           |
+| pgn-replay.spec.ts      | 3     | A−    | Excellent — 163-move replay with FEN checks |
+| spectator.spec.ts       | 7     | D     | **Written this session but never run**      |
+| error-flows.spec.ts     | 9     | D     | **Several tests are vacuous (see below)**   |
 
 **The single biggest gap in the entire test suite:** `game-play.spec.ts` has 19 tests and not one of them moves a piece on a real board. The move-validation → fog-update → score-update pipeline — the core game loop — is **completely untested at E2E level**. Every game-play E2E test uses Pass or Resign only. A complete regression in move validation would not be caught by any E2E test.
 
 ---
 
 ### 8. Vacuous Tests (Must Fix)
+
 **Grade: F — these tests cannot fail**
 
 The following tests added this session are worthless. They will pass regardless of what the code does. JK's rule: "each test should add value."
@@ -181,10 +202,13 @@ test('very long username (500 chars) — does not crash the server or UI', async
 ```
 
 ```ts
-// ALWAYS PASSES — `somethingHappened || bobUrl.includes('/lobby')` 
-// simplifies to `true` because if somethingHappened is false, 
+// ALWAYS PASSES — `somethingHappened || bobUrl.includes('/lobby')`
+// simplifies to `true` because if somethingHappened is false,
 // then bobUrl.includes('/lobby') must be true (the only other state).
-test('duplicate username — second login as same name is rejected or warned', async ({ alice, bob }) => {
+test('duplicate username — second login as same name is rejected or warned', async ({
+  alice,
+  bob,
+}) => {
   // ...
   const somethingHappened = !bobUrl.includes('/lobby') || !aliceUrl.includes('/lobby');
   expect(somethingHappened || bobUrl.includes('/lobby')).toBe(true);
@@ -206,6 +230,7 @@ test('XSS name — script tag is rendered as text, not executed', async ({ alice
 ```
 
 **What these tests should do instead:**
+
 - Long name: assert a specific max-length cap is enforced (e.g., name is truncated to N chars in the lobby player list, or the server rejects names > N chars with a specific error)
 - Duplicate name: implement server-side duplicate detection, assert the second user sees a specific error message, assert the first user is NOT affected
 - XSS: assert the test always reaches the assertion — either login fails with a validation error (preferred) or login succeeds and the DOM contains the string as literal text (use `textContent` not `innerHTML`)
@@ -266,17 +291,18 @@ test('XSS name — script tag is rendered as text, not executed', async ({ alice
 
 ### 10. Tool Assessment
 
-| Tool | Status | Grade | Notes |
-|---|---|---|---|
-| Vitest | Configured | A | Good. Correct tool. |
-| Playwright | Configured | B+ | Well-set-up, workers=1 is right |
-| v8 coverage | Configured | B | Works. `term-missing` recommended for CI |
-| fast-check | **Missing** | — | Property-based testing not installed. Should be. |
-| mutmut / stryker | **Missing** | — | No mutation testing. Unknown if tests catch bugs vs just execute code. |
-| Fairy-Stockfish | Wired up | B− | Binary not installed. Perft oracle can't run. |
-| MSW (Mock Service Worker) | **Missing** | — | No way to test socket events in isolation without a live server. Consider for unit-testing React hooks that consume socket events (useGameEvents, useSetupEvents). |
+| Tool                      | Status      | Grade | Notes                                                                                                                                                              |
+| ------------------------- | ----------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Vitest                    | Configured  | A     | Good. Correct tool.                                                                                                                                                |
+| Playwright                | Configured  | B+    | Well-set-up, workers=1 is right                                                                                                                                    |
+| v8 coverage               | Configured  | B     | Works. `term-missing` recommended for CI                                                                                                                           |
+| fast-check                | **Missing** | —     | Property-based testing not installed. Should be.                                                                                                                   |
+| mutmut / stryker          | **Missing** | —     | No mutation testing. Unknown if tests catch bugs vs just execute code.                                                                                             |
+| Fairy-Stockfish           | Wired up    | B−    | Binary not installed. Perft oracle can't run.                                                                                                                      |
+| MSW (Mock Service Worker) | **Missing** | —     | No way to test socket events in isolation without a live server. Consider for unit-testing React hooks that consume socket events (useGameEvents, useSetupEvents). |
 
 **Recommended additions:**
+
 - `vitest-stryker` or standalone Stryker for mutation testing — run targeted on `victory.ts`, `fog.ts`, `clausewitzian-rules.ts`
 - `fast-check` for property-based tests — install now, add to piece-config, squareToGridIndex, checkScores
 - MSW or socket.io mock for testing React hooks in isolation without spinning up the full server
@@ -287,12 +313,12 @@ test('XSS name — script tag is rendered as text, not executed', async ({ alice
 
 ### Unit coverage (already near 100%):
 
-| Gap | Fix | Effort |
-|---|---|---|
-| `victory.ts` line 103 | One `it()` with PIECES ≤ vcPieces | 5 min |
-| `fog.ts` 91.66% funcs | `/* v8 ignore next */` on map callback arrow | 2 min |
-| `perft-oracle.ts` 0% | Add unit test for `isEngineAvailable()` returning false; mock the spawn call for a one-happy-path test | 30 min |
-| `utils/fenUtils.js` | Check if it appears in coverage — may be excluded | 10 min |
+| Gap                   | Fix                                                                                                    | Effort |
+| --------------------- | ------------------------------------------------------------------------------------------------------ | ------ |
+| `victory.ts` line 103 | One `it()` with PIECES ≤ vcPieces                                                                      | 5 min  |
+| `fog.ts` 91.66% funcs | `/* v8 ignore next */` on map callback arrow                                                           | 2 min  |
+| `perft-oracle.ts` 0%  | Add unit test for `isEngineAvailable()` returning false; mock the spawn call for a one-happy-path test | 30 min |
+| `utils/fenUtils.js`   | Check if it appears in coverage — may be excluded                                                      | 10 min |
 
 **After these fixes: >99% across all tracked files.**
 
@@ -300,18 +326,18 @@ test('XSS name — script tag is rendered as text, not executed', async ({ alice
 
 E2E doesn't have a line-coverage metric. Instead, user-flow coverage. These flows have zero coverage:
 
-| Flow | File to create/update | Effort |
-|---|---|---|
-| Real piece move (drag) | game-play.spec.ts | 2h |
-| Fog update after move | game-play.spec.ts | 1h |
-| Score accumulation | game-play.spec.ts | 1h |
-| King capture end | king-capture.spec.ts (un-skip after S-05 fix) | 4h (need S-05 fix first) |
-| Friction blocks move (live game) | game-mechanics.spec.ts | 2h |
-| Turn counter regression (player 2) | game-play.spec.ts | 1h |
-| Settings → game-ends at configured turns | game-play.spec.ts | 1h |
-| Spectator real-time updates | spectator.spec.ts (fix assertions) | 2h |
-| Random play 5 seeds | random-play.spec.ts (write + baseline) | 3h |
-| Name validation (actually enforced) | error-flows.spec.ts (rewrite) | 1h |
+| Flow                                     | File to create/update                         | Effort                   |
+| ---------------------------------------- | --------------------------------------------- | ------------------------ |
+| Real piece move (drag)                   | game-play.spec.ts                             | 2h                       |
+| Fog update after move                    | game-play.spec.ts                             | 1h                       |
+| Score accumulation                       | game-play.spec.ts                             | 1h                       |
+| King capture end                         | king-capture.spec.ts (un-skip after S-05 fix) | 4h (need S-05 fix first) |
+| Friction blocks move (live game)         | game-mechanics.spec.ts                        | 2h                       |
+| Turn counter regression (player 2)       | game-play.spec.ts                             | 1h                       |
+| Settings → game-ends at configured turns | game-play.spec.ts                             | 1h                       |
+| Spectator real-time updates              | spectator.spec.ts (fix assertions)            | 2h                       |
+| Random play 5 seeds                      | random-play.spec.ts (write + baseline)        | 3h                       |
+| Name validation (actually enforced)      | error-flows.spec.ts (rewrite)                 | 1h                       |
 
 **Estimated total to reach comprehensive E2E coverage: ~18 hours of implementation.**
 
@@ -320,23 +346,15 @@ E2E doesn't have a line-coverage metric. Instead, user-flow coverage. These flow
 ## Immediate Action Items (next session plan)
 
 **Fix now (< 30 min total):**
+
 1. Add `victory.ts` line 103 test (Most Pieces, theirOutcome = 'NO Victory!')
 2. Add `/* v8 ignore next */` to fog.ts map callback to clear function coverage
 3. Delete or rewrite the 3 vacuous error-flows tests
 4. Move perft depth-3 and 5-run depth-2 tests to `test:perft:slow` — CI shouldn't wait 56 seconds
 
-**Fix this session:**
-5. Fix `isFrictionBlocked` color asymmetry — update the code, update the tests to assert correct behavior
-6. Add `checkScores` capture-plus-check simultaneous test
-7. Add Most Material tie test
-8. Add `undo()` of pass → `'passed'` test
-9. Add real piece move E2E (highest value missing test)
+**Fix this session:** 5. Fix `isFrictionBlocked` color asymmetry — update the code, update the tests to assert correct behavior 6. Add `checkScores` capture-plus-check simultaneous test 7. Add Most Material tie test 8. Add `undo()` of pass → `'passed'` test 9. Add real piece move E2E (highest value missing test)
 
-**Plan for next two sessions:**
-10. Install fast-check, add property-based tests for pure functions
-11. Fix S-05 selector, un-skip king-capture E2E
-12. Random-play E2E baseline (5 seeds)
-13. Stryker mutation audit on victory.ts and fog.ts
+**Plan for next two sessions:** 10. Install fast-check, add property-based tests for pure functions 11. Fix S-05 selector, un-skip king-capture E2E 12. Random-play E2E baseline (5 seeds) 13. Stryker mutation audit on victory.ts and fog.ts
 
 ---
 
@@ -354,5 +372,5 @@ E2E doesn't have a line-coverage metric. Instead, user-flow coverage. These flow
 
 ---
 
-*Report written to: `docs/test-review-session9.md`*  
-*Next step: use this as the plan input for Session 10 (security review) and Session 11 (manual + auto bug hunt).*
+_Report written to: `docs/test-review-session9.md`_  
+_Next step: use this as the plan input for Session 10 (security review) and Session 11 (manual + auto bug hunt)._

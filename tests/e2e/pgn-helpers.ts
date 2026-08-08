@@ -75,11 +75,11 @@ export function parsePgn(pgn: string): PgnMove[] {
   // Moves that chess.js can't apply (illegal position or transcription error)
   // are skipped; everything else is collected.
   const sans = pgn
-    .replace(/\[.*?\]\s*/g, '')                 // remove header tags
-    .replace(/\d+\./g, ' ')                     // remove move numbers (1. 2. etc.)
-    .replace(/\{[^}]*\}/g, ' ')                 // remove comments
-    .replace(/\(.*?\)/g, ' ')                   // remove variations (simple, not nested)
-    .replace(/[01]-[01]|1\/2-1\/2/g, '')        // remove result token
+    .replace(/\[.*?\]\s*/g, '') // remove header tags
+    .replace(/\d+\./g, ' ') // remove move numbers (1. 2. etc.)
+    .replace(/\{[^}]*\}/g, ' ') // remove comments
+    .replace(/\(.*?\)/g, ' ') // remove variations (simple, not nested)
+    .replace(/[01]-[01]|1\/2-1\/2/g, '') // remove result token
     .trim()
     .split(/\s+/)
     .filter(Boolean);

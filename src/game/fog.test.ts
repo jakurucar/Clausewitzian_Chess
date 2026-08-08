@@ -63,7 +63,7 @@ describe('fenToGrid', () => {
   it('throws "Problem parsing FEN, failed to translate numbers correctly." for invalid rank', () => {
     const badFen = 'rnbqkbnrr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
     expect(() => fenToGrid(badFen)).toThrow(
-      'Problem parsing FEN, failed to translate numbers correctly.',
+      'Problem parsing FEN, failed to translate numbers correctly.'
     );
   });
 });
@@ -219,7 +219,20 @@ describe('runRangeTest', () => {
       friction: true,
       value: 1,
     };
-    return { P: cap, N: cap, B: cap, R: cap, Q: cap, K: cap, p: cap, n: cap, b: cap, r: cap, q: cap, k: cap };
+    return {
+      P: cap,
+      N: cap,
+      B: cap,
+      R: cap,
+      Q: cap,
+      K: cap,
+      p: cap,
+      n: cap,
+      b: cap,
+      r: cap,
+      q: cap,
+      k: cap,
+    };
   }
 
   it('returns [false, 0] when grid has no pieces at all (empty grid)', () => {
@@ -263,13 +276,30 @@ describe('runRangeTest', () => {
 
   it('two friendly pieces in range with jammingValues 2 and 7 → [true, 7] (max wins)', () => {
     const grid = emptyGrid();
-    const baseCap: PieceCapability = { viewRange: 1, sightStrength: 1, jammingValue: 0, showThreatening: false, showThreatened: false, friction: true, value: 1 };
+    const baseCap: PieceCapability = {
+      viewRange: 1,
+      sightStrength: 1,
+      jammingValue: 0,
+      showThreatening: false,
+      showThreatened: false,
+      friction: true,
+      value: 1,
+    };
     const cap2: PieceCapability = { ...baseCap, viewRange: 3, jammingValue: 2 };
     const cap7: PieceCapability = { ...baseCap, viewRange: 3, jammingValue: 7 };
     const mixedCaps: PieceCapabilities = {
-      P: baseCap, N: baseCap, B: baseCap, K: baseCap,
-      p: baseCap, n: baseCap, b: baseCap, k: baseCap,
-      R: cap2, r: baseCap, Q: cap7, q: baseCap,
+      P: baseCap,
+      N: baseCap,
+      B: baseCap,
+      K: baseCap,
+      p: baseCap,
+      n: baseCap,
+      b: baseCap,
+      k: baseCap,
+      R: cap2,
+      r: baseCap,
+      Q: cap7,
+      q: baseCap,
     };
     grid[4][4] = 'R';
     grid[4][6] = 'Q';
@@ -494,7 +524,6 @@ describe('isThreatened (white attacker branch)', () => {
   });
 });
 
-
 // ─── getVisibleGrid ──────────────────────────────────────────────────────────
 
 describe('getVisibleGrid', () => {
@@ -613,11 +642,7 @@ describe('getVisibleFEN', () => {
   });
 
   it('output is always a valid FEN string with 6 space-separated fields', () => {
-    const fens = [
-      STARTING_FEN,
-      '8/8/8/8/8/8/8/8 w - - 0 1',
-      '4k3/8/8/4p3/8/4P3/8/4K3 w - - 0 1',
-    ];
+    const fens = [STARTING_FEN, '8/8/8/8/8/8/8/8 w - - 0 1', '4k3/8/8/4p3/8/4P3/8/4K3 w - - 0 1'];
     for (const fen of fens) {
       const result = getVisibleFEN(fen, 'white', pieceCapabilitiesDefault);
       const fields = result.split(' ');
@@ -658,8 +683,14 @@ describe('squareToGridIndex', () => {
 
   it('every file (a–h) maps to the correct column index (0–7)', () => {
     const files: Array<[string, number]> = [
-      ['a', 0], ['b', 1], ['c', 2], ['d', 3],
-      ['e', 4], ['f', 5], ['g', 6], ['h', 7],
+      ['a', 0],
+      ['b', 1],
+      ['c', 2],
+      ['d', 3],
+      ['e', 4],
+      ['f', 5],
+      ['g', 6],
+      ['h', 7],
     ];
     for (const [file, expectedCol] of files) {
       const [, col] = squareToGridIndex(file + '1');
@@ -669,8 +700,14 @@ describe('squareToGridIndex', () => {
 
   it('every rank (1–8) maps to the correct row index (7–0)', () => {
     const ranks: Array<[string, number]> = [
-      ['1', 7], ['2', 6], ['3', 5], ['4', 4],
-      ['5', 3], ['6', 2], ['7', 1], ['8', 0],
+      ['1', 7],
+      ['2', 6],
+      ['3', 5],
+      ['4', 4],
+      ['5', 3],
+      ['6', 2],
+      ['7', 1],
+      ['8', 0],
     ];
     for (const [rank, expectedRow] of ranks) {
       const [row] = squareToGridIndex('a' + rank);
@@ -1214,8 +1251,18 @@ describe('getVisibleGrid — viewRange variations', () => {
       value: 1,
     };
     return {
-      P: cap, N: cap, B: cap, R: cap, Q: cap, K: cap,
-      p: cap, n: cap, b: cap, r: cap, q: cap, k: cap,
+      P: cap,
+      N: cap,
+      B: cap,
+      R: cap,
+      Q: cap,
+      K: cap,
+      p: cap,
+      n: cap,
+      b: cap,
+      r: cap,
+      q: cap,
+      k: cap,
     };
   }
 
@@ -1577,9 +1624,7 @@ describe('getMoves — castling/ep fields forced to dash (L86 mutation guard)', 
     // We verify: result is non-empty (FEN valid) AND contains no castling moves.
     const moves = getMoves(STARTING_FEN, 'w');
     expect(moves.length).toBeGreaterThan(0); // constructor did not throw → fields[2]='-' is valid
-    const castlingMoves = moves.filter(
-      (m) => m.flags.includes('k') || m.flags.includes('q'),
-    );
+    const castlingMoves = moves.filter((m) => m.flags.includes('k') || m.flags.includes('q'));
     expect(castlingMoves).toHaveLength(0);
   });
 
@@ -1589,9 +1634,7 @@ describe('getMoves — castling/ep fields forced to dash (L86 mutation guard)', 
     const fen = 'r1bqk2r/pppp1ppp/2n2n2/1B2p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4';
     const moves = getMoves(fen, 'w');
     expect(moves.length).toBeGreaterThan(0);
-    const castlingMoves = moves.filter(
-      (m) => m.flags.includes('k') || m.flags.includes('q'),
-    );
+    const castlingMoves = moves.filter((m) => m.flags.includes('k') || m.flags.includes('q'));
     expect(castlingMoves).toHaveLength(0);
   });
 
@@ -1620,15 +1663,29 @@ describe('runRangeTest — jammingValue > maxJamming strict comparison (L125 mut
     // To distinguish: test that encountering value=2 AFTER value=3 does NOT downgrade.
     const grid = emptyGrid();
     const baseCap = {
-      viewRange: 8, sightStrength: 1, jammingValue: 0,
-      showThreatening: false, showThreatened: false, friction: false, value: 1,
+      viewRange: 8,
+      sightStrength: 1,
+      jammingValue: 0,
+      showThreatening: false,
+      showThreatened: false,
+      friction: false,
+      value: 1,
     };
     const cap2: PieceCapability = { ...baseCap, jammingValue: 2 };
     const cap3: PieceCapability = { ...baseCap, jammingValue: 3 };
     const mixedCaps: PieceCapabilities = {
-      P: baseCap, N: baseCap, B: baseCap, K: baseCap,
-      p: baseCap, n: baseCap, b: baseCap, k: baseCap,
-      R: cap3, r: baseCap, Q: cap2, q: baseCap,
+      P: baseCap,
+      N: baseCap,
+      B: baseCap,
+      K: baseCap,
+      p: baseCap,
+      n: baseCap,
+      b: baseCap,
+      k: baseCap,
+      R: cap3,
+      r: baseCap,
+      Q: cap2,
+      q: baseCap,
     };
     // Put R (jam=3) at (7,7) h1, Q (jam=2) at (7,6) g1, opponent p at (3,3) d5
     // Both R and Q are in range (viewRange=8). Processing order: row/col scan visits
@@ -1647,14 +1704,28 @@ describe('runRangeTest — jammingValue > maxJamming strict comparison (L125 mut
     // We document it and verify the output is still 2.
     const grid = emptyGrid();
     const baseCap = {
-      viewRange: 8, sightStrength: 1, jammingValue: 0,
-      showThreatening: false, showThreatened: false, friction: false, value: 1,
+      viewRange: 8,
+      sightStrength: 1,
+      jammingValue: 0,
+      showThreatening: false,
+      showThreatened: false,
+      friction: false,
+      value: 1,
     };
     const cap2: PieceCapability = { ...baseCap, jammingValue: 2 };
     const caps: PieceCapabilities = {
-      P: cap2, N: baseCap, B: baseCap, K: baseCap,
-      p: baseCap, n: baseCap, b: baseCap, k: baseCap,
-      R: baseCap, r: baseCap, Q: baseCap, q: baseCap,
+      P: cap2,
+      N: baseCap,
+      B: baseCap,
+      K: baseCap,
+      p: baseCap,
+      n: baseCap,
+      b: baseCap,
+      k: baseCap,
+      R: baseCap,
+      r: baseCap,
+      Q: baseCap,
+      q: baseCap,
     };
     grid[7][0] = 'P';
     grid[7][1] = 'P';
@@ -1671,16 +1742,30 @@ describe('runRangeTest — jammingValue > maxJamming strict comparison (L125 mut
     // This test verifies the combination of both pieces results in maxJamming=3.
     const grid = emptyGrid();
     const baseCap = {
-      viewRange: 8, sightStrength: 1, jammingValue: 0,
-      showThreatening: false, showThreatened: false, friction: false, value: 1,
+      viewRange: 8,
+      sightStrength: 1,
+      jammingValue: 0,
+      showThreatening: false,
+      showThreatened: false,
+      friction: false,
+      value: 1,
     };
     const cap2: PieceCapability = { ...baseCap, jammingValue: 2 };
     const cap3: PieceCapability = { ...baseCap, jammingValue: 3 };
     const caps: PieceCapabilities = {
-      P: baseCap, N: baseCap, B: baseCap, K: baseCap,
-      p: baseCap, n: baseCap, b: baseCap, k: baseCap,
+      P: baseCap,
+      N: baseCap,
+      B: baseCap,
+      K: baseCap,
+      p: baseCap,
+      n: baseCap,
+      b: baseCap,
+      k: baseCap,
       // Scan order: row 0 first. R at (0,0), Q at (0,1).
-      R: cap2, r: baseCap, Q: cap3, q: baseCap,
+      R: cap2,
+      r: baseCap,
+      Q: cap3,
+      q: baseCap,
     };
     grid[0][0] = 'R'; // jam=2, scanned first
     grid[0][1] = 'Q'; // jam=3, scanned second
@@ -1696,15 +1781,29 @@ describe('runRangeTest — jammingValue > maxJamming strict comparison (L125 mut
     // Guard against mutation where > is flipped to < (which WOULD reduce): result must still be 3.
     const grid = emptyGrid();
     const baseCap = {
-      viewRange: 8, sightStrength: 1, jammingValue: 0,
-      showThreatening: false, showThreatened: false, friction: false, value: 1,
+      viewRange: 8,
+      sightStrength: 1,
+      jammingValue: 0,
+      showThreatening: false,
+      showThreatened: false,
+      friction: false,
+      value: 1,
     };
     const cap3a: PieceCapability = { ...baseCap, jammingValue: 3 };
     const cap3b: PieceCapability = { ...baseCap, jammingValue: 3 };
     const caps: PieceCapabilities = {
-      P: baseCap, N: baseCap, B: baseCap, K: baseCap,
-      p: baseCap, n: baseCap, b: baseCap, k: baseCap,
-      R: cap3a, r: baseCap, Q: cap3b, q: baseCap,
+      P: baseCap,
+      N: baseCap,
+      B: baseCap,
+      K: baseCap,
+      p: baseCap,
+      n: baseCap,
+      b: baseCap,
+      k: baseCap,
+      R: cap3a,
+      r: baseCap,
+      Q: cap3b,
+      q: baseCap,
     };
     grid[0][0] = 'R'; // jam=3, first
     grid[0][1] = 'Q'; // jam=3, second — no update expected (3 > 3 is false)

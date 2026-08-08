@@ -8,15 +8,26 @@ export function buildFenSequence(moves: string[], initialFEN?: string): string[]
   const seq = [rules.fen()];
   for (const san of moves) {
     const result = rules.move(san);
-    if (!result) console.warn(`buildFenSequence: illegal move "${san}" dropped at ply ${seq.length - 1}`);
+    if (!result)
+      console.warn(`buildFenSequence: illegal move "${san}" dropped at ply ${seq.length - 1}`);
     seq.push(rules.fen());
   }
   return seq;
 }
 
 const PIECE_UNICODE: Record<string, string> = {
-  P: '♙', N: '♘', B: '♗', R: '♖', Q: '♕', K: '♔',
-  p: '♟', n: '♞', b: '♝', r: '♜', q: '♛', k: '♚',
+  P: '♙',
+  N: '♘',
+  B: '♗',
+  R: '♖',
+  Q: '♕',
+  K: '♔',
+  p: '♟',
+  n: '♞',
+  b: '♝',
+  r: '♜',
+  q: '♛',
+  k: '♚',
 };
 
 function countPieces(fen: string): Record<string, number> {
