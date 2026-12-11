@@ -31,6 +31,8 @@ const {
   buildPlayerFingerprint,
   isValidFenString,
   pieceAtSquare,
+  pickScores,
+  isColor,
   isId,
   generateGameId,
   randomBotName,
@@ -692,9 +694,9 @@ function register(io, socket) {
       delete botGames[msg.gameId];
       delete users[botId];
     }
-    console.log(util.format('%s resigned...', msg.userId), msg);
-    socket.to(msg.gameId).emit('resign', msg);
-    io.to('spectator:' + msg.gameId).emit('gameover', msg);
+    console.log(util.format('%s resigned game %s', msg.userId, msg.gameId));
+    socket.to(msg.gameId).emit('resign', { userId: msg.userId, gameId: msg.gameId });
+    io.to('spectator:' + msg.gameId).emit('gameover', { gameId: msg.gameId, reason: 'resign' });
     if (game) {
       const endedAt = Date.now();
       const winner = playerColor === 'white' ? 'black' : 'white';
@@ -732,8 +734,12 @@ function register(io, socket) {
       socket.emit('autherror', { event: 'quickchat', message: 'not a participant in this game' });
       return;
     }
-    socket.to(msg.gameId).emit('quickchat', msg);
-    io.to('spectator:' + msg.gameId).emit('quickchat', msg);
+    if (isRateLimited(socket, 'quickchat', 10, 60000)) return;
+    const VALID_EMOJI = ['👍', '👎', '🤝', '😮', '♟', '⏳'];
+    if (!VALID_EMOJI.includes(msg.emoji)) return;
+    const out = { userId: msg.userId, gameId: msg.gameId, emoji: msg.emoji };
+    socket.to(msg.gameId).emit('quickchat', out);
+    io.to('spectator:' + msg.gameId).emit('quickchat', out);
   });
 
   on('tolobby', function (msg) {
@@ -810,9 +816,12 @@ function register(io, socket) {
       delete botGames[msg.gameId];
       delete users[botId];
     }
-    socket.to(msg.gameId).emit('gameover', msg);
-    io.to('spectator:' + msg.gameId).emit('gameover', msg);
-    console.log('Game Over: ', msg);
+    // The client's gameover carries its truth board — never relay that to spectators.
+    const reason =
+      typeof msg.reason === 'string' && msg.reason.length <= 32 ? msg.reason : undefined;
+    socket.to(msg.gameId).emit('gameover', { userId: msg.userId, gameId: msg.gameId, reason });
+    io.to('spectator:' + msg.gameId).emit('gameover', { gameId: msg.gameId, reason });
+    console.log(`Game over: ${msg.gameId} (${reason || 'no reason given'})`);
 
     if (game) {
       const endedAt = Date.now();
@@ -1580,7 +1589,12 @@ function register(io, socket) {
       });
       return;
     }
-    socket.to(msg.gameId).emit('comparescores', msg);
+    socket.to(msg.gameId).emit('comparescores', {
+      userId: msg.userId,
+      gameId: msg.gameId,
+      pColor: isColor(msg.pColor) ? msg.pColor : undefined,
+      scores: pickScores(msg.scores),
+    });
   });
 
   // Client reports clock expired for the given color. Server validates and ends the game.
@@ -1719,11 +1733,14 @@ function register(io, socket) {
       }
     }
 
-    // Strip FEN fields before relaying to the opponent — they already have the truth
-    // board from move events and don't need actualFEN. Keeping it in the relay would
-    // expose the sender's full board position in the opponent's Network tab.
-    const { actualFEN: _fen, myVisibleFEN: _vis, ...scoresOnly } = msg;
-    socket.to(msg.gameId).emit('sendscores', scoresOnly);
+    // FEN fields are dropped: the opponent already has the truth board from moves,
+    // and relaying actualFEN would expose the sender's full position.
+    socket.to(msg.gameId).emit('sendscores', {
+      userId: msg.userId,
+      gameId: msg.gameId,
+      pColor: isColor(msg.pColor) ? msg.pColor : undefined,
+      scores: pickScores(msg.scores),
+    });
 
     // Store per-player visible FEN for spectator broadcasts when provided.
     if (msg.actualFEN && msg.myVisibleFEN && msg.gameId && activeGames[msg.gameId]) {
@@ -1872,8 +1889,13 @@ function register(io, socket) {
         return;
       }
     }
-    socket.to(msg.gameId).emit('kingcapture', msg);
-    console.log('kingcapture: ', msg);
+    socket.to(msg.gameId).emit('kingcapture', {
+      userId: msg.userId,
+      gameId: msg.gameId,
+      pColor: playerColor,
+      conditions: pickScores({ Conditions: msg.conditions }).Conditions,
+    });
+    console.log(`kingcapture: ${msg.userId} in ${msg.gameId}`);
   });
 }
 

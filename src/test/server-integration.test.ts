@@ -1415,12 +1415,19 @@ describe('sendscores — happy path', () => {
   it('sendscores is relayed to opponent', async () => {
     const { inviter, invitee, gameId } = await startGame('SSA1', 'SSB1');
 
-    const payload = { userId: 'SSA1', gameId, pColor: 'white', finalScores: { total: 99 } };
-    const sendPromise = waitForEvent<typeof payload>(invitee, 'sendscores');
+    const payload = {
+      userId: 'SSA1',
+      gameId,
+      pColor: 'white',
+      scores: { MATERIAL: 1, PIECES: 1, injected: 'x' },
+      extra: 'not relayed',
+    };
+    const sendPromise = waitForEvent<Record<string, unknown>>(invitee, 'sendscores');
     inviter.emit('sendscores', payload);
 
     const received = await sendPromise;
-    expect(received.finalScores).toEqual({ total: 99 });
+    expect(received.scores).toEqual({ MATERIAL: 1, PIECES: 1 });
+    expect('extra' in received).toBe(false);
 
     inviter.disconnect();
     invitee.disconnect();
@@ -1434,14 +1441,14 @@ describe('sendscores — happy path', () => {
     inviter.emit('sendscores', {
       userId: 'SSFog1',
       gameId,
-      scores: { total: 5 },
+      scores: { MATERIAL: 2 },
       actualFEN: validFEN,
       myVisibleFEN: validFEN,
     });
 
     const received = await sendPromise;
     // Scores must arrive
-    expect((received as any).scores).toEqual({ total: 5 });
+    expect((received as any).scores).toEqual({ MATERIAL: 2 });
     // FEN fields must NOT reach the opponent — fog-of-war protection
     expect('actualFEN' in received).toBe(false);
     expect('myVisibleFEN' in received).toBe(false);
@@ -1593,12 +1600,17 @@ describe('comparescores — happy path', () => {
   it('comparescores is relayed to opponent', async () => {
     const { inviter, invitee, gameId } = await startGame('CSA1', 'CSB1');
 
-    const scoresPayload = { userId: 'CSA1', gameId, pColor: 'white', scores: { material: 10 } };
+    const scoresPayload = {
+      userId: 'CSA1',
+      gameId,
+      pColor: 'white',
+      scores: { MATERIAL: 10, Conditions: ['Material'], junk: { deep: true } },
+    };
     const comparePromise = waitForEvent<typeof scoresPayload>(invitee, 'comparescores');
     inviter.emit('comparescores', scoresPayload);
 
     const received = await comparePromise;
-    expect(received.scores).toEqual({ material: 10 });
+    expect(received.scores).toEqual({ MATERIAL: 10, Conditions: ['Material'] });
 
     inviter.disconnect();
     invitee.disconnect();
@@ -2007,7 +2019,7 @@ describe('gameover — vcMetrics validation', () => {
   it('valid vcMetrics (both sides can win — non-zero-sum) is accepted and relayed', async () => {
     const { inviter, invitee, gameId } = await startGame('VCValid1', 'VCValid2');
     try {
-      const goPromise = waitForEvent<{ vcMetrics: unknown }>(invitee, 'gameover');
+      const goPromise = waitForEvent<Record<string, unknown>>(invitee, 'gameover');
       inviter.emit('gameover', {
         userId: 'VCValid1',
         gameId,
@@ -2030,7 +2042,9 @@ describe('gameover — vcMetrics validation', () => {
         reason: 'king_capture',
       });
       const received = await goPromise;
-      expect(received.vcMetrics).toBeDefined();
+      // vcMetrics is validated and persisted server-side, not relayed to the opponent.
+      expect(received.reason).toBe('king_capture');
+      expect('vcMetrics' in received).toBe(false);
     } finally {
       inviter.disconnect();
       invitee.disconnect();
@@ -4496,12 +4510,12 @@ describe('quickchat — in-game emoji relay', () => {
       invitee,
       'quickchat'
     );
-    inviter.emit('quickchat', { userId: 'QC_Inviter1', gameId, emoji: '😄' });
+    inviter.emit('quickchat', { userId: 'QC_Inviter1', gameId, emoji: '👍' });
 
     const msg = await chatPromise;
     expect(msg.userId).toBe('QC_Inviter1');
     expect(msg.gameId).toBe(gameId);
-    expect(msg.emoji).toBe('😄');
+    expect(msg.emoji).toBe('👍');
 
     inviter.disconnect();
     invitee.disconnect();
@@ -4515,7 +4529,7 @@ describe('quickchat — in-game emoji relay', () => {
     await waitForEvent(spectator, 'activeGamesList');
 
     const spectatorChat = waitForEvent<{ userId: string }>(spectator, 'quickchat');
-    inviter.emit('quickchat', { userId: 'QC_Inviter2', gameId, emoji: '⚡' });
+    inviter.emit('quickchat', { userId: 'QC_Inviter2', gameId, emoji: '♟' });
 
     const msg = await spectatorChat;
     expect(msg.userId).toBe('QC_Inviter2');
@@ -5559,4 +5573,43 @@ describe('session 5 — malformed moves cannot smuggle in a board', () => {
       invitee.disconnect();
     }
   );
+});
+
+describe('pre-launch — relays carry only known fields', () => {
+  it("gameover never relays the sender's board to the opponent or spectators", async () => {
+    const { inviter, invitee, gameId } = await startGame('PL_GO_A', 'PL_GO_B');
+    const spectator = await connectAndLogin('PL_GO_Spec');
+    const listed = waitForEvent(spectator, 'activeGamesList');
+    spectator.emit('spectatorJoin', { gameId });
+    await listed;
+
+    const toOpponent = waitForEvent<Record<string, unknown>>(invitee, 'gameover');
+    const toSpectator = waitForEvent<Record<string, unknown>>(spectator, 'gameover');
+    inviter.emit('gameover', {
+      userId: 'PL_GO_A',
+      gameId,
+      board: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1',
+      reason: 'max_turns',
+    });
+    const [opp, spec] = await Promise.all([toOpponent, toSpectator]);
+    expect('board' in opp).toBe(false);
+    expect('board' in spec).toBe(false);
+    expect(spec.reason).toBe('max_turns');
+    inviter.disconnect();
+    invitee.disconnect();
+    spectator.disconnect();
+  });
+
+  it('quickchat drops emoji outside the palette', async () => {
+    const { inviter, invitee, gameId } = await startGame('PL_QC_A', 'PL_QC_B');
+    let relayed = false;
+    invitee.once('quickchat', () => {
+      relayed = true;
+    });
+    inviter.emit('quickchat', { userId: 'PL_QC_A', gameId, emoji: 'x'.repeat(5000) });
+    await settle(250);
+    expect(relayed).toBe(false);
+    inviter.disconnect();
+    invitee.disconnect();
+  });
 });

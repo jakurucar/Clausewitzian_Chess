@@ -144,6 +144,27 @@ function pieceAtSquare(fen, square) {
   return null;
 }
 
+// Relays forward only these score fields, so a client can't push arbitrary
+// payloads (or its own board) through to the opponent and spectators.
+function pickScores(scores) {
+  if (!scores || typeof scores !== 'object') return {};
+  const out = {};
+  for (const k of ['KINGCAPTURE', 'THREECHECK', 'MATERIAL', 'PIECES']) {
+    const v = scores[k];
+    if (typeof v === 'number' || typeof v === 'boolean') out[k] = v;
+  }
+  const isName = (s) => typeof s === 'string' && s.length <= 40;
+  if (Array.isArray(scores.Conditions)) {
+    out.Conditions = scores.Conditions.filter(isName).slice(0, 8);
+  }
+  if (isName(scores.Condition)) out.Condition = scores.Condition;
+  return out;
+}
+
+function isColor(value) {
+  return value === 'white' || value === 'black';
+}
+
 function isId(value) {
   return typeof value === 'string' && value.length > 0 && value.length <= 64;
 }
@@ -197,6 +218,8 @@ module.exports = {
   buildPlayerFingerprint,
   isValidFenString,
   pieceAtSquare,
+  pickScores,
+  isColor,
   isId,
   generateGameId,
   randomBotName,
