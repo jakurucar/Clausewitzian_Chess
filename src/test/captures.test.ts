@@ -12,6 +12,13 @@ describe('buildFenSequence', () => {
     expect(seq[0]).toContain('rnbqkbnr');
   });
 
+  it("replays '--' passes so later moves come from the right side", () => {
+    // Move history records passes as '--'. Before the fix every '--' was dropped
+    // as illegal, the side to move never flipped, and this capture vanished.
+    const seq = buildFenSequence(['a4', '--', 'a5', '--', 'a6', '--', 'axb7'], STARTING_FEN);
+    expect(computeCaptures(seq)).toEqual({ white: ['♟'], black: [] });
+  });
+
   it('returns N+1 FENs for N moves', () => {
     const moves = ['e4', 'e5', 'Nf3'];
     const seq = buildFenSequence(moves, STARTING_FEN);
