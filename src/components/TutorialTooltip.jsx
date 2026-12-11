@@ -53,8 +53,8 @@ export default function TutorialTooltip({ page }) {
 
   const vw = window.innerWidth;
 
-  let spotlightStyle = {};
-  let cardStyle = {};
+  let spotlightStyle;
+  let cardStyle;
 
   if (rect) {
     spotlightStyle = {
