@@ -8,13 +8,17 @@
  */
 const { getClientIp } = require('./utils');
 
-const users = {};
-const lobbyUsers = {};
-const activeGames = {};
-const botGames = {};
-const pendingInvites = {};
+// Null-prototype objects: these are keyed by client-supplied strings, so a key
+// like '__proto__' must be an ordinary key, not a handle on Object.prototype.
+const users = Object.create(null);
+const lobbyUsers = Object.create(null);
+const activeGames = Object.create(null);
+const botGames = Object.create(null);
+const pendingInvites = Object.create(null);
 const quickMatchQueue = new Set();
-const playerStatus = {};
+const playerStatus = Object.create(null);
+// inviter userId → invitee userId, recorded when the invitee accepts.
+const acceptedInvites = new Map();
 const _ipRateLimits = new Map();
 const _ipConnectionCounts = new Map();
 
@@ -83,6 +87,7 @@ module.exports = {
   activeGames,
   botGames,
   pendingInvites,
+  acceptedInvites,
   quickMatchQueue,
   playerStatus,
   _ipRateLimits,

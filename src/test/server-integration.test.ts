@@ -5420,3 +5420,59 @@ describe('session 5 — malformed packets do not crash the server', () => {
     fresh.disconnect();
   });
 });
+
+describe('session 5 — prototype pollution through state keys', () => {
+  it('unauthenticated invite("__proto__") does not touch Object.prototype', async () => {
+    const anon = connect();
+    await new Promise<void>((res) => anon.once('connect', res));
+    anon.emit('invite', '__proto__');
+    anon.emit('sendinvite', '__proto__');
+    await settle();
+    expect((Object.prototype as Record<string, unknown>)['gameId']).toBeUndefined();
+    anon.disconnect();
+  });
+});
+
+describe('session 5 — a game starts only after the opponent accepts', () => {
+  it('direct invite with no acceptance never pulls the opponent into a game', async () => {
+    const a = await connectAndLogin('S5_Force_A');
+    const b = await connectAndLogin('S5_Force_B');
+    let pulledIn = false;
+    b.once('joingame', () => {
+      pulledIn = true;
+    });
+    a.emit('invite', 'S5_Force_B');
+    await settle(300);
+    expect(pulledIn).toBe(false);
+    a.disconnect();
+    b.disconnect();
+  });
+
+  it('unauthenticated invite is ignored', async () => {
+    const b = await connectAndLogin('S5_Force_C');
+    const anon = connect();
+    await new Promise<void>((res) => anon.once('connect', res));
+    let pulledIn = false;
+    b.once('joingame', () => {
+      pulledIn = true;
+    });
+    anon.emit('invite', 'S5_Force_C');
+    await settle(300);
+    expect(pulledIn).toBe(false);
+    anon.disconnect();
+    b.disconnect();
+  });
+
+  it('an acceptance is single-use — a second invite does not start a second game', async () => {
+    const { inviter, invitee } = await startGame('S5_Once_A', 'S5_Once_B');
+    let secondGame = false;
+    invitee.once('joingame', () => {
+      secondGame = true;
+    });
+    inviter.emit('invite', 'S5_Once_B');
+    await settle(300);
+    expect(secondGame).toBe(false);
+    inviter.disconnect();
+    invitee.disconnect();
+  });
+});

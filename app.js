@@ -123,6 +123,7 @@ if (process.env.NODE_ENV === 'test') {
     Object.keys(pendingInvites).forEach((k) => delete pendingInvites[k]);
     Object.keys(playerStatus).forEach((k) => delete playerStatus[k]);
     quickMatchQueue.clear();
+    acceptedInvites.clear();
     res.json({ ok: true, cleared: true });
   });
 
@@ -224,6 +225,7 @@ const {
   activeGames,
   botGames,
   pendingInvites,
+  acceptedInvites,
   quickMatchQueue,
   playerStatus,
   _ipConnectionCounts,

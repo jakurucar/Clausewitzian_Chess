@@ -14,6 +14,7 @@ const {
   activeGames,
   botGames,
   pendingInvites,
+  acceptedInvites,
   quickMatchQueue,
   playerStatus,
   setPlayerStatus,
@@ -218,6 +219,10 @@ function register(io, socket) {
     }
 
     quickMatchQueue.delete(userId);
+    acceptedInvites.delete(userId);
+    for (const [inviter, invitee] of acceptedInvites) {
+      if (invitee === userId) acceptedInvites.delete(inviter);
+    }
     setPlayerStatus(userId, null);
 
     // If this user was in the lobby, delete their lobby socket
@@ -281,6 +286,7 @@ function register(io, socket) {
 
   // Event name kept for socket contract stability — fires when inviter receives accept from invitee.
   on('invite', function (opponentId) {
+    if (!socket.userId || !isId(opponentId)) return;
     if (isRateLimited(socket, 'gamecreate_min', 10, 60000)) return; // 10/minute burst limit
     if (isRateLimited(socket, 'gamecreate_hr', 100, 3600000)) return; // 100/hour sustained limit
     // Prevent a user from inviting themselves — would create a game where white === black,
@@ -289,6 +295,9 @@ function register(io, socket) {
       socket.emit('autherror', { event: 'invite', message: 'cannot invite yourself' });
       return;
     }
+    // Only start a game the opponent actually accepted.
+    if (acceptedInvites.get(socket.userId) !== opponentId) return;
+    acceptedInvites.delete(socket.userId);
     console.log('Initiating game: ' + socket.userId + ' --> ' + opponentId);
 
     Object.values(lobbyUsers).forEach((s) => s.emit('leavelobby', socket.userId));
@@ -399,6 +408,7 @@ function register(io, socket) {
     quickMatchQueue.delete(socket.userId);
     quickMatchQueue.delete(inviter);
     if (!lobbyUsers[inviter]) return;
+    acceptedInvites.set(inviter, socket.userId);
     lobbyUsers[inviter].emit('inviteaccepted', socket.userId);
   });
 
