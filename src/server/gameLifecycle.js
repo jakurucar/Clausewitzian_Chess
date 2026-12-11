@@ -510,7 +510,7 @@ function register(io, socket) {
     let difficulty = VALID_DIFFICULTIES.includes(msg && msg.difficulty) ? msg.difficulty : 'random';
     if (difficulty === 'stockfish') {
       try {
-        const { isStockfishAvailable } = require('./dist/ai/stockfish');
+        const { isStockfishAvailable } = require('../../dist/ai/stockfish');
         if (!isStockfishAvailable()) {
           difficulty = 'minimax';
           socket.emit('botDifficultyDowngraded', {

@@ -826,7 +826,7 @@ export default function GameSettingsModal({ onClose }) {
     }
     socket.on('settingsState', onSettingsState);
     return () => socket.off('settingsState', onSettingsState);
-  }, []);
+  }, [setMaxTurns, setMaxBudget, setMaxVCs, setClockPreset, setPieceCapabilities]);
 
   // Auto-close for both players when both agree
   useEffect(() => {
@@ -857,7 +857,7 @@ export default function GameSettingsModal({ onClose }) {
       setMaxVCs(mvc);
       setClockPreset(cp);
     },
-    [playerName, gameId]
+    [playerName, gameId, setMaxTurns, setMaxBudget, setMaxVCs, setClockPreset]
   );
 
   const emitPieceUpdate = useCallback(
