@@ -1,0 +1,33 @@
+# Render Blueprint — the whole deploy, as code. Create it once from the Render
+# dashboard (New → Blueprint → this repo); after that every push to master
+# deploys automatically, but only once CI's checks pass.
+services:
+  - type: web
+    name: clausewitzian-chess
+    runtime: node
+    plan: starter # never sleeps; live games are in memory
+    region: virginia # pair with an Atlas cluster in AWS us-east-1
+    branch: master
+    autoDeployTrigger: checksPass
+    # NODE_ENV=production applies during the build too, and vite/tsc are
+    # devDependencies — hence --include=dev.
+    buildCommand: npm ci --include=dev && npm run build && bash scripts/fetch-stockfish.sh
+    startCommand: node app.js
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: '24'
+      - key: NODE_ENV
+        value: production
+      # Cloudflare sets this on every request and rejects spoofed copies.
+      # X-Forwarded-For is unusable here: Render appends an undocumented
+      # number of internal hops after the client's address.
+      - key: CLIENT_IP_HEADER
+        value: cf-connecting-ip
+      # CORS_ORIGIN defaults to Render's RENDER_EXTERNAL_URL; set it only for a custom domain.
+      - key: MONGO_URI
+        sync: false
+      - key: SENTRY_DSN
+        sync: false
+      - key: VITE_SENTRY_DSN
+        sync: false

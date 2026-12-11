@@ -92,7 +92,23 @@ function buildPGN({ players, vcMetrics, gameEndReason, startedAt, moves }) {
   return `${header}\n\n${moveText.trim()}`;
 }
 
-function resolveClientIp(address, forwardedFor) {
+let warnedMissingIpHeader = false;
+
+function resolveClientIp(address, headers) {
+  // A single-value header set by the edge (e.g. Cloudflare's cf-connecting-ip on
+  // Render) beats parsing X-Forwarded-For, whose hop count Render doesn't document.
+  const ipHeader = process.env.CLIENT_IP_HEADER;
+  if (ipHeader) {
+    const value = headers[ipHeader.toLowerCase()];
+    if (typeof value === 'string' && value) return value.trim();
+    if (!warnedMissingIpHeader) {
+      warnedMissingIpHeader = true;
+      console.warn(
+        `[ip] ${ipHeader} missing on a request — falling back; rate limits may be shared`
+      );
+    }
+  }
+  const forwardedFor = headers['x-forwarded-for'];
   if (process.env.TRUST_PROXY === 'true' && typeof forwardedFor === 'string' && forwardedFor) {
     // Rightmost entry is the one our proxy appended; everything left of it is client-controlled.
     return forwardedFor.split(',').at(-1).trim();
@@ -101,11 +117,11 @@ function resolveClientIp(address, forwardedFor) {
 }
 
 function getClientIp(socket) {
-  return resolveClientIp(socket.handshake.address, socket.handshake.headers['x-forwarded-for']);
+  return resolveClientIp(socket.handshake.address, socket.handshake.headers);
 }
 
 function getRequestIp(req) {
-  return resolveClientIp(req.socket.remoteAddress, req.headers['x-forwarded-for']);
+  return resolveClientIp(req.socket.remoteAddress, req.headers);
 }
 
 function buildPlayerFingerprint(socket) {
