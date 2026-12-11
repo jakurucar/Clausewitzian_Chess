@@ -1,14 +1,14 @@
 # Clausewitzian Chess
 
 [![License: BSD-3-Clause](https://img.shields.io/badge/License-BSD%203--Clause-blue.svg)](LICENSE)
-[![Node: >=20](https://img.shields.io/badge/Node-%3E%3D20-339933.svg?logo=node.js&logoColor=white)](https://nodejs.org/)
+[![Node: >=24](https://img.shields.io/badge/Node-%3E%3D24-339933.svg?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![React](https://img.shields.io/badge/React-19-61DAFB.svg?logo=react&logoColor=white)](https://react.dev/)
 [![Socket.io](https://img.shields.io/badge/Socket.io-4.x-010101.svg?logo=socket.io&logoColor=white)](https://socket.io/)
 [![MongoDB](https://img.shields.io/badge/MongoDB-7.x-47A248.svg?logo=mongodb&logoColor=white)](https://www.mongodb.com/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-game%20logic-3178C6.svg?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](#contributing)
 
-A fog-of-war and friction chess variant — two players, real-time, in the browser. Standard chess rules are broken in deliberate and instructive ways.
+A fog and friction chess variant — two players, real-time, in the browser. Standard chess rules are broken in deliberate and instructive ways.
 
 ---
 
@@ -17,7 +17,7 @@ A fog-of-war and friction chess variant — two players, real-time, in the brows
 - [Screenshots](#screenshots)
 - [What This Is](#what-this-is)
 - [Game Mechanics](#game-mechanics)
-  - [Fog of War](#fog-of-war)
+  - [Fog](#fog)
   - [Friction](#friction)
   - [Force Composition](#force-composition)
   - [Asymmetric Victory Conditions](#asymmetric-victory-conditions)
@@ -63,7 +63,7 @@ This codebase is a full rewrite of the original prototype: React 19 frontend, Ty
 
 ## Game Mechanics
 
-### Fog of War
+### Fog
 
 You cannot see the entire board. Each of your pieces has a **view range** (Chebyshev distance — the square neighborhood around the piece). Opponent pieces outside any of your pieces' view ranges are hidden — they do not appear on the board at all.
 
@@ -145,7 +145,7 @@ The game produces experiences that are easy to discuss and hard to manufacture i
 
 **Prerequisites:**
 
-- Node.js 20 or newer
+- Node.js 24 or newer
 - MongoDB running locally (7.x recommended)
 
 **Step 1 — Clone and install dependencies:**
@@ -194,11 +194,14 @@ db.createUser({
 
 Use credentials that match what you put in `.env`. Full details in [`database/README.md`](database/README.md).
 
-**Step 4 — Start the server:**
+**Step 4 — Build, then start the server:**
 
 ```bash
-npm start          # runs node app.js
+npm run build      # client bundle (vite) + server-side rules engine (tsc), both into dist/
+npm start          # runs node app.js — does not build
 ```
+
+`npm start` won't build for you. The server needs both halves of `dist/`: the client bundle and the compiled rules engine it uses to validate moves. In production it refuses to start if either is missing.
 
 The server starts at [http://localhost:3000](http://localhost:3000).
 
@@ -207,11 +210,48 @@ Open two browser tabs (or two browsers) and log in with different usernames to p
 **Running tests:**
 
 ```bash
-npm test                  # unit tests (Vitest)
+npm test                  # unit + server integration tests (Vitest); no MongoDB needed
 npm run build:e2e         # build with test mode enabled (required before E2E)
-npm run test:e2e          # Playwright E2E suite
+npm run test:e2e          # Playwright E2E suite — needs MongoDB running
 npm run test:e2e:headed   # headed mode (for drag-capture and replay tests)
 ```
+
+CI (`.github/workflows/ci.yml`) runs lint, unit tests and the build on every push and pull request.
+
+---
+
+## Deploying
+
+The server is one Node process that serves the built client and runs the game over Socket.io. Recommended setup: Render web service + MongoDB Atlas.
+
+- **Build command:** `npm ci && npm run build`
+- **Start command:** `node app.js`
+
+Set these environment variables in production:
+
+| Variable                           | Required       | What it does                                                                                                         |
+| ---------------------------------- | -------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `NODE_ENV=production`              | yes            | Turns on the startup checks (CORS, `dist/` present, no `TEST_*` variables).                                          |
+| `MONGO_URI`                        | yes            | Atlas connection string. Put the database name in the URI path; every collection lives there.                        |
+| `CORS_ORIGIN`                      | yes            | The site's own origin, e.g. `https://chess.example.org`. The server won't start without it.                          |
+| `TRUST_PROXY=true`                 | behind a proxy | Reads the client IP from the proxy's `X-Forwarded-For` hop. Needed on Render, or every player shares the proxy's IP. |
+| `SPECTATOR_FINGERPRINT_CHECK=true` | no             | Also blocks spectating from a player's own IP. Off by default, because a classroom behind one network shares an IP.  |
+| `LEADERBOARD_CACHE_MS`             | no             | How long the leaderboard aggregate is cached. Default 30000.                                                         |
+| `FAIRY_STOCKFISH_PATH`             | no             | Path to a Fairy-Stockfish binary for the Hard bot.                                                                   |
+| `TOURNAMENT_SECRET`                | no             | Enables the signed `POST /admin/tournament/start` endpoint.                                                          |
+| `SENTRY_DSN` / `VITE_SENTRY_DSN`   | no             | Server and client error reporting.                                                                                   |
+
+Rate limits are sized for a class of about 40 students on one school network: per-student limits on game events once a student is logged in, 80 connections and 30 logins a minute per IP, and 120 API requests a minute per IP.
+
+**HTTP routes.** Gameplay is all Socket.io. These are the only HTTP endpoints besides the static site:
+
+| Route                                            | Purpose                                                        |
+| ------------------------------------------------ | -------------------------------------------------------------- |
+| `GET /health`                                    | Liveness and database check for the platform.                  |
+| `GET /api/game/:id`                              | One completed game, for replay.                                |
+| `GET /api/leaderboard`                           | Leaderboard aggregates (cached). `?gameId=` looks up one game. |
+| `GET /api/tournament`, `GET /api/tournament/:id` | Bot tournament results.                                        |
+| `POST /admin/tournament/start`                   | Runs a bot tournament. HMAC-signed with `TOURNAMENT_SECRET`.   |
 
 ---
 
@@ -235,7 +275,7 @@ The "vs. computer" button in the lobby launches a game against a bot. Three diff
 
 **Fairy-Stockfish binary (Hard tier):**
 
-The Hard tier requires the Fairy-Stockfish binary placed at `tools/fairy-stockfish` (or `tools/fairy-stockfish.exe` on Windows). Without it, the card is still selectable but silently falls back to Beginner.
+The Hard tier requires the Fairy-Stockfish binary placed at `tools/fairy-stockfish` (or `tools/fairy-stockfish.exe` on Windows). Without it, the card is still selectable; the game falls back to Intermediate and tells the player the Hard bot isn't available on this server. On a Linux host, use a Linux build of the binary — the `.exe` in `tools/` is Windows-only.
 
 Download from [nickvdyck/fairy-stockfish-prebuilt](https://github.com/nickvdyck/fairy-stockfish-prebuilt) or build from source at [fairy-stockfish/Fairy-Stockfish](https://github.com/fairy-stockfish/Fairy-Stockfish). After placing the binary, set `FAIRY_STOCKFISH_PATH` in `.env` if you put it somewhere other than `tools/`.
 

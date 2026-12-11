@@ -1,7 +1,7 @@
 {
   "name": "clausewitzian-chess",
   "version": "0.1.0",
-  "description": "Friction and fog-of-war chess variant — multiplayer via Socket.io",
+  "description": "Fog and friction chess variant — multiplayer via Socket.io",
   "main": "app.js",
   "engines": {
     "node": ">=24.0.0"
