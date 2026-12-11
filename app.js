@@ -82,11 +82,22 @@ if (process.env.NODE_ENV !== 'test') {
 const fs = require('fs');
 const path = require('path');
 
-// Warn at startup if the client bundle is missing — serves nothing otherwise.
-if (!fs.existsSync(path.join(__dirname, 'dist', 'index.html'))) {
-  console.warn(
-    '[startup] WARNING: dist/index.html not found — run "npm run build:client" before starting.'
-  );
+// Without the client bundle the site serves nothing; without the compiled rules
+// engine the server silently stops validating moves. Fatal in production.
+{
+  const missing = [];
+  if (!fs.existsSync(path.join(__dirname, 'dist', 'index.html'))) missing.push('dist/index.html');
+  if (!require('./src/server/utils').getClausewitzianRules()) {
+    missing.push('dist/lib/clausewitzian-rules.js');
+  }
+  if (missing.length > 0) {
+    const msg = `[startup] missing ${missing.join(', ')} — run "npm run build" before starting.`;
+    if (process.env.NODE_ENV === 'production') {
+      console.error(msg);
+      process.exit(1);
+    }
+    console.warn(msg);
+  }
 }
 
 let express = require('express');

@@ -7,7 +7,6 @@
     "node": ">=20.0.0"
   },
   "scripts": {
-    "prestart": "npm run build:client",
     "start": "node app.js",
     "dev": "node app.js",
     "lint": "eslint .",
@@ -17,10 +16,10 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "build": "tsc",
+    "build": "vite build && tsc",
     "dev:client": "vite",
-    "build:client": "vite build",
-    "build:e2e": "vite build --mode test",
+    "build:client": "vite build && tsc",
+    "build:e2e": "vite build --mode test && tsc",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
     "test:e2e:headed": "playwright test --project=headed-drag",
