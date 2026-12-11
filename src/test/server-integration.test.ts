@@ -980,9 +980,9 @@ describe('spectator flow — self-spectate guard', () => {
     // Simulates the same-device, different-account attack: attacker creates a second
     // account to spectate their own game. startGame() gives inviter a unique 10.x.x.x IP;
     // the attacker socket is given the same IP → fingerprint match → blocked.
-    // Temporarily enable the check — local .env may have SPECTATOR_FINGERPRINT_CHECK=false.
+    // The check is opt-in (off by default so classmates behind one NAT can spectate).
     const original = process.env.SPECTATOR_FINGERPRINT_CHECK;
-    delete process.env.SPECTATOR_FINGERPRINT_CHECK; // default = on
+    process.env.SPECTATOR_FINGERPRINT_CHECK = 'true';
     try {
       const { inviter, invitee, gameId, inviterIp } = await startGame('FPSpec1', 'FPSpec2');
       const attacker = await connectAndLogin('FPSpec_Attacker', { 'X-Forwarded-For': inviterIp });
@@ -1002,9 +1002,9 @@ describe('spectator flow — self-spectate guard', () => {
     }
   });
 
-  it('SPECTATOR_FINGERPRINT_CHECK=false allows same-IP socket to spectate', async () => {
-    // With the env flag off, even a socket with the player's exact IP should pass.
-    process.env.SPECTATOR_FINGERPRINT_CHECK = 'false';
+  it('fingerprint check off by default — same-IP socket may spectate', async () => {
+    // Classroom default: the username check still applies, the IP check does not.
+    delete process.env.SPECTATOR_FINGERPRINT_CHECK;
     try {
       const { inviter, invitee, gameId, inviterIp } = await startGame('FPSpec3', 'FPSpec4');
       const spectator = await connectAndLogin('FPSpec_Watcher2', { 'X-Forwarded-For': inviterIp });

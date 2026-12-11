@@ -254,7 +254,7 @@ function register(io, socket) {
   on('login', function (msg) {
     const username = typeof msg === 'object' && msg !== null ? msg.username : msg;
     const token = typeof msg === 'object' && msg !== null ? msg.token : null;
-    if (isRateLimited(socket, 'login', 3, 60000)) {
+    if (isRateLimited(socket, 'login', 30, 60000)) {
       socket.emit('loginfailure', { reason: 'Too many login attempts. Please wait.' });
       return;
     }
@@ -1778,10 +1778,10 @@ function register(io, socket) {
           });
           return;
         }
-        // Optional: block same-device spectating via IP + User-Agent fingerprint.
-        // Disable with SPECTATOR_FINGERPRINT_CHECK=false in .env if it causes false
-        // positives on shared networks (e.g. all students behind the same NAT).
-        if (process.env.SPECTATOR_FINGERPRINT_CHECK !== 'false' && game.playerFingerprints) {
+        // Opt-in: block same-IP spectating with SPECTATOR_FINGERPRINT_CHECK=true.
+        // Off by default because a classroom behind one NAT shares an IP, and the
+        // check would stop every classmate from spectating anyone.
+        if (process.env.SPECTATOR_FINGERPRINT_CHECK === 'true' && game.playerFingerprints) {
           const ip = buildPlayerFingerprint(socket);
           if (matchesAnyPlayerFingerprint(ip, game.playerFingerprints)) {
             socket.emit('autherror', {

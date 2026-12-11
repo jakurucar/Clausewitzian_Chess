@@ -95,7 +95,8 @@ function buildPGN({ players, vcMetrics, gameEndReason, startedAt, moves }) {
 function getClientIp(socket) {
   if (process.env.TRUST_PROXY === 'true') {
     const xff = socket.handshake.headers['x-forwarded-for'];
-    if (xff) return xff.split(',')[0].trim();
+    // Rightmost entry is the one our proxy appended; everything left of it is client-controlled.
+    if (xff) return xff.split(',').at(-1).trim();
   }
   return socket.handshake.address;
 }

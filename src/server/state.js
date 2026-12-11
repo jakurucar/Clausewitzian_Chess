@@ -45,7 +45,9 @@ function setPlayerStatus(userId, status) {
 function isRateLimited(socket, key, maxCalls, windowMs) {
   if (process.env.TEST_RATE_LIMIT_DISABLE === 'true') return false;
   const now = Date.now();
-  const mapKey = `${getClientIp(socket)}:${key}`;
+  // Per student once logged in — a classroom shares one IP behind its NAT.
+  const who = socket.userId ? `u:${socket.userId}` : `ip:${getClientIp(socket)}`;
+  const mapKey = `${who}:${key}`;
   const history = (_ipRateLimits.get(mapKey) || []).filter((t) => now - t < windowMs);
   history.push(now);
   _ipRateLimits.set(mapKey, history);

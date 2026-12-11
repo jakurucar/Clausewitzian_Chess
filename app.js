@@ -256,7 +256,8 @@ io.use((socket, next) => {
   if (process.env.TEST_RATE_LIMIT_DISABLE === 'true') return next();
   const ip = getClientIp(socket);
   const count = (_ipConnectionCounts.get(ip) || 0) + 1;
-  if (count > 10) {
+  // Sized for a class of ~40 behind one school NAT, with headroom for reconnects.
+  if (count > 80) {
     return next(new Error('Too many connections from this IP'));
   }
   _ipConnectionCounts.set(ip, count);
