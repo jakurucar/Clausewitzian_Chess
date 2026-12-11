@@ -185,7 +185,7 @@ function register(io, socket) {
 
   on('error', function (err) {
     console.error('!!! Caught error: ', err);
-    persistToMongoDB('errors', { error: String(err), timestamp: Date.now(), type: 'socket_error' });
+    persistToMongoDB('errors', { error: String(err), timestamp: new Date(), type: 'socket_error' });
   });
 
   on('disconnecting', function (_reason) {});
