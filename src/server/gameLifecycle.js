@@ -117,6 +117,7 @@ function doLogin(socket, userId, token) {
     userId: trimmedUserId,
     games: {},
     reconnectToken: crypto.randomBytes(32).toString('hex'),
+    socketId: socket.id,
   };
   setPlayerStatus(trimmedUserId, 'available');
   emitLoginAndJoinLobby(socket, trimmedUserId);
@@ -196,6 +197,8 @@ function register(io, socket) {
   on('disconnect', function (reason) {
     if (!socket.userId) return;
     let userId = socket.userId;
+    // A reconnected socket already took over this session via rejoin.
+    if (users[userId] && users[userId].socketId && users[userId].socketId !== socket.id) return;
 
     // ADV-A8: clean up EVERY active game the user is in, not just the first
     // or last one. The previous implementation used forEach with `return`,
@@ -280,6 +283,9 @@ function register(io, socket) {
     const given = Buffer.from(msg.token);
     if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) return;
     socket.userId = userId;
+    // This socket is now the session's owner; the old one's disconnect must not tear it down.
+    users[userId].socketId = socket.id;
+    if (lobbyUsers[userId]) lobbyUsers[userId] = socket;
     const activeGameId = Object.keys(users[userId].games || {}).find((gId) => activeGames[gId]);
     if (activeGameId) {
       socket.gameId = activeGameId;

@@ -5613,3 +5613,36 @@ describe('pre-launch — relays carry only known fields', () => {
     invitee.disconnect();
   });
 });
+
+describe('pre-launch — a reconnect keeps the session', () => {
+  it("the old socket's disconnect does not end the game after a successful rejoin", async () => {
+    const { inviter, invitee, gameId } = await startGame('PL_RC_A', 'PL_RC_B');
+    let opponentDropped = false;
+    invitee.once('opponentdropped', () => {
+      opponentDropped = true;
+    });
+
+    const reconnected = connect();
+    await new Promise<void>((res) => reconnected.once('connect', res));
+    reconnected.emit('rejoin', { userId: 'PL_RC_A', token: reconnectTokens.get('PL_RC_A') });
+    await settle(150);
+    inviter.disconnect(); // the stale transport finally drops
+    await settle(250);
+    expect(opponentDropped).toBe(false);
+
+    const relayed = waitForEvent<{ userId: string }>(invitee, 'configupdate');
+    reconnected.emit('configupdate', { userId: 'PL_RC_A', gameId, config: {} });
+    expect((await relayed).userId).toBe('PL_RC_A');
+
+    reconnected.disconnect();
+    invitee.disconnect();
+  });
+
+  it('without a rejoin, disconnect still ends the game for the opponent', async () => {
+    const { inviter, invitee } = await startGame('PL_RC_C', 'PL_RC_D');
+    const dropped = waitForEvent(invitee, 'opponentdropped');
+    inviter.disconnect();
+    await dropped;
+    invitee.disconnect();
+  });
+});
