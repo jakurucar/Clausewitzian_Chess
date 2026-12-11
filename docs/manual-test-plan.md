@@ -1,9 +1,11 @@
 # Clausewitzian Chess — Manual Test Plan
 
 **How to use:** Two browser tabs signed in as different users (or one tab + bot game for single-player flows). Start the server with:
+
 ```
 NODE_ENV=test TEST_RATE_LIMIT_DISABLE=true TEST_COLOR=inviter VITE_TEST_VC=0 node app.js
 ```
+
 Check each box when verified. Note failures inline.
 
 ---
@@ -49,12 +51,14 @@ Check each box when verified. Note failures inline.
 ## 4. Lobby
 
 ### Player List
+
 - [ ] Other logged-in users appear in the player list
 - [ ] Status indicators: Available (green), In queue (violet), Setting up (brass), In game (gray) — verify each by putting a player in each state
 - [ ] Search box filters player list (case-insensitive)
 - [ ] "Nobody else is here yet" empty state when no other users
 
 ### Invitations
+
 - [ ] Invite button appears next to available players; disabled for busy players
 - [ ] Sending an invite shows outgoing invite banner with Cancel
 - [ ] Receiving an invite shows incoming invite banner with "Open Matchmaking" button
@@ -65,11 +69,13 @@ Check each box when verified. Note failures inline.
 - [ ] Invite a player who then goes busy → invite auto-dismissed
 
 ### Quick Match
+
 - [ ] "Find a match" enters queue, button changes to "Searching…" with Cancel
 - [ ] Cancel exits queue
 - [ ] Two players in queue → both proceed to setup
 
 ### Bot Game
+
 - [ ] "vs. Computer" opens BotPickerModal
 - [ ] 4 difficulty cards shown; Expert is disabled ("Coming soon")
 - [ ] Beginner, Intermediate, Hard selectable
@@ -77,20 +83,24 @@ Check each box when verified. Note failures inline.
 - [ ] Select Beginner + Play → proceeds to setup
 
 ### Lobby Chat
+
 - [ ] 6 emoji buttons in Matchmaking Hub send chat bubble to all lobby users
 
 ### Navigation
+
 - [ ] Leaderboard link navigates to `/leaderboard`
 - [ ] AI Tournament link navigates to `/tournament`
 - [ ] Sign Out clears session and returns to `/login`
 
 ### Games in Progress
+
 - [ ] Active games appear as cards in sidebar
 - [ ] "Spectatable" filter shows only spectatable games
 - [ ] Clicking a spectatable game navigates to `/spectator?gameId=...`
 - [ ] "No games in progress" empty state when none active
 
 ### Last Game Panel
+
 - [ ] Appears after completing a game and returning to lobby
 - [ ] Shows opponent name, outcome, move count
 - [ ] "View Replay" expands inline ReplayViewer
@@ -101,6 +111,7 @@ Check each box when verified. Note failures inline.
 ## 5. Setup Phase
 
 ### Piece Placement
+
 - [ ] Your zone highlighted (purple), opponent zone highlighted (red or blue in colorblind)
 - [ ] Drag piece from tray to board — places correctly
 - [ ] Click piece in tray to select, click board square to place
@@ -109,33 +120,39 @@ Check each box when verified. Note failures inline.
 - [ ] King required to enable Start and fog preview
 
 ### Budget
+
 - [ ] Budget bar fills as pieces placed
 - [ ] "Over budget" warning in red if total exceeds max
 - [ ] Start button disabled while over budget
 - [ ] Piece cost deducted correctly per piece type
 
 ### Auto-Fill & Presets
+
 - [ ] Auto-fill button places pieces up to budget (King first)
 - [ ] All 6 presets apply valid layouts
 - [ ] Presets auto-mirror correctly for black orientation
 - [ ] Applying preset overwrites current placement
 
 ### Fog Preview
+
 - [ ] Toggle shows purple overlay for squares your pieces can see
 - [ ] Preview blocked until King is placed
 - [ ] Fog updates when pieces added/removed
 
 ### Board Flip
+
 - [ ] Flip button reverses orientation
 - [ ] Pieces and zone remain correct after flip
 
 ### Readiness Flow
+
 - [ ] Start button disabled until: King placed + within budget
 - [ ] Click Start → "Waiting for opponent…" shown until they ready
 - [ ] "Opponent is ready" indicator appears before you ready
 - [ ] Both ready → proceeds to play
 
 ### Game Settings (from Setup)
+
 - [ ] Settings button opens GameSettingsModal
 - [ ] "·" badge on button when opponent proposed changes
 - [ ] Match tab: Lightning / Standard / Marathon presets set both turns and budget
@@ -151,10 +168,12 @@ Check each box when verified. Note failures inline.
 - [ ] Warning modal if starting with unreviewed opponent changes
 
 ### vs. Bot indicators
+
 - [ ] "vs. Bot" badge visible in setup when playing a bot
 - [ ] Bot difficulty shown
 
 ### Quit
+
 - [ ] Quit Setup returns both players to lobby
 
 ---
@@ -162,6 +181,7 @@ Check each box when verified. Note failures inline.
 ## 6. Play Phase
 
 ### Board & Movement
+
 - [ ] Fog-of-war applied — only your pieces' visible squares shown; opponent pieces hidden in fog
 - [ ] Drag-and-drop move works
 - [ ] Illegal move rejected (piece stays)
@@ -169,6 +189,7 @@ Check each box when verified. Note failures inline.
 - [ ] "Opponent's turn" indicator shown while waiting
 
 ### Turn & Clock
+
 - [ ] Turn counter increments each move (white + black = 1 full turn)
 - [ ] Progress pips show current / max turns
 - [ ] Clock displays and counts down on active player's turn (timed game)
@@ -176,6 +197,7 @@ Check each box when verified. Note failures inline.
 - [ ] Time flag — let clock expire; confirm game ends with flag win
 
 ### Friction
+
 - [ ] Friction indicator shows which piece type is frozen this turn
 - [ ] Attempt to move frozen piece type — toast: "Your [piece] was blocked by friction"
 - [ ] Friction deviation — piece lands on adjacent square; toast: "Your [piece] deviated to [sq]"
@@ -183,13 +205,16 @@ Check each box when verified. Note failures inline.
 - [ ] Frozen piece highlight color: red (normal) / blue (colorblind mode)
 
 ### Pass
+
 - [ ] Pass button submits a pass move when available
 
 ### Resign
+
 - [ ] Resign button ends game immediately
 - [ ] Resign button disabled after game over
 
 ### Score & VC Panel
+
 - [ ] Two VC progress bars visible
 - [ ] King Capture VC: ✓ or — shown
 - [ ] Three Check VC: X/3 progress shown
@@ -200,30 +225,36 @@ Check each box when verified. Note failures inline.
 - [ ] Footer note that VCs are secret
 
 ### Captured Pieces
+
 - [ ] Captured pieces display updates when pieces taken
 - [ ] "—" when no captures yet
 
 ### Move History
+
 - [ ] Move history panel toggle opens/closes
 - [ ] Moves listed in SAN notation
 - [ ] Auto-scrolls to latest move
 - [ ] "No moves yet." empty state at game start
 
 ### Quick Chat
+
 - [ ] 6 emoji palette appears on click
 - [ ] Sending emoji shows brief chat bubble on opponent's screen
 - [ ] Palette hides after send
 
 ### Game Settings (read-only in Play)
+
 - [ ] Settings panel toggle shows current game config
 - [ ] No edits possible mid-game
 
 ### Opponent Connection
+
 - [ ] Connection dot changes when opponent disconnects
 - [ ] Opponent disconnect ends game with "opponentdropped"
 - [ ] Rejoining a game mid-play (disconnect + reconnect same tab) restores game state
 
 ### Fog Reveal at Game End
+
 - [ ] 900ms animation shows full board before match summary modal appears
 
 ---
@@ -243,6 +274,7 @@ Check each box when verified. Note failures inline.
 - [ ] Back to Lobby navigates to `/lobby` and saves game to Last Game panel
 
 **Win conditions to test at least once:**
+
 - [ ] King Capture win
 - [ ] Three Check win (check opponent 3 times)
 - [ ] Most Material win (max turns reached, higher material wins)

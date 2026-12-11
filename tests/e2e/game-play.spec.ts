@@ -296,7 +296,7 @@ async function readVC(page: Page): Promise<string | null> {
   return page.evaluate(() => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const store = (window as any).__gameStore;
-    return store ? store.getState().victoryConditions?.[0] ?? null : null;
+    return store ? (store.getState().victoryConditions?.[0] ?? null) : null;
   });
 }
 

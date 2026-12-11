@@ -36,11 +36,11 @@ Other load-bearing details: `"pretest": "tsc"` compiles TypeScript before Vitest
 - Game logic (`src/lib/clausewitzian-rules.ts`, `src/game/`) is TypeScript. `app.js` stays JavaScript — decided 2026-05-01; the boundary is JSDoc imports or a light `src/types/` package.
 - **Audience is top high-school through junior-year college.** Clear types are good; skip generics and injection patterns that need advanced background to read.
 - `npm run lint` and `npm run format` (ESLint + Prettier).
-- No explanatory comments. Comment only non-obvious *why* — hidden constraints, subtle invariants.
+- No explanatory comments. Comment only non-obvious _why_ — hidden constraints, subtle invariants.
 
 ## Running Tests
 
-**E2E needs `npm run build:e2e`, not `build:client`.** The e2e build sets `VITE_TEST_MODE=true`, which exposes `window.__gameStore`, `window.__socket`, and `window.__onPieceDrop`. A `build:client` build strips those hooks and the king-capture, game-mechanics, and pgn-replay tests fail *silently*. The build takes about two seconds.
+**E2E needs `npm run build:e2e`, not `build:client`.** The e2e build sets `VITE_TEST_MODE=true`, which exposes `window.__gameStore`, `window.__socket`, and `window.__onPieceDrop`. A `build:client` build strips those hooks and the king-capture, game-mechanics, and pgn-replay tests fail _silently_. The build takes about two seconds.
 
 MongoDB runs in Docker as container `mongo7` on port 27017. Check before starting — JK usually leaves it up:
 
@@ -57,13 +57,13 @@ The e2e server needs: `NODE_ENV=test TEST_RATE_LIMIT_DISABLE=true TEST_COLOR=inv
 
 Deploy plan — sessions 1–4 done (leaderboard pagination, tech debt sweep, quality pass, and the 26-bug hunt), plus the `app.js` monolith extraction completed 2026-06-02.
 
-| # | Session | Status |
-|---|---|---|
-| 5 | Security hardening | Not started — HMAC and the `TEST_*` guard landed as hotfixes, but the full checklist hasn't been run |
-| 6 | JK testing | **In progress** |
-| 7 | Bug fixes from JK testing | Not started |
-| 8 | Infrastructure decision | Not started |
-| 9–11 | Pre-deploy prep, infra setup, verify + go live | Not started |
+| #    | Session                                        | Status                                                                                               |
+| ---- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| 5    | Security hardening                             | Not started — HMAC and the `TEST_*` guard landed as hotfixes, but the full checklist hasn't been run |
+| 6    | JK testing                                     | **In progress**                                                                                      |
+| 7    | Bug fixes from JK testing                      | Not started                                                                                          |
+| 8    | Infrastructure decision                        | Not started                                                                                          |
+| 9–11 | Pre-deploy prep, infra setup, verify + go live | Not started                                                                                          |
 
 Closed decisions: server-side victory-condition assignment is an accepted documented limitation (classroom use, not adversarial); mobile responsiveness and the custom bot tournament are out of scope for this deploy; Sentry is deferred to session 8; recommended hosting is Render ($7/mo) + Atlas M0 (free).
 

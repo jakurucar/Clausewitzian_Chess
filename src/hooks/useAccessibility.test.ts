@@ -19,7 +19,7 @@ function renderHook() {
       createElement(function Harness() {
         result = useAccessibility();
         return null;
-      }),
+      })
     );
   });
 }

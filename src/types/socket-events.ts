@@ -23,12 +23,7 @@ export type ClockPreset = 'untimed' | 'bullet' | 'blitz' | 'rapid' | 'classical'
 export type BotDifficulty = 'random' | 'minimax' | 'stockfish' | 'impcatcher';
 
 export type GameEndReason =
-  | 'king_capture'
-  | 'max_turns'
-  | 'resign'
-  | 'opponent_dropped'
-  | 'flag'
-  | 'unknown';
+  'king_capture' | 'max_turns' | 'resign' | 'opponent_dropped' | 'flag' | 'unknown';
 
 export type PlayerStatus = 'available' | 'searching' | 'in-setup' | 'in-game';
 

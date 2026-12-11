@@ -171,8 +171,7 @@ test('gameover event → featured panel shows match-ended state', async ({ alice
     () =>
       (
         (window as Record<string, unknown>).__connectionStore as
-          | { getState: () => { gameId?: string } }
-          | undefined
+          { getState: () => { gameId?: string } } | undefined
       )?.getState().gameId ?? null
   );
   // Wait for charlie's featuredGameId to match alice's game (ref + spectatorState both set)
