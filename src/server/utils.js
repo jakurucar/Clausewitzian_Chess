@@ -92,13 +92,20 @@ function buildPGN({ players, vcMetrics, gameEndReason, startedAt, moves }) {
   return `${header}\n\n${moveText.trim()}`;
 }
 
-function getClientIp(socket) {
-  if (process.env.TRUST_PROXY === 'true') {
-    const xff = socket.handshake.headers['x-forwarded-for'];
+function resolveClientIp(address, forwardedFor) {
+  if (process.env.TRUST_PROXY === 'true' && typeof forwardedFor === 'string' && forwardedFor) {
     // Rightmost entry is the one our proxy appended; everything left of it is client-controlled.
-    if (xff) return xff.split(',').at(-1).trim();
+    return forwardedFor.split(',').at(-1).trim();
   }
-  return socket.handshake.address;
+  return address;
+}
+
+function getClientIp(socket) {
+  return resolveClientIp(socket.handshake.address, socket.handshake.headers['x-forwarded-for']);
+}
+
+function getRequestIp(req) {
+  return resolveClientIp(req.socket.remoteAddress, req.headers['x-forwarded-for']);
 }
 
 function buildPlayerFingerprint(socket) {
@@ -215,6 +222,7 @@ module.exports = {
   persistToMongoDB,
   buildPGN,
   getClientIp,
+  getRequestIp,
   buildPlayerFingerprint,
   isValidFenString,
   pieceAtSquare,

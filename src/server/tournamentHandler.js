@@ -4,12 +4,25 @@ const crypto = require('crypto');
 const express = require('express');
 const { v4: uuidv4 } = require('uuid');
 const mongoUtil = require('../../database/mongo');
-const { persistToMongoDB, DEFAULT_MATCH_SETTINGS } = require('./utils');
+const { persistToMongoDB, getRequestIp, DEFAULT_MATCH_SETTINGS } = require('./utils');
+const { isKeyRateLimited } = require('./state');
 const { runBotVsBotGame } = require('./botRunner');
 
 const VALID_DIFFICULTIES = new Set(['random', 'minimax', 'stockfish']);
 
+// The leaderboard runs ~6 aggregations plus a full tournaments scan per call.
+let leaderboardCache = { at: 0, body: null };
+
 function registerRoutes(app) {
+  // 120 requests/minute per IP: roomy for a classroom sharing one NAT,
+  // tight enough that a loop can't pin the database.
+  app.use('/api', (req, res, next) => {
+    if (isKeyRateLimited(`ip:${getRequestIp(req)}:api`, 120, 60000)) {
+      return res.status(429).json({ error: 'Too many requests' });
+    }
+    next();
+  });
+
   // GET /api/game/:id — look up a completed game by its ID
   app.get('/api/game/:id', async (req, res) => {
     const { id } = req.params;
@@ -89,6 +102,11 @@ function registerRoutes(app) {
         console.error('[api/leaderboard] single-game query error:', err.message);
         return res.status(500).json({ error: 'Internal server error' });
       }
+    }
+
+    const cacheMs = Number(process.env.LEADERBOARD_CACHE_MS ?? 30000);
+    if (leaderboardCache.body && Date.now() - leaderboardCache.at < cacheMs) {
+      return res.json(leaderboardCache.body);
     }
 
     try {
@@ -398,7 +416,16 @@ function registerRoutes(app) {
         })
         .sort((a, b) => b.elo - a.elo);
 
-      res.json({ topPlayers, vcDistribution, humanVsAi, fastestWins, recentGames, botLeaderboard });
+      const body = {
+        topPlayers,
+        vcDistribution,
+        humanVsAi,
+        fastestWins,
+        recentGames,
+        botLeaderboard,
+      };
+      leaderboardCache = { at: Date.now(), body };
+      res.json(body);
     } catch (err) {
       console.error('[api/leaderboard] query error:', err.message);
       res.status(500).json({ error: 'Internal server error' });
@@ -438,11 +465,9 @@ function registerRoutes(app) {
     }
     for (const bot of bots) {
       if (!bot || !VALID_DIFFICULTIES.has(bot.difficulty)) {
-        return res
-          .status(400)
-          .json({
-            error: `Invalid difficulty: ${bot && bot.difficulty}. Must be one of: random, minimax, stockfish`,
-          });
+        return res.status(400).json({
+          error: `Invalid difficulty: ${bot && bot.difficulty}. Must be one of: random, minimax, stockfish`,
+        });
       }
     }
     if (!Number.isInteger(gamesPerMatchup) || gamesPerMatchup < 1 || gamesPerMatchup > 10) {
