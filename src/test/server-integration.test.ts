@@ -253,12 +253,17 @@ function connect(extraHeaders?: Record<string, string>): Socket {
  * Pass extraHeaders (e.g. { 'X-Forwarded-For': ip }) to inject a specific IP
  * for fingerprint tests.
  */
+const reconnectTokens = new Map<string, string>();
+
 function connectAndLogin(userId: string, extraHeaders?: Record<string, string>): Promise<Socket> {
   return new Promise((resolve, reject) => {
     const socket = connect(extraHeaders);
     let token: string | null = null;
 
-    socket.once('login', () => resolve(socket));
+    socket.once('login', (msg: { reconnectToken?: string }) => {
+      if (msg?.reconnectToken) reconnectTokens.set(userId, msg.reconnectToken);
+      resolve(socket);
+    });
     socket.once('loginfailure', (payload) =>
       reject(new Error(`Login failed for "${userId}": ${JSON.stringify(payload)}`))
     );
@@ -4356,7 +4361,10 @@ describe('rejoin — session re-binding', () => {
     await new Promise<void>((res) => reconnected.once('connect', res));
 
     // Emit rejoin — inviter session is still active, so users['Rejoin_Game_A1'] exists.
-    reconnected.emit('rejoin', { userId: 'Rejoin_Game_A1' });
+    reconnected.emit('rejoin', {
+      userId: 'Rejoin_Game_A1',
+      token: reconnectTokens.get('Rejoin_Game_A1'),
+    });
     await new Promise<void>((res) => setTimeout(res, 150));
 
     // configupdate from invitee is relayed to everyone in gameId room except invitee.
@@ -5474,5 +5482,48 @@ describe('session 5 — a game starts only after the opponent accepts', () => {
     expect(secondGame).toBe(false);
     inviter.disconnect();
     invitee.disconnect();
+  });
+});
+
+describe('session 5 — rejoin requires the reconnect token', () => {
+  async function attemptTakeover(victimId: string, token?: string) {
+    await connectAndLogin(victimId);
+    const attacker = connect();
+    await new Promise<void>((res) => attacker.once('connect', res));
+    attacker.emit(
+      'rejoin',
+      token === undefined ? { userId: victimId } : { userId: victimId, token }
+    );
+    await settle(100);
+    let gotVictimSession = false;
+    let gotAuthError = false;
+    attacker.once('login', () => {
+      gotVictimSession = true;
+    });
+    attacker.once('autherror', () => {
+      gotAuthError = true;
+    });
+    attacker.emit('lobby', victimId);
+    await settle(200);
+    attacker.disconnect();
+    return { gotVictimSession, gotAuthError };
+  }
+
+  it('rejoin with no token cannot act as the victim', async () => {
+    const r = await attemptTakeover('S5_Victim_NoToken');
+    expect(r.gotVictimSession).toBe(false);
+    expect(r.gotAuthError).toBe(true);
+  });
+
+  it('rejoin with a wrong token cannot act as the victim', async () => {
+    const r = await attemptTakeover('S5_Victim_BadToken', '0'.repeat(64));
+    expect(r.gotVictimSession).toBe(false);
+    expect(r.gotAuthError).toBe(true);
+  });
+
+  it('login hands the client a 64-char reconnect token', async () => {
+    const s = await connectAndLogin('S5_TokenShape');
+    expect(reconnectTokens.get('S5_TokenShape')).toMatch(/^[0-9a-f]{64}$/);
+    s.disconnect();
   });
 });

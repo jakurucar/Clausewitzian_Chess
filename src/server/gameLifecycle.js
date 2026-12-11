@@ -1,5 +1,6 @@
 'use strict';
 
+const crypto = require('crypto');
 const util = require('util');
 const { v4: uuidv4 } = require('uuid');
 const mongoUtil = require('../../database/mongo');
@@ -49,6 +50,7 @@ function emitLoginAndJoinLobby(socket, userId) {
   socket.emit('login', {
     users: Object.keys(lobbyUsers),
     games: Object.keys(users[userId].games),
+    reconnectToken: users[userId].reconnectToken,
   });
   lobbyUsers[userId] = socket;
 
@@ -109,7 +111,11 @@ function doLogin(socket, userId, token) {
     return;
   }
   socket.userId = trimmedUserId;
-  users[trimmedUserId] = { userId: trimmedUserId, games: {} };
+  users[trimmedUserId] = {
+    userId: trimmedUserId,
+    games: {},
+    reconnectToken: crypto.randomBytes(32).toString('hex'),
+  };
   setPlayerStatus(trimmedUserId, 'available');
   emitLoginAndJoinLobby(socket, trimmedUserId);
 }
@@ -265,6 +271,12 @@ function register(io, socket) {
     const userId = typeof msg.userId === 'string' ? msg.userId.trim() : '';
     if (!userId) return;
     if (!users[userId]) return; // no server-side session to rejoin
+    if (isRateLimited(socket, 'rejoin', 10, 60000)) return;
+    // Possession of the token issued at login is the only proof of identity.
+    if (typeof msg.token !== 'string') return;
+    const expected = Buffer.from(users[userId].reconnectToken || '');
+    const given = Buffer.from(msg.token);
+    if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) return;
     socket.userId = userId;
     const activeGameId = Object.keys(users[userId].games || {}).find((gId) => activeGames[gId]);
     if (activeGameId) {

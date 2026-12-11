@@ -19,6 +19,7 @@ export const useConnectionStore = create((set) => ({
       sessionStorage.setItem('playerName', name);
     } else {
       sessionStorage.removeItem('playerName');
+      sessionStorage.removeItem('reconnectToken');
     }
     set({ playerName: name });
   },
@@ -26,7 +27,10 @@ export const useConnectionStore = create((set) => ({
   setIsBot: (v) => set({ isBot: v }),
   setPhase: (phase) => {
     // L-08: clear stored name when returning to login so stale credentials don't linger
-    if (phase === 'login') sessionStorage.removeItem('playerName');
+    if (phase === 'login') {
+      sessionStorage.removeItem('playerName');
+      sessionStorage.removeItem('reconnectToken');
+    }
     set({ phase });
   },
   setGameId: (id) => set({ gameId: id }),
