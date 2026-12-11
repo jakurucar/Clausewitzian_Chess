@@ -5,7 +5,7 @@
 A fog-and-friction chess variant — multiplayer, real-time. Originally an MIT/DARPA research prototype (BSD-3-Clause, 2019), used in MIT LL's EduCATE curriculum to teach systems-of-systems reasoning. This is JK's personal fork, rewritten end to end.
 
 **GitHub:** jakurucar/Clausewitzian_Chess (private)
-**Stack:** Node 24 · Express 5 · Socket.io 4.x · MongoDB 6.x (raw driver) · React 19 + Vite + Zustand + react-chessboard
+**Stack:** Node 24 · Express 5 · Socket.io 4.8 · MongoDB driver 7 (raw) · React 19 + Vite 8 + Zustand + react-chessboard · TypeScript 7 · Vitest 5 · ESLint 10 (flat config)
 
 ## The Four Themes
 
@@ -20,15 +20,15 @@ These are load-bearing concepts, not UI labels. Keep the terms consistent across
 
 ## Architecture
 
-**Server (`app.js`)** — CommonJS. Express serves static files from `dist/` (the Vite build). All gameplay is Socket.io; there is no REST API. In-memory state (`lobbyUsers`, `users`, `activeGames`) is lost on restart — a known limitation, out of scope. MongoDB persists events and moves for replay and analytics (`games`, `tournaments`, `errors`), credentials in `.env`.
+**Server (`app.js`)** — CommonJS. Express serves static files from `dist/` (the Vite build). All gameplay is Socket.io. The only HTTP routes are `/health`, read-only `/api/*` (game, leaderboard, tournaments) and the HMAC-signed `POST /admin/tournament/start`; the README lists them. In-memory state (`lobbyUsers`, `users`, `activeGames`) is lost on restart — a known limitation, out of scope. MongoDB persists events and moves for replay and analytics (`games`, `tournaments`, `errors`), credentials in `.env`.
 
 `activeGames[gameId].rules` holds a `ClausewitzianRules` instance per game — server-side authoritative board state, decided 2026-05-31.
 
 **Socket.io event names and payloads are the stable interface.** The library version can change; the application-level API does not.
 
-**Frontend (`src/`)** — React 19 + Vite + Zustand, JSX pages with TypeScript game logic. `dist/lib/clausewitzian-rules.js` is required by `app.js` at runtime, so the client build is a server dependency.
+**Frontend (`src/`)** — React 19 + Vite + Zustand, JSX pages with TypeScript game logic. `dist/lib/clausewitzian-rules.js` is required by `app.js` at runtime, so the build is a server dependency. **`vite build` empties `dist/`, wiping tsc's output** — every build script runs vite _then_ tsc, `npm start` does not build, and production refuses to start without both halves.
 
-Other load-bearing details: `"pretest": "tsc"` compiles TypeScript before Vitest; `vitest.config.ts` merges in `@vitejs/plugin-react` for JSX in component tests; `jsdom` is needed for DOM-dependent tests; bot games run through `botGames` + `scheduleBotMove`, with tournament bots via `runBotVsBotGame()`; the Fairy-Stockfish binary lives at `tools/fairy-stockfish.exe`.
+Other load-bearing details: `"pretest": "tsc"` compiles TypeScript before Vitest; `vitest.config.ts` merges in `@vitejs/plugin-react` for JSX in component tests; `jsdom` is needed for DOM-dependent tests; bot games run through `botGames` + `scheduleBotMove`, with tournament bots via `runBotVsBotGame()`; the Fairy-Stockfish binary lives at `tools/fairy-stockfish.exe` (Windows only; a Linux host needs its own build via `FAIRY_STOCKFISH_PATH`). TypeScript 7 doesn't auto-load `@types/*`, so `@types/node` is explicit and named in `tsconfig` `types`. TS 7 also has no JS API, so `stryker.conf.json` points `tsconfigFile` at a file that deliberately doesn't exist — that makes Stryker skip its tsconfig rewrite instead of crashing.
 
 ## Conventions
 
@@ -53,17 +53,17 @@ The e2e server needs: `NODE_ENV=test TEST_RATE_LIMIT_DISABLE=true TEST_COLOR=inv
 
 ## Current State
 
-**1476/1476 unit tests passing. All planned feature work is complete**, including the accessibility pass added 2026-06-05 (colorblind-safe palette for deuteranopia/protanopia, OpenDyslexic font via `@fontsource`).
+**1498/1498 unit tests and 169/169 headless E2E tests passing** (C28-01 is flaky — a leftover lobby invite from an earlier test can give Bob two Accept buttons; passes on retry). All planned feature work is complete**, including the accessibility pass added 2026-06-05 (colorblind-safe palette for deuteranopia/protanopia, OpenDyslexic font via `@fontsource`). Every dependency is on its latest release as of 2026-12-11, and `npm audit` is clean.
 
-Deploy plan — sessions 1–4 done (leaderboard pagination, tech debt sweep, quality pass, and the 26-bug hunt), plus the `app.js` monolith extraction completed 2026-06-02.
+Deploy plan — sessions 1–4 done (leaderboard pagination, tech debt sweep, quality pass, and the 26-bug hunt), plus the `app.js` monolith extraction completed 2026-06-02. On 2026-12-10/11, session 5 and the pre-launch fix list (B1–B10) landed on branches `fix/session5-security` → `chore/prelaunch-fixes` (stacked, not yet merged or pushed). That covered security hardening, classroom-sized limits, reconnect, CI, repo cleanup, docs, and the version upgrades.
 
-| #    | Session                                        | Status                                                                                               |
-| ---- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| 5    | Security hardening                             | Not started — HMAC and the `TEST_*` guard landed as hotfixes, but the full checklist hasn't been run |
-| 6    | JK testing                                     | **In progress**                                                                                      |
-| 7    | Bug fixes from JK testing                      | Not started                                                                                          |
-| 8    | Infrastructure decision                        | Not started                                                                                          |
-| 9–11 | Pre-deploy prep, infra setup, verify + go live | Not started                                                                                          |
+| #    | Session                                        | Status                                                                                     |
+| ---- | ---------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| 5    | Security hardening                             | **Done** 2026-12-10                                                                        |
+| 6    | JK testing                                     | **In progress**                                                                            |
+| 7    | Bug fixes from JK testing                      | Not started (pre-launch B-list already done)                                               |
+| 8    | Infrastructure decision                        | Not started — includes whether to ship a Linux Fairy-Stockfish build                       |
+| 9–11 | Pre-deploy prep, infra setup, verify + go live | Prep mostly done (CI, repo cleanup, deploy docs in README); infra setup and go-live remain |
 
 Closed decisions: server-side victory-condition assignment is an accepted documented limitation (classroom use, not adversarial); mobile responsiveness and the custom bot tournament are out of scope for this deploy; Sentry is deferred to session 8; recommended hosting is Render ($7/mo) + Atlas M0 (free).
 
