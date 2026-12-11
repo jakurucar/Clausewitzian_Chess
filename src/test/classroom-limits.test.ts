@@ -55,6 +55,28 @@ describe('classroom limits — client IP comes from the proxy hop', () => {
     expect(getClientIp(fakeSocket('x', '10.0.0.1', '6.6.6.6, 198.51.100.4'))).toBe('198.51.100.4');
   });
 
+  it('CLIENT_IP_HEADER wins over X-Forwarded-For (Render puts internal hops at the right end)', () => {
+    process.env.CLIENT_IP_HEADER = 'CF-Connecting-IP';
+    process.env.TRUST_PROXY = 'true';
+    try {
+      const s = fakeSocket('x', '10.0.0.1', '6.6.6.6, 198.51.100.4, 172.71.0.9, 10.1.2.3');
+      s.handshake.headers['cf-connecting-ip'] = '198.51.100.4';
+      expect(getClientIp(s)).toBe('198.51.100.4');
+    } finally {
+      delete process.env.CLIENT_IP_HEADER;
+    }
+  });
+
+  it('CLIENT_IP_HEADER configured but absent falls back instead of failing', () => {
+    process.env.CLIENT_IP_HEADER = 'cf-connecting-ip';
+    delete process.env.TRUST_PROXY;
+    try {
+      expect(getClientIp(fakeSocket('x', '10.0.0.1'))).toBe('10.0.0.1');
+    } finally {
+      delete process.env.CLIENT_IP_HEADER;
+    }
+  });
+
   it('without TRUST_PROXY the header is not trusted at all', () => {
     delete process.env.TRUST_PROXY;
     expect(getClientIp(fakeSocket('x', '10.0.0.1', '6.6.6.6'))).toBe('10.0.0.1');

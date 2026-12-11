@@ -34,6 +34,11 @@
  */
 require('dotenv').config();
 
+// Render provides the service's public URL; it's the right CORS origin unless one is set explicitly.
+if (!process.env.CORS_ORIGIN && process.env.RENDER_EXTERNAL_URL) {
+  process.env.CORS_ORIGIN = process.env.RENDER_EXTERNAL_URL;
+}
+
 // Startup env var validation — fail fast with a clear message rather than silent misbehavior.
 // Skipped in test environment where minimal config is intentional.
 if (process.env.NODE_ENV !== 'test') {
@@ -104,6 +109,18 @@ let express = require('express');
 const { v4: uuidv4 } = require('uuid');
 const helmet = require('helmet');
 let app = express();
+
+// The browser Sentry SDK posts to its ingest host, which the CSP must allow.
+const connectSrc = ["'self'", 'ws:', 'wss:'];
+if (process.env.VITE_SENTRY_DSN) {
+  try {
+    connectSrc.push(new URL(process.env.VITE_SENTRY_DSN).origin);
+  } catch {
+    console.warn(
+      '[startup] VITE_SENTRY_DSN is not a valid URL — client error reporting will be blocked'
+    );
+  }
+}
 app.use(
   helmet({
     contentSecurityPolicy: {
@@ -112,7 +129,7 @@ app.use(
         scriptSrc: ["'self'"],
         styleSrc: ["'self'", "'unsafe-inline'"],
         imgSrc: ["'self'", 'data:'],
-        connectSrc: ["'self'", 'ws:', 'wss:'],
+        connectSrc,
         fontSrc: ["'self'"],
         frameAncestors: ["'none'"],
         objectSrc: ["'none'"],

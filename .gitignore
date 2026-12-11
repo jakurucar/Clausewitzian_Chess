@@ -95,3 +95,4 @@ test-results/
 # Local test env and generated reports — never tracked
 .env.test
 reports/
+tools/fairy-stockfish

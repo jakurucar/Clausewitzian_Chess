@@ -1,6 +1,7 @@
 'use strict';
 
 const crypto = require('crypto');
+const Sentry = require('@sentry/node');
 const util = require('util');
 const { v4: uuidv4 } = require('uuid');
 const mongoUtil = require('../../database/mongo');
@@ -172,8 +173,13 @@ function handleGameCleanupWithDroppedPlayer(gameId, userId, otherUser) {
 
 function register(io, socket) {
   // One malformed packet must not take down every game on the server.
-  const logHandlerError = (event, err) =>
+  // The wrapper swallows handler errors to keep the server up, so report them
+  // to Sentry here or it would never see them. captureException is a no-op
+  // when Sentry wasn't initialised (no SENTRY_DSN).
+  const logHandlerError = (event, err) => {
     console.error(`[handler:${event}] ${socket.userId || socket.id}:`, err);
+    Sentry.captureException(err, { tags: { socketEvent: event } });
+  };
   const on = (event, handler) =>
     socket.on(event, (...args) => {
       try {
