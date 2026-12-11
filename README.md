@@ -222,26 +222,34 @@ CI (`.github/workflows/ci.yml`) runs lint, unit tests and the build on every pus
 
 ## Deploying
 
-The server is one Node process that serves the built client and runs the game over Socket.io. Recommended setup: Render web service + MongoDB Atlas.
+The server is one Node process that serves the built client and runs the game over Socket.io. It's deployed to Render from the Blueprint in `render.yaml`, with the database on MongoDB Atlas.
 
-- **Build command:** `npm ci && npm run build`
-- **Start command:** `node app.js`
+**How deploys work.** Every push to `master` deploys automatically once CI passes (`autoDeployTrigger: checksPass`). A deploy restarts the server, and live games are held in memory, so any game in progress when a deploy lands is ended. Players get an "opponent disconnected" notice.
 
-Set these environment variables in production:
+**First-time setup:**
 
-| Variable                           | Required       | What it does                                                                                                         |
-| ---------------------------------- | -------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `NODE_ENV=production`              | yes            | Turns on the startup checks (CORS, `dist/` present, no `TEST_*` variables).                                          |
-| `MONGO_URI`                        | yes            | Atlas connection string. Put the database name in the URI path; every collection lives there.                        |
-| `CORS_ORIGIN`                      | yes            | The site's own origin, e.g. `https://chess.example.org`. The server won't start without it.                          |
-| `TRUST_PROXY=true`                 | behind a proxy | Reads the client IP from the proxy's `X-Forwarded-For` hop. Needed on Render, or every player shares the proxy's IP. |
-| `SPECTATOR_FINGERPRINT_CHECK=true` | no             | Also blocks spectating from a player's own IP. Off by default, because a classroom behind one network shares an IP.  |
-| `LEADERBOARD_CACHE_MS`             | no             | How long the leaderboard aggregate is cached. Default 30000.                                                         |
-| `FAIRY_STOCKFISH_PATH`             | no             | Path to a Fairy-Stockfish binary for the Hard bot.                                                                   |
-| `TOURNAMENT_SECRET`                | no             | Enables the signed `POST /admin/tournament/start` endpoint.                                                          |
-| `SENTRY_DSN` / `VITE_SENTRY_DSN`   | no             | Server and client error reporting.                                                                                   |
+1. **Atlas.** Create a free M0 cluster on AWS `us-east-1`. Add a database user with a long random password and only `readWrite` on the `dcchess` database. Allow network access from `0.0.0.0/0`: Render's Starter plan has no fixed outbound IP, so the password and TLS are the protection. Copy the connection string and put `/dcchess` in its path.
+2. **Render.** Choose New → Blueprint and pick this repo. Render reads `render.yaml` and asks for the secret values: `MONGO_URI`, plus the two Sentry DSNs (leave those blank to skip error reporting).
+3. **Check it.** `/health` should report the database as connected. Then play one game in two browsers, try the Hard bot, and open `/spectator`.
 
-Rate limits are sized for a class of about 40 students on one school network: per-student limits on game events once a student is logged in, 80 connections and 30 logins a minute per IP, and 120 API requests a minute per IP.
+The build is `npm ci --include=dev && npm run build && bash scripts/fetch-stockfish.sh`. Dev dependencies are included explicitly because `NODE_ENV=production` also applies during the build, and Vite and tsc are dev dependencies. The last step fetches a checksum-pinned Linux Fairy-Stockfish so the Hard bot works.
+
+`render.yaml` sets the fixed values. Everything else is optional:
+
+| Variable                            | Set by         | What it does                                                                                                               |
+| ----------------------------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `NODE_ENV=production`               | `render.yaml`  | Turns on the startup checks (CORS, `dist/` present, no `TEST_*` variables).                                                |
+| `CLIENT_IP_HEADER=cf-connecting-ip` | `render.yaml`  | Reads each visitor's IP from Cloudflare's header. On Render, `X-Forwarded-For` ends in internal hops, so it can't be used. |
+| `MONGO_URI`                         | you, in Render | Atlas connection string, with the database name in the path.                                                               |
+| `SENTRY_DSN` / `VITE_SENTRY_DSN`    | you, in Render | Server and browser error reporting. The CSP allows the browser DSN's host automatically.                                   |
+| `CORS_ORIGIN`                       | optional       | Defaults to Render's own URL (`RENDER_EXTERNAL_URL`). Set it only when you add a custom domain.                            |
+| `TRUST_PROXY=true`                  | optional       | For other hosts: take the client IP from the rightmost `X-Forwarded-For` entry. Don't use it on Render.                    |
+| `SPECTATOR_FINGERPRINT_CHECK=true`  | optional       | Also blocks spectating from a player's own IP. Off by default, because a classroom behind one network shares an IP.        |
+| `LEADERBOARD_CACHE_MS`              | optional       | How long the leaderboard aggregate is cached. Default 30000.                                                               |
+| `FAIRY_STOCKFISH_PATH`              | optional       | Path to a Fairy-Stockfish binary, if it isn't at `tools/fairy-stockfish`.                                                  |
+| `TOURNAMENT_SECRET`                 | optional       | Enables the signed `POST /admin/tournament/start` endpoint. It's off without this.                                         |
+
+Rate limits allow for a class of about 40 students on one school network: per-student limits on game events once a student is logged in, 80 connections and 30 logins a minute per IP, and 120 API requests a minute per IP.
 
 **HTTP routes.** Gameplay is all Socket.io. These are the only HTTP endpoints besides the static site:
 
@@ -275,7 +283,7 @@ The "vs. computer" button in the lobby launches a game against a bot. Three diff
 
 **Fairy-Stockfish binary (Hard tier):**
 
-The Hard tier requires the Fairy-Stockfish binary placed at `tools/fairy-stockfish` (or `tools/fairy-stockfish.exe` on Windows). Without it, the card is still selectable; the game falls back to Intermediate and tells the player the Hard bot isn't available on this server. On a Linux host, use a Linux build of the binary — the `.exe` in `tools/` is Windows-only.
+The Hard tier requires the Fairy-Stockfish binary placed at `tools/fairy-stockfish` (or `tools/fairy-stockfish.exe` on Windows). Without it, the card is still selectable; the game falls back to Intermediate and tells the player the Hard bot isn't available on this server. The `.exe` in `tools/` is Windows-only. On Linux, `bash scripts/fetch-stockfish.sh` downloads the matching pinned build, and deploys do this automatically.
 
 Download from [nickvdyck/fairy-stockfish-prebuilt](https://github.com/nickvdyck/fairy-stockfish-prebuilt) or build from source at [fairy-stockfish/Fairy-Stockfish](https://github.com/fairy-stockfish/Fairy-Stockfish). After placing the binary, set `FAIRY_STOCKFISH_PATH` in `.env` if you put it somewhere other than `tools/`.
 
