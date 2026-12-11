@@ -57,15 +57,15 @@ The e2e server needs: `NODE_ENV=test TEST_RATE_LIMIT_DISABLE=true TEST_COLOR=inv
 
 Deploy plan — sessions 1–4 done (leaderboard pagination, tech debt sweep, quality pass, and the 26-bug hunt), plus the `app.js` monolith extraction completed 2026-06-02. On 2026-12-10/11, session 5 and the pre-launch fix list (B1–B10) landed on branches `fix/session5-security` → `chore/prelaunch-fixes` (stacked, not yet merged or pushed). That covered security hardening, classroom-sized limits, reconnect, CI, repo cleanup, docs, and the version upgrades.
 
-| #    | Session                                        | Status                                                                                     |
-| ---- | ---------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| 5    | Security hardening                             | **Done** 2026-12-10                                                                        |
-| 6    | JK testing                                     | **In progress**                                                                            |
-| 7    | Bug fixes from JK testing                      | Not started (pre-launch B-list already done)                                               |
-| 8    | Infrastructure decision                        | Not started — includes whether to ship a Linux Fairy-Stockfish build                       |
-| 9–11 | Pre-deploy prep, infra setup, verify + go live | Prep mostly done (CI, repo cleanup, deploy docs in README); infra setup and go-live remain |
+| #    | Session                                        | Status                                                                                                               |
+| ---- | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| 5    | Security hardening                             | **Done** 2026-12-10                                                                                                  |
+| 6    | JK testing                                     | **In progress**                                                                                                      |
+| 7    | Bug fixes from JK testing                      | Not started (pre-launch B-list already done)                                                                         |
+| 8    | Infrastructure decision                        | **Done** 2026-12-11. Render Starter from `render.yaml`, auto-deploy after CI, Atlas M0, Sentry; see Closed decisions |
+| 9–11 | Pre-deploy prep, infra setup, verify + go live | Prep mostly done (CI, repo cleanup, deploy docs in README); infra setup and go-live remain                           |
 
-Closed decisions: server-side victory-condition assignment is an accepted documented limitation (classroom use, not adversarial); mobile responsiveness and the custom bot tournament are out of scope for this deploy; Sentry is deferred to session 8; recommended hosting is Render ($7/mo) + Atlas M0 (free).
+Closed decisions: server-side victory-condition assignment is an accepted documented limitation (classroom use, not adversarial); mobile responsiveness and the custom bot tournament are out of scope for this deploy; hosting, decided 2026-12-11, is a **public site, not a classroom-only one**: Render Starter ($7/mo, never sleeps) from `render.yaml`, auto-deploying from `master` once CI passes (a deploy ends any games in progress, which is accepted), on a free `onrender.com` URL for now. The database is Atlas M0 with no backups, since games expire after 180 days anyway. Sentry is on. The Hard bot uses a checksum-pinned Linux Fairy-Stockfish fetched at build. On Render, the client IP comes from `cf-connecting-ip` (`CLIENT_IP_HEADER`), never `X-Forwarded-For`, because Render appends internal hops after the client.
 
 Detailed state, the tech-debt register, the session-4 bug hunt, and the session-14 security audit are in this project's memory store.
 
