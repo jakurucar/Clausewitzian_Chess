@@ -926,7 +926,7 @@ describe('spectator flow — spectatorJoin', () => {
     inviter.emit('move', {
       userId: 'Spec_Inviter3',
       gameId,
-      board: 'some-fen',
+      move: { from: 'e2', to: 'e4' },
     });
 
     const update = await updatePromise;
@@ -5526,4 +5526,37 @@ describe('session 5 — rejoin requires the reconnect token', () => {
     expect(reconnectTokens.get('S5_TokenShape')).toMatch(/^[0-9a-f]{64}$/);
     s.disconnect();
   });
+});
+
+describe('session 5 — malformed moves cannot smuggle in a board', () => {
+  // Earlier suites delete TEST_COLOR; the inviter must be white to move first.
+  beforeAll(() => {
+    process.env.TEST_COLOR = 'inviter';
+  });
+
+  it.each([['x'], [42], [['e2', 'e4']], [null]])(
+    'move=%j with a forged board is dropped',
+    async (badMove) => {
+      const tag = `S5_Mv_${String(JSON.stringify(badMove)).replace(/\W/g, '')}`.slice(0, 24);
+      const { inviter, invitee, gameId } = await startGame(`${tag}_A`, `${tag}_B`);
+      let relayed = false;
+      invitee.once('move', () => {
+        relayed = true;
+      });
+      inviter.emit('move', {
+        userId: `${tag}_A`,
+        gameId,
+        move: badMove,
+        board: '7k/8/8/8/8/8/8/QQQQQQQK b - - 0 1',
+      });
+      await settle(300);
+      expect(relayed).toBe(false);
+
+      const legit = waitForEvent<{ move: unknown }>(invitee, 'move');
+      inviter.emit('move', { userId: `${tag}_A`, gameId, move: { from: 'e2', to: 'e4' } });
+      expect((await legit).move).toEqual({ from: 'e2', to: 'e4' });
+      inviter.disconnect();
+      invitee.disconnect();
+    }
+  );
 });

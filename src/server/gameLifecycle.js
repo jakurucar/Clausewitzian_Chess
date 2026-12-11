@@ -1410,29 +1410,31 @@ function register(io, socket) {
     }
     const MOVE_SQUARE_RE = /^[a-h][1-8]$/;
     const MOVE_PROMOTION_RE = /^[qrbnQRBN]$/;
-    if (msg.move && msg.move !== 'pass' && typeof msg.move === 'object') {
+    // Anything that isn't 'pass' or a well-formed move object would skip
+    // validation below and fall through to trusting the client's board.
+    if (msg.move !== 'pass') {
+      if (!msg.move || typeof msg.move !== 'object' || Array.isArray(msg.move)) return;
       if (!MOVE_SQUARE_RE.test(msg.move.from) || !MOVE_SQUARE_RE.test(msg.move.to)) return;
       if (msg.move.promotion !== undefined && !MOVE_PROMOTION_RE.test(msg.move.promotion)) return;
     }
     if (JSON.stringify(msg).length > 2000) return;
     const game = activeGames[msg.gameId];
-    if (game) {
-      // Authoritative turn check — currentTurn is server-maintained and never
-      // derived from the client-supplied FEN active-side byte.
-      if (game.currentTurn !== playerColor) {
-        socket.emit('autherror', { event: 'move', message: 'not your turn' });
-        return;
-      }
-      // Piece-color check — parse game.board to verify the piece at msg.move.from
-      // belongs to the sender. Only runs when board is set and move has coordinates.
-      if (game.board && msg.move && msg.move !== 'pass' && typeof msg.move === 'object') {
-        const movingPiece = pieceAtSquare(game.board, msg.move.from);
-        if (movingPiece !== null) {
-          const pieceIsWhite = movingPiece === movingPiece.toUpperCase();
-          if ((playerColor === 'white') !== pieceIsWhite) {
-            socket.emit('autherror', { event: 'move', message: 'piece does not belong to you' });
-            return;
-          }
+    if (!game) return;
+    // Authoritative turn check — currentTurn is server-maintained and never
+    // derived from the client-supplied FEN active-side byte.
+    if (game.currentTurn !== playerColor) {
+      socket.emit('autherror', { event: 'move', message: 'not your turn' });
+      return;
+    }
+    // Piece-color check — parse game.board to verify the piece at msg.move.from
+    // belongs to the sender. Only runs when board is set and move has coordinates.
+    if (game.board && msg.move !== 'pass') {
+      const movingPiece = pieceAtSquare(game.board, msg.move.from);
+      if (movingPiece !== null) {
+        const pieceIsWhite = movingPiece === movingPiece.toUpperCase();
+        if ((playerColor === 'white') !== pieceIsWhite) {
+          socket.emit('autherror', { event: 'move', message: 'piece does not belong to you' });
+          return;
         }
       }
     }
