@@ -10,6 +10,12 @@ const {
   DEFAULT_MATCH_SETTINGS,
 } = require('./utils');
 
+// Same fallback the client uses. Passing null made every opponent piece fail its
+// capability lookup and get fogged, so bots played without seeing a single enemy piece.
+function fogCaps(pieceCapabilities) {
+  return pieceCapabilities || require('../../dist/game/piece-config').pieceCapabilitiesDefault;
+}
+
 function runBotGame(io, gameId, humanSocket) {
   const delayMs =
     parseInt(process.env.BOT_MOVE_DELAY_MS || '0', 10) || 800 + Math.floor(Math.random() * 700);
@@ -31,7 +37,7 @@ function runBotGame(io, gameId, humanSocket) {
     try {
       const { getVisibleFEN } = require('../../dist/game/fog');
       const pieceCapabilities = game.settings && game.settings.pieceCapabilities;
-      const visibleFEN = getVisibleFEN(actualFEN, botGame.color, pieceCapabilities);
+      const visibleFEN = getVisibleFEN(actualFEN, botGame.color, fogCaps(pieceCapabilities));
       evalRules = new CR(visibleFEN);
     } catch (e) {
       console.warn('[bot] getVisibleFEN failed, using full board:', e.message);
@@ -184,7 +190,7 @@ async function runBotVsBotGame(gameId, whiteDifficulty, blackDifficulty, setting
       let evalRules;
       try {
         const { getVisibleFEN } = require('../../dist/game/fog');
-        const visibleFEN = getVisibleFEN(game.board, color, pieceCapabilities);
+        const visibleFEN = getVisibleFEN(game.board, color, fogCaps(pieceCapabilities));
         evalRules = new CR(visibleFEN);
       } catch {
         evalRules = new CR(game.board);
@@ -328,4 +334,4 @@ async function runBotVsBotGame(gameId, whiteDifficulty, blackDifficulty, setting
   return { gameId, winner, endReason, halfMoves, duration: endedAt - game.startedAt };
 }
 
-module.exports = { runBotGame, runBotVsBotGame };
+module.exports = { runBotGame, runBotVsBotGame, fogCaps };
