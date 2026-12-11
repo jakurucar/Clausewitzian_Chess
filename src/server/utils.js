@@ -143,6 +143,10 @@ function pieceAtSquare(fen, square) {
   return null;
 }
 
+function isId(value) {
+  return typeof value === 'string' && value.length > 0 && value.length <= 64;
+}
+
 function generateGameId() {
   return uuidv4();
 }
@@ -192,6 +196,7 @@ module.exports = {
   buildPlayerFingerprint,
   isValidFenString,
   pieceAtSquare,
+  isId,
   generateGameId,
   randomBotName,
   BOT_START_FEN_BLACK,

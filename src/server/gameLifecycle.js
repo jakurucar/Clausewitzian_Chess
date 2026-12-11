@@ -29,6 +29,7 @@ const {
   buildPlayerFingerprint,
   isValidFenString,
   pieceAtSquare,
+  isId,
   generateGameId,
   randomBotName,
   buildSettingsState,
@@ -160,15 +161,30 @@ function handleGameCleanupWithDroppedPlayer(gameId, userId, otherUser) {
 }
 
 function register(io, socket) {
-  socket.on('error', function (err) {
+  // One malformed packet must not take down every game on the server.
+  const logHandlerError = (event, err) =>
+    console.error(`[handler:${event}] ${socket.userId || socket.id}:`, err);
+  const on = (event, handler) =>
+    socket.on(event, (...args) => {
+      try {
+        const result = handler(...args);
+        if (result && typeof result.then === 'function') {
+          result.catch((err) => logHandlerError(event, err));
+        }
+      } catch (err) {
+        logHandlerError(event, err);
+      }
+    });
+
+  on('error', function (err) {
     console.error('!!! Caught error: ', err);
     persistToMongoDB('errors', { error: String(err), timestamp: Date.now(), type: 'socket_error' });
   });
 
-  socket.on('disconnecting', function (_reason) {});
+  on('disconnecting', function (_reason) {});
 
   // Has left rooms, and really disconnected
-  socket.on('disconnect', function (reason) {
+  on('disconnect', function (reason) {
     if (!socket.userId) return;
     let userId = socket.userId;
 
@@ -224,7 +240,7 @@ function register(io, socket) {
   ///////////////////
 
   // login event is fired when user logs in on the login screen
-  socket.on('login', function (msg) {
+  on('login', function (msg) {
     const username = typeof msg === 'object' && msg !== null ? msg.username : msg;
     const token = typeof msg === 'object' && msg !== null ? msg.token : null;
     if (isRateLimited(socket, 'login', 3, 60000)) {
@@ -238,7 +254,7 @@ function register(io, socket) {
   // Re-bind a reconnected socket to an existing user session and game room.
   // Uses a separate event from 'login' so doLogin's duplicate-username guard doesn't
   // reject the reconnecting player who is already in users[].
-  socket.on('rejoin', function (msg) {
+  on('rejoin', function (msg) {
     if (!msg || typeof msg !== 'object') return;
     sanitize(msg);
     const userId = typeof msg.userId === 'string' ? msg.userId.trim() : '';
@@ -253,7 +269,8 @@ function register(io, socket) {
   });
 
   // When user leaves game and joins the lobby
-  socket.on('lobby', function (userId) {
+  on('lobby', function (userId) {
+    if (!isId(userId)) return;
     if (isRateLimited(socket, 'lobby', 5, 60000)) return;
     if (userId !== socket.userId) {
       socket.emit('autherror', { event: 'lobby', message: 'userId mismatch' });
@@ -263,7 +280,7 @@ function register(io, socket) {
   });
 
   // Event name kept for socket contract stability — fires when inviter receives accept from invitee.
-  socket.on('invite', function (opponentId) {
+  on('invite', function (opponentId) {
     if (isRateLimited(socket, 'gamecreate_min', 10, 60000)) return; // 10/minute burst limit
     if (isRateLimited(socket, 'gamecreate_hr', 100, 3600000)) return; // 100/hour sustained limit
     // Prevent a user from inviting themselves — would create a game where white === black,
@@ -358,7 +375,8 @@ function register(io, socket) {
     });
   });
 
-  socket.on('sendinvite', function (invitee) {
+  on('sendinvite', function (invitee) {
+    if (!isId(invitee)) return;
     if (isRateLimited(socket, 'sendinvite', 5, 60000)) return;
     if (!socket.userId) return;
     if (!lobbyUsers[invitee]) return;
@@ -372,8 +390,8 @@ function register(io, socket) {
     });
   });
 
-  socket.on('inviteaccepted', function (inviter) {
-    if (!socket.userId) return;
+  on('inviteaccepted', function (inviter) {
+    if (!socket.userId || !isId(inviter)) return;
     const inviters = pendingInvites[socket.userId] ?? [];
     if (!inviters.includes(inviter)) return;
     // Remove all pending inviters for this user — game is starting
@@ -384,8 +402,8 @@ function register(io, socket) {
     lobbyUsers[inviter].emit('inviteaccepted', socket.userId);
   });
 
-  socket.on('invitedenied', function (inviter) {
-    if (!socket.userId) return;
+  on('invitedenied', function (inviter) {
+    if (!socket.userId || !isId(inviter)) return;
     const inviters = pendingInvites[socket.userId] ?? [];
     if (!inviters.includes(inviter)) return;
     pendingInvites[socket.userId] = inviters.filter((id) => id !== inviter);
@@ -401,8 +419,8 @@ function register(io, socket) {
   });
 
   // L-02: parameter was named 'inviter' but receives the invitee's userId; renamed to 'invitee'
-  socket.on('inviterescinded', function (invitee) {
-    if (!socket.userId) return;
+  on('inviterescinded', function (invitee) {
+    if (!socket.userId || !isId(invitee)) return;
     const inviters = pendingInvites[invitee] ?? [];
     if (!inviters.includes(socket.userId)) return;
     const updated = inviters.filter((id) => id !== socket.userId);
@@ -420,7 +438,7 @@ function register(io, socket) {
     });
   });
 
-  socket.on('quickmatch', function () {
+  on('quickmatch', function () {
     if (isRateLimited(socket, 'quickmatch', 5, 60000)) return;
     if (isRateLimited(socket, 'gamecreate_min', 10, 60000)) return; // 10/minute burst limit
     if (isRateLimited(socket, 'gamecreate_hr', 100, 3600000)) return; // 100/hour sustained limit
@@ -452,7 +470,7 @@ function register(io, socket) {
     matchedSocket.emit('invitereceived', { inviters: [userId], source: 'quickmatch' });
   });
 
-  socket.on('lobbychat', function (emoji) {
+  on('lobbychat', function (emoji) {
     if (isRateLimited(socket, 'lobbychat', 10, 60000)) return;
     if (!socket.userId) return;
     const VALID_EMOJI = ['👍', '👎', '🤝', '😮', '♟', '⏳'];
@@ -461,7 +479,7 @@ function register(io, socket) {
     Object.values(lobbyUsers).forEach((s) => s.emit('lobbychat', msg));
   });
 
-  socket.on('playvsbot', function (msg) {
+  on('playvsbot', function (msg) {
     if (!socket.userId) return;
     if (msg && typeof msg === 'object') sanitize(msg);
     if (isRateLimited(socket, 'playvsbot', 3, 60000)) return;
@@ -550,9 +568,10 @@ function register(io, socket) {
     socket.emit('readyup', { userId: botId, gameId, startFEN: botFEN });
   });
 
-  socket.on('spectatorreact', function (msg) {
+  on('spectatorreact', function (msg) {
     if (isRateLimited(socket, 'spectatorreact', 10, 60000)) return;
     if (!socket.userId) return;
+    if (!msg || typeof msg !== 'object') return;
     if (typeof msg.gameId !== 'string' || !activeGames[msg.gameId]) return;
     const VALID_EMOJI = ['😮', '👏', '🔥', '😬', '♟', '🤯'];
     if (!VALID_EMOJI.includes(msg.emoji)) return;
@@ -564,7 +583,7 @@ function register(io, socket) {
       .emit('spectatorreact', payload);
   });
 
-  socket.on('readyup', function (msg) {
+  on('readyup', function (msg) {
     if (!msg || typeof msg !== 'object') return;
     sanitize(msg);
     if (msg.userId !== socket.userId) {
@@ -629,7 +648,7 @@ function register(io, socket) {
   });
 
   // Fired by an opponent that clicked Resign
-  socket.on('resign', async function (msg) {
+  on('resign', async function (msg) {
     if (!msg || typeof msg !== 'object') return;
     sanitize(msg);
     if (msg.userId !== socket.userId) {
@@ -680,7 +699,7 @@ function register(io, socket) {
     deleteActiveAndUserGamesSafely(msg.gameId);
   });
 
-  socket.on('quickchat', function (msg) {
+  on('quickchat', function (msg) {
     if (!msg || typeof msg !== 'object') return;
     if (msg.userId !== socket.userId) {
       socket.emit('autherror', { event: 'quickchat', message: 'userId mismatch' });
@@ -695,7 +714,7 @@ function register(io, socket) {
     io.to('spectator:' + msg.gameId).emit('quickchat', msg);
   });
 
-  socket.on('tolobby', function (msg) {
+  on('tolobby', function (msg) {
     if (!msg || typeof msg !== 'object') return;
     sanitize(msg);
     if (isRateLimited(socket, 'lobby', 5, 60000)) return;
@@ -728,7 +747,7 @@ function register(io, socket) {
   });
 
   // A game ending condition was met
-  socket.on('gameover', async function (msg) {
+  on('gameover', async function (msg) {
     if (!msg || typeof msg !== 'object') return;
     sanitize(msg);
     if (msg.userId !== socket.userId) {
@@ -907,7 +926,7 @@ function register(io, socket) {
   });
 
   // A user submitted a configuration change
-  socket.on('configupdate', function (msg) {
+  on('configupdate', function (msg) {
     if (!msg || typeof msg !== 'object') return;
     sanitize(msg);
     if (msg.userId !== socket.userId) {
@@ -930,7 +949,7 @@ function register(io, socket) {
   });
 
   // A user submitted an admin configuration change
-  socket.on('adminupdate', function (msg) {
+  on('adminupdate', function (msg) {
     if (!msg || typeof msg !== 'object') return;
     sanitize(msg);
     if (msg.userId !== socket.userId) {
@@ -950,10 +969,11 @@ function register(io, socket) {
   });
 
   // A player changed a settings value — mark sender ok, mark other neutral, clear ready flags.
-  socket.on('settingsUpdate', function (msg) {
+  on('settingsUpdate', function (msg) {
     if (!msg || typeof msg !== 'object') return;
     sanitize(msg);
     const { userId, gameId, path, value } = msg;
+    if (typeof path !== 'string') return;
     if (userId !== socket.userId) {
       socket.emit('autherror', { event: 'settingsUpdate', message: 'userId mismatch' });
       console.warn(
@@ -1143,7 +1163,7 @@ function register(io, socket) {
   });
 
   // A player indicated they accept all current settings.
-  socket.on('settingsReadyUp', function (msg) {
+  on('settingsReadyUp', function (msg) {
     if (!msg || typeof msg !== 'object') return;
     sanitize(msg);
     const { userId, gameId } = msg;
@@ -1192,10 +1212,11 @@ function register(io, socket) {
   });
 
   // A player resets one setting (path provided) or all settings (no path).
-  socket.on('settingsReset', function (msg) {
+  on('settingsReset', function (msg) {
     if (!msg || typeof msg !== 'object') return;
     sanitize(msg);
     const { userId, gameId, path } = msg;
+    if (path !== undefined && typeof path !== 'string') return;
     if (userId !== socket.userId) {
       socket.emit('autherror', { event: 'settingsReset', message: 'userId mismatch' });
       return;
@@ -1242,7 +1263,7 @@ function register(io, socket) {
   });
 
   // A player resolves a contested setting via "use theirs", "split", or "use standard".
-  socket.on('settingsResolve', function (msg) {
+  on('settingsResolve', function (msg) {
     if (!msg || typeof msg !== 'object') return;
     sanitize(msg);
     const { userId, gameId, path, action } = msg;
@@ -1251,7 +1272,7 @@ function register(io, socket) {
       return;
     }
     if (!activeGames[gameId]) return;
-    if (!path || !action) return;
+    if (typeof path !== 'string' || !path || !action) return;
 
     const senderColor = getPlayerColor(gameId, userId);
     if (!senderColor) {
@@ -1349,7 +1370,7 @@ function register(io, socket) {
   });
 
   // A user moves a piece
-  socket.on('move', function (msg) {
+  on('move', function (msg) {
     if (!msg || typeof msg !== 'object') return;
     sanitize(msg);
     if (isRateLimited(socket, 'move', 60, 60000)) return;
@@ -1516,7 +1537,7 @@ function register(io, socket) {
     }
   });
 
-  socket.on('comparescores', function (msg) {
+  on('comparescores', function (msg) {
     if (!msg || typeof msg !== 'object') return;
     if (msg.userId !== socket.userId) {
       socket.emit('autherror', { event: 'comparescores', message: 'userId mismatch' });
@@ -1539,7 +1560,7 @@ function register(io, socket) {
   });
 
   // Client reports clock expired for the given color. Server validates and ends the game.
-  socket.on('flag', async function (msg) {
+  on('flag', async function (msg) {
     if (!msg || typeof msg !== 'object') return;
     sanitize(msg);
     if (msg.userId !== socket.userId) {
@@ -1610,7 +1631,7 @@ function register(io, socket) {
     console.log(`flag: ${flaggedColor} ran out of time in game ${msg.gameId}`);
   });
 
-  socket.on('sendscores', function (msg) {
+  on('sendscores', function (msg) {
     if (!msg || typeof msg !== 'object') return;
     sanitize(msg);
     if (msg.userId !== socket.userId) {
@@ -1713,7 +1734,7 @@ function register(io, socket) {
   // No userId/socket.userId check here — this is intentional. Spectating is a public
   // feature that does not require authentication; any socket (including pre-login) may
   // join a spectator room. This is a design decision, not an oversight.
-  socket.on('spectatorJoin', function (msg) {
+  on('spectatorJoin', function (msg) {
     if (isRateLimited(socket, 'spectatorJoin', 10, 60000)) return;
     const gameId = msg && msg.gameId;
     if (gameId) {
@@ -1775,14 +1796,14 @@ function register(io, socket) {
   });
 
   // Spectator unsubscribes from a game room.
-  socket.on('spectatorLeave', function (msg) {
+  on('spectatorLeave', function (msg) {
     const gameId = msg && msg.gameId;
-    if (gameId) {
+    if (isId(gameId)) {
       socket.leave('spectator:' + gameId);
     }
   });
 
-  socket.on('kingcapture', function (msg) {
+  on('kingcapture', function (msg) {
     if (!msg || typeof msg !== 'object') return;
     sanitize(msg);
     if (msg.userId !== socket.userId) {

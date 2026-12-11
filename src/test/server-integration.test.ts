@@ -5395,3 +5395,28 @@ describe('boundary T8 — quickmatch: queued player disconnects; new joiner is q
     }
   });
 });
+
+// ─── Session 5 hardening — regression tests for the 2026-12-10 pre-ship scan ──
+//
+// Each test reproduces an attack that worked before the fix.
+
+const settle = (ms = 200) => new Promise<void>((r) => setTimeout(r, ms));
+
+describe('session 5 — malformed packets do not crash the server', () => {
+  it('spectatorreact with no payload, sendinvite("__proto__"), settingsUpdate with no path', async () => {
+    const attacker = await connectAndLogin('S5_Crash1');
+    attacker.emit('spectatorreact');
+    attacker.emit('sendinvite', '__proto__');
+    attacker.emit('sendinvite', { not: 'a string' });
+    attacker.emit('settingsUpdate', { userId: 'S5_Crash1' });
+    attacker.emit('settingsResolve', { userId: 'S5_Crash1', path: 42, action: 'split' });
+    attacker.emit('lobby', null);
+    await settle();
+
+    const fresh = await connectAndLogin('S5_Crash2');
+    expect(fresh.connected).toBe(true);
+    expect(attacker.connected).toBe(true);
+    attacker.disconnect();
+    fresh.disconnect();
+  });
+});
