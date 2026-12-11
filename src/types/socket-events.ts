@@ -23,12 +23,7 @@ export type ClockPreset = 'untimed' | 'bullet' | 'blitz' | 'rapid' | 'classical'
 export type BotDifficulty = 'random' | 'minimax' | 'stockfish' | 'impcatcher';
 
 export type GameEndReason =
-  | 'king_capture'
-  | 'max_turns'
-  | 'resign'
-  | 'opponent_dropped'
-  | 'flag'
-  | 'unknown';
+  'king_capture' | 'max_turns' | 'resign' | 'opponent_dropped' | 'flag' | 'unknown';
 
 export type PlayerStatus = 'available' | 'searching' | 'in-setup' | 'in-game';
 
@@ -124,7 +119,7 @@ export interface ClientToServerEvents {
   login: (msg: { username: string; token?: string } | string) => void;
 
   /** Re-bind a reconnected socket to an existing server-side session. */
-  rejoin: (msg: { userId: string }) => void;
+  rejoin: (msg: { userId: string; token: string }) => void;
 
   /** Enter the lobby after login or leaving a game. */
   lobby: (userId: string) => void;
@@ -263,7 +258,7 @@ export interface ServerToClientEvents {
   sessionToken: (token: string) => void;
 
   /** Confirm successful login; send lobby state. */
-  login: (msg: { users: string[]; games: string[] }) => void;
+  login: (msg: { users: string[]; games: string[]; reconnectToken: string }) => void;
 
   /** Login rejected. */
   loginfailure: (msg: { reason: string }) => void;

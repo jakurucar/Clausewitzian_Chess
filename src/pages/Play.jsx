@@ -773,7 +773,7 @@ export default function Play() {
     }
   }, [moveHistory, initialFENForCaptures]);
 
-  const fpChar = currentFrictionPiece ? FRICTION_PIECE_CHARS[currentFrictionPiece] ?? '?' : '?';
+  const fpChar = currentFrictionPiece ? (FRICTION_PIECE_CHARS[currentFrictionPiece] ?? '?') : '?';
 
   // Tint squares of the frozen piece type so the player can't miss them on the board.
   const frozenSquareStyles = useMemo(() => {
@@ -782,7 +782,7 @@ export default function Play() {
     const fenChar =
       playerColor === 'white'
         ? (FEN_CHAR[currentFrictionPiece] ?? '').toUpperCase()
-        : FEN_CHAR[currentFrictionPiece] ?? '';
+        : (FEN_CHAR[currentFrictionPiece] ?? '');
     if (!fenChar) return {};
     const styles = {};
     const ranks = visibleFEN.split(' ')[0].split('/');
@@ -794,8 +794,8 @@ export default function Play() {
         } else {
           if (ch === fenChar) {
             styles[`${'abcdefgh'[fi]}${8 - ri}`] = {
-                backgroundColor: isColorblind ? 'rgba(0, 102, 255, 0.35)' : 'rgba(210, 50, 50, 0.35)',
-              };
+              backgroundColor: isColorblind ? 'rgba(0, 102, 255, 0.35)' : 'rgba(210, 50, 50, 0.35)',
+            };
           }
           fi++;
         }
@@ -807,9 +807,9 @@ export default function Play() {
   const currentMoveNum = rulesRef.current?.get_move_number() ?? moveNumber ?? 1;
   const glowClass = gameOver ? 'cw-glow--idle' : isMyTurn ? 'cw-glow--your' : 'cw-glow--their';
   const isTimed = clockPreset && clockPreset !== 'untimed';
-  const myClockMs = isTimed ? displayClock[playerColor] ?? null : null;
+  const myClockMs = isTimed ? (displayClock[playerColor] ?? null) : null;
   const oppColor = playerColor === 'white' ? 'black' : 'white';
-  const oppClockMs = isTimed ? displayClock[oppColor] ?? null : null;
+  const oppClockMs = isTimed ? (displayClock[oppColor] ?? null) : null;
   // Auto-scroll history panel to the latest move when it opens or updates.
   useEffect(() => {
     if (showHistory && historyScrollRef.current) {
@@ -962,7 +962,7 @@ export default function Play() {
           <div className={gameOver && !fogRevealDone ? 'gp-fog-reveal' : undefined}>
             <Chessboard
               options={{
-                position: gameOver ? actualFEN ?? visibleFEN : visibleFEN,
+                position: gameOver ? (actualFEN ?? visibleFEN) : visibleFEN,
                 boardOrientation: boardFlipped
                   ? playerColor === 'white'
                     ? 'black'

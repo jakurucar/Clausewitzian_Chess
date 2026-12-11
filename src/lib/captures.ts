@@ -7,7 +7,8 @@ export function buildFenSequence(moves: string[], initialFEN?: string): string[]
   }
   const seq = [rules.fen()];
   for (const san of moves) {
-    const result = rules.move(san);
+    // Move history records passes as '--' (PGN null move); the rules engine calls it 'pass'.
+    const result = rules.move(san === '--' ? 'pass' : san);
     if (!result)
       console.warn(`buildFenSequence: illegal move "${san}" dropped at ply ${seq.length - 1}`);
     seq.push(rules.fen());

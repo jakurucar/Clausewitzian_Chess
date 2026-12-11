@@ -8,13 +8,17 @@
  */
 const { getClientIp } = require('./utils');
 
-const users = {};
-const lobbyUsers = {};
-const activeGames = {};
-const botGames = {};
-const pendingInvites = {};
+// Null-prototype objects: these are keyed by client-supplied strings, so a key
+// like '__proto__' must be an ordinary key, not a handle on Object.prototype.
+const users = Object.create(null);
+const lobbyUsers = Object.create(null);
+const activeGames = Object.create(null);
+const botGames = Object.create(null);
+const pendingInvites = Object.create(null);
 const quickMatchQueue = new Set();
-const playerStatus = {};
+const playerStatus = Object.create(null);
+// inviter userId → invitee userId, recorded when the invitee accepts.
+const acceptedInvites = new Map();
 const _ipRateLimits = new Map();
 const _ipConnectionCounts = new Map();
 
@@ -39,9 +43,14 @@ function setPlayerStatus(userId, status) {
 }
 
 function isRateLimited(socket, key, maxCalls, windowMs) {
+  // Per student once logged in — a classroom shares one IP behind its NAT.
+  const who = socket.userId ? `u:${socket.userId}` : `ip:${getClientIp(socket)}`;
+  return isKeyRateLimited(`${who}:${key}`, maxCalls, windowMs);
+}
+
+function isKeyRateLimited(mapKey, maxCalls, windowMs) {
   if (process.env.TEST_RATE_LIMIT_DISABLE === 'true') return false;
   const now = Date.now();
-  const mapKey = `${getClientIp(socket)}:${key}`;
   const history = (_ipRateLimits.get(mapKey) || []).filter((t) => now - t < windowMs);
   history.push(now);
   _ipRateLimits.set(mapKey, history);
@@ -83,12 +92,14 @@ module.exports = {
   activeGames,
   botGames,
   pendingInvites,
+  acceptedInvites,
   quickMatchQueue,
   playerStatus,
   _ipRateLimits,
   _ipConnectionCounts,
   setPlayerStatus,
   isRateLimited,
+  isKeyRateLimited,
   getPlayerColor,
   deleteActiveAndUserGamesSafely,
 };

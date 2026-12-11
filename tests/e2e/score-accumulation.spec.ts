@@ -179,15 +179,11 @@ test.describe('Score accumulation after pawn capture', () => {
     // key lookup: move.color === 'w' → cPiece = 'p' → value = 1.
     expect(after.vcMaterial, 'vcMaterial should be 1 after capturing a pawn').toBe(1);
 
-    // ── UI assertion: Material score strip ────────────────────────────────────
+    // ── UI assertion: captured-pieces strip ───────────────────────────────────
 
-    // The .gp-captures strip in Play.jsx renders `{scores.vcMaterial}` inside
-    // the Material column. After the capture it should read "1".
-    const materialStrip = alice.locator('.gp-captures');
-    await expect(materialStrip).toBeVisible();
-    // The Material label and value live inside .gp-cap:last-child. Match the
-    // numeric "1" specifically inside the Material cap block to avoid false
-    // positives from the Checks counter "0 / 3" on the other side.
-    await expect(materialStrip.locator('.gp-cap').last().locator('.gp-cap__list')).toHaveText('1');
+    // Since C20 the .gp-captures strip lists captured pieces as glyphs rather
+    // than a material number. Alice took one black pawn.
+    const capturedByAlice = alice.locator('.gp-cap__list[title="Pieces captured by you"]');
+    await expect(capturedByAlice).toHaveText('♟');
   });
 });

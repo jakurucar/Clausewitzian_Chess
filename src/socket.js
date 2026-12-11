@@ -33,8 +33,9 @@ socket.on('sessionToken', (token) => {
 // socket.on('reconnect') does not.
 socket.io.on('reconnect', () => {
   const storedName = sessionStorage.getItem('playerName');
-  if (storedName && window.location.pathname !== '/login') {
-    socket.emit('rejoin', { userId: storedName });
+  const token = sessionStorage.getItem('reconnectToken');
+  if (storedName && token && window.location.pathname !== '/login') {
+    socket.emit('rejoin', { userId: storedName, token });
   }
 });
 

@@ -101,7 +101,7 @@ module.exports = {
     for (const { col, field, ttl } of ttlIndexes) {
       try {
         await _client
-          .db(dbName)
+          .db()
           .collection(col)
           .createIndex({ [field]: 1 }, { expireAfterSeconds: ttl, background: true });
       } catch (e) {
@@ -111,7 +111,7 @@ module.exports = {
     // Performance index: tournaments queries sort by completedAt.
     try {
       await _client
-        .db(dbName)
+        .db()
         .collection('tournaments')
         .createIndex({ completedAt: -1 }, { background: true });
     } catch (e) {

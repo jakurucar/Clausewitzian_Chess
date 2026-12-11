@@ -253,12 +253,17 @@ function connect(extraHeaders?: Record<string, string>): Socket {
  * Pass extraHeaders (e.g. { 'X-Forwarded-For': ip }) to inject a specific IP
  * for fingerprint tests.
  */
+const reconnectTokens = new Map<string, string>();
+
 function connectAndLogin(userId: string, extraHeaders?: Record<string, string>): Promise<Socket> {
   return new Promise((resolve, reject) => {
     const socket = connect(extraHeaders);
     let token: string | null = null;
 
-    socket.once('login', () => resolve(socket));
+    socket.once('login', (msg: { reconnectToken?: string }) => {
+      if (msg?.reconnectToken) reconnectTokens.set(userId, msg.reconnectToken);
+      resolve(socket);
+    });
     socket.once('loginfailure', (payload) =>
       reject(new Error(`Login failed for "${userId}": ${JSON.stringify(payload)}`))
     );
@@ -921,7 +926,7 @@ describe('spectator flow — spectatorJoin', () => {
     inviter.emit('move', {
       userId: 'Spec_Inviter3',
       gameId,
-      board: 'some-fen',
+      move: { from: 'e2', to: 'e4' },
     });
 
     const update = await updatePromise;
@@ -975,9 +980,9 @@ describe('spectator flow — self-spectate guard', () => {
     // Simulates the same-device, different-account attack: attacker creates a second
     // account to spectate their own game. startGame() gives inviter a unique 10.x.x.x IP;
     // the attacker socket is given the same IP → fingerprint match → blocked.
-    // Temporarily enable the check — local .env may have SPECTATOR_FINGERPRINT_CHECK=false.
+    // The check is opt-in (off by default so classmates behind one NAT can spectate).
     const original = process.env.SPECTATOR_FINGERPRINT_CHECK;
-    delete process.env.SPECTATOR_FINGERPRINT_CHECK; // default = on
+    process.env.SPECTATOR_FINGERPRINT_CHECK = 'true';
     try {
       const { inviter, invitee, gameId, inviterIp } = await startGame('FPSpec1', 'FPSpec2');
       const attacker = await connectAndLogin('FPSpec_Attacker', { 'X-Forwarded-For': inviterIp });
@@ -997,9 +1002,9 @@ describe('spectator flow — self-spectate guard', () => {
     }
   });
 
-  it('SPECTATOR_FINGERPRINT_CHECK=false allows same-IP socket to spectate', async () => {
-    // With the env flag off, even a socket with the player's exact IP should pass.
-    process.env.SPECTATOR_FINGERPRINT_CHECK = 'false';
+  it('fingerprint check off by default — same-IP socket may spectate', async () => {
+    // Classroom default: the username check still applies, the IP check does not.
+    delete process.env.SPECTATOR_FINGERPRINT_CHECK;
     try {
       const { inviter, invitee, gameId, inviterIp } = await startGame('FPSpec3', 'FPSpec4');
       const spectator = await connectAndLogin('FPSpec_Watcher2', { 'X-Forwarded-For': inviterIp });
@@ -1410,12 +1415,19 @@ describe('sendscores — happy path', () => {
   it('sendscores is relayed to opponent', async () => {
     const { inviter, invitee, gameId } = await startGame('SSA1', 'SSB1');
 
-    const payload = { userId: 'SSA1', gameId, pColor: 'white', finalScores: { total: 99 } };
-    const sendPromise = waitForEvent<typeof payload>(invitee, 'sendscores');
+    const payload = {
+      userId: 'SSA1',
+      gameId,
+      pColor: 'white',
+      scores: { MATERIAL: 1, PIECES: 1, injected: 'x' },
+      extra: 'not relayed',
+    };
+    const sendPromise = waitForEvent<Record<string, unknown>>(invitee, 'sendscores');
     inviter.emit('sendscores', payload);
 
     const received = await sendPromise;
-    expect(received.finalScores).toEqual({ total: 99 });
+    expect(received.scores).toEqual({ MATERIAL: 1, PIECES: 1 });
+    expect('extra' in received).toBe(false);
 
     inviter.disconnect();
     invitee.disconnect();
@@ -1429,14 +1441,14 @@ describe('sendscores — happy path', () => {
     inviter.emit('sendscores', {
       userId: 'SSFog1',
       gameId,
-      scores: { total: 5 },
+      scores: { MATERIAL: 2 },
       actualFEN: validFEN,
       myVisibleFEN: validFEN,
     });
 
     const received = await sendPromise;
     // Scores must arrive
-    expect((received as any).scores).toEqual({ total: 5 });
+    expect((received as any).scores).toEqual({ MATERIAL: 2 });
     // FEN fields must NOT reach the opponent — fog-of-war protection
     expect('actualFEN' in received).toBe(false);
     expect('myVisibleFEN' in received).toBe(false);
@@ -1588,12 +1600,17 @@ describe('comparescores — happy path', () => {
   it('comparescores is relayed to opponent', async () => {
     const { inviter, invitee, gameId } = await startGame('CSA1', 'CSB1');
 
-    const scoresPayload = { userId: 'CSA1', gameId, pColor: 'white', scores: { material: 10 } };
+    const scoresPayload = {
+      userId: 'CSA1',
+      gameId,
+      pColor: 'white',
+      scores: { MATERIAL: 10, Conditions: ['Material'], junk: { deep: true } },
+    };
     const comparePromise = waitForEvent<typeof scoresPayload>(invitee, 'comparescores');
     inviter.emit('comparescores', scoresPayload);
 
     const received = await comparePromise;
-    expect(received.scores).toEqual({ material: 10 });
+    expect(received.scores).toEqual({ MATERIAL: 10, Conditions: ['Material'] });
 
     inviter.disconnect();
     invitee.disconnect();
@@ -2002,7 +2019,7 @@ describe('gameover — vcMetrics validation', () => {
   it('valid vcMetrics (both sides can win — non-zero-sum) is accepted and relayed', async () => {
     const { inviter, invitee, gameId } = await startGame('VCValid1', 'VCValid2');
     try {
-      const goPromise = waitForEvent<{ vcMetrics: unknown }>(invitee, 'gameover');
+      const goPromise = waitForEvent<Record<string, unknown>>(invitee, 'gameover');
       inviter.emit('gameover', {
         userId: 'VCValid1',
         gameId,
@@ -2025,7 +2042,9 @@ describe('gameover — vcMetrics validation', () => {
         reason: 'king_capture',
       });
       const received = await goPromise;
-      expect(received.vcMetrics).toBeDefined();
+      // vcMetrics is validated and persisted server-side, not relayed to the opponent.
+      expect(received.reason).toBe('king_capture');
+      expect('vcMetrics' in received).toBe(false);
     } finally {
       inviter.disconnect();
       invitee.disconnect();
@@ -4356,7 +4375,10 @@ describe('rejoin — session re-binding', () => {
     await new Promise<void>((res) => reconnected.once('connect', res));
 
     // Emit rejoin — inviter session is still active, so users['Rejoin_Game_A1'] exists.
-    reconnected.emit('rejoin', { userId: 'Rejoin_Game_A1' });
+    reconnected.emit('rejoin', {
+      userId: 'Rejoin_Game_A1',
+      token: reconnectTokens.get('Rejoin_Game_A1'),
+    });
     await new Promise<void>((res) => setTimeout(res, 150));
 
     // configupdate from invitee is relayed to everyone in gameId room except invitee.
@@ -4488,12 +4510,12 @@ describe('quickchat — in-game emoji relay', () => {
       invitee,
       'quickchat'
     );
-    inviter.emit('quickchat', { userId: 'QC_Inviter1', gameId, emoji: '😄' });
+    inviter.emit('quickchat', { userId: 'QC_Inviter1', gameId, emoji: '👍' });
 
     const msg = await chatPromise;
     expect(msg.userId).toBe('QC_Inviter1');
     expect(msg.gameId).toBe(gameId);
-    expect(msg.emoji).toBe('😄');
+    expect(msg.emoji).toBe('👍');
 
     inviter.disconnect();
     invitee.disconnect();
@@ -4507,7 +4529,7 @@ describe('quickchat — in-game emoji relay', () => {
     await waitForEvent(spectator, 'activeGamesList');
 
     const spectatorChat = waitForEvent<{ userId: string }>(spectator, 'quickchat');
-    inviter.emit('quickchat', { userId: 'QC_Inviter2', gameId, emoji: '⚡' });
+    inviter.emit('quickchat', { userId: 'QC_Inviter2', gameId, emoji: '♟' });
 
     const msg = await spectatorChat;
     expect(msg.userId).toBe('QC_Inviter2');
@@ -5393,5 +5415,234 @@ describe('boundary T8 — quickmatch: queued player disconnects; new joiner is q
     } finally {
       p2.disconnect();
     }
+  });
+});
+
+// ─── Session 5 hardening — regression tests for the 2026-12-10 pre-ship scan ──
+//
+// Each test reproduces an attack that worked before the fix.
+
+const settle = (ms = 200) => new Promise<void>((r) => setTimeout(r, ms));
+
+describe('session 5 — malformed packets do not crash the server', () => {
+  it('spectatorreact with no payload, sendinvite("__proto__"), settingsUpdate with no path', async () => {
+    const attacker = await connectAndLogin('S5_Crash1');
+    attacker.emit('spectatorreact');
+    attacker.emit('sendinvite', '__proto__');
+    attacker.emit('sendinvite', { not: 'a string' });
+    attacker.emit('settingsUpdate', { userId: 'S5_Crash1' });
+    attacker.emit('settingsResolve', { userId: 'S5_Crash1', path: 42, action: 'split' });
+    attacker.emit('lobby', null);
+    await settle();
+
+    const fresh = await connectAndLogin('S5_Crash2');
+    expect(fresh.connected).toBe(true);
+    expect(attacker.connected).toBe(true);
+    attacker.disconnect();
+    fresh.disconnect();
+  });
+});
+
+describe('session 5 — prototype pollution through state keys', () => {
+  it('unauthenticated invite("__proto__") does not touch Object.prototype', async () => {
+    const anon = connect();
+    await new Promise<void>((res) => anon.once('connect', res));
+    anon.emit('invite', '__proto__');
+    anon.emit('sendinvite', '__proto__');
+    await settle();
+    expect((Object.prototype as Record<string, unknown>)['gameId']).toBeUndefined();
+    anon.disconnect();
+  });
+});
+
+describe('session 5 — a game starts only after the opponent accepts', () => {
+  it('direct invite with no acceptance never pulls the opponent into a game', async () => {
+    const a = await connectAndLogin('S5_Force_A');
+    const b = await connectAndLogin('S5_Force_B');
+    let pulledIn = false;
+    b.once('joingame', () => {
+      pulledIn = true;
+    });
+    a.emit('invite', 'S5_Force_B');
+    await settle(300);
+    expect(pulledIn).toBe(false);
+    a.disconnect();
+    b.disconnect();
+  });
+
+  it('unauthenticated invite is ignored', async () => {
+    const b = await connectAndLogin('S5_Force_C');
+    const anon = connect();
+    await new Promise<void>((res) => anon.once('connect', res));
+    let pulledIn = false;
+    b.once('joingame', () => {
+      pulledIn = true;
+    });
+    anon.emit('invite', 'S5_Force_C');
+    await settle(300);
+    expect(pulledIn).toBe(false);
+    anon.disconnect();
+    b.disconnect();
+  });
+
+  it('an acceptance is single-use — a second invite does not start a second game', async () => {
+    const { inviter, invitee } = await startGame('S5_Once_A', 'S5_Once_B');
+    let secondGame = false;
+    invitee.once('joingame', () => {
+      secondGame = true;
+    });
+    inviter.emit('invite', 'S5_Once_B');
+    await settle(300);
+    expect(secondGame).toBe(false);
+    inviter.disconnect();
+    invitee.disconnect();
+  });
+});
+
+describe('session 5 — rejoin requires the reconnect token', () => {
+  async function attemptTakeover(victimId: string, token?: string) {
+    await connectAndLogin(victimId);
+    const attacker = connect();
+    await new Promise<void>((res) => attacker.once('connect', res));
+    attacker.emit(
+      'rejoin',
+      token === undefined ? { userId: victimId } : { userId: victimId, token }
+    );
+    await settle(100);
+    let gotVictimSession = false;
+    let gotAuthError = false;
+    attacker.once('login', () => {
+      gotVictimSession = true;
+    });
+    attacker.once('autherror', () => {
+      gotAuthError = true;
+    });
+    attacker.emit('lobby', victimId);
+    await settle(200);
+    attacker.disconnect();
+    return { gotVictimSession, gotAuthError };
+  }
+
+  it('rejoin with no token cannot act as the victim', async () => {
+    const r = await attemptTakeover('S5_Victim_NoToken');
+    expect(r.gotVictimSession).toBe(false);
+    expect(r.gotAuthError).toBe(true);
+  });
+
+  it('rejoin with a wrong token cannot act as the victim', async () => {
+    const r = await attemptTakeover('S5_Victim_BadToken', '0'.repeat(64));
+    expect(r.gotVictimSession).toBe(false);
+    expect(r.gotAuthError).toBe(true);
+  });
+
+  it('login hands the client a 64-char reconnect token', async () => {
+    const s = await connectAndLogin('S5_TokenShape');
+    expect(reconnectTokens.get('S5_TokenShape')).toMatch(/^[0-9a-f]{64}$/);
+    s.disconnect();
+  });
+});
+
+describe('session 5 — malformed moves cannot smuggle in a board', () => {
+  // Earlier suites delete TEST_COLOR; the inviter must be white to move first.
+  beforeAll(() => {
+    process.env.TEST_COLOR = 'inviter';
+  });
+
+  it.each([['x'], [42], [['e2', 'e4']], [null]])(
+    'move=%j with a forged board is dropped',
+    async (badMove) => {
+      const tag = `S5_Mv_${String(JSON.stringify(badMove)).replace(/\W/g, '')}`.slice(0, 24);
+      const { inviter, invitee, gameId } = await startGame(`${tag}_A`, `${tag}_B`);
+      let relayed = false;
+      invitee.once('move', () => {
+        relayed = true;
+      });
+      inviter.emit('move', {
+        userId: `${tag}_A`,
+        gameId,
+        move: badMove,
+        board: '7k/8/8/8/8/8/8/QQQQQQQK b - - 0 1',
+      });
+      await settle(300);
+      expect(relayed).toBe(false);
+
+      const legit = waitForEvent<{ move: unknown }>(invitee, 'move');
+      inviter.emit('move', { userId: `${tag}_A`, gameId, move: { from: 'e2', to: 'e4' } });
+      expect((await legit).move).toEqual({ from: 'e2', to: 'e4' });
+      inviter.disconnect();
+      invitee.disconnect();
+    }
+  );
+});
+
+describe('pre-launch — relays carry only known fields', () => {
+  it("gameover never relays the sender's board to the opponent or spectators", async () => {
+    const { inviter, invitee, gameId } = await startGame('PL_GO_A', 'PL_GO_B');
+    const spectator = await connectAndLogin('PL_GO_Spec');
+    const listed = waitForEvent(spectator, 'activeGamesList');
+    spectator.emit('spectatorJoin', { gameId });
+    await listed;
+
+    const toOpponent = waitForEvent<Record<string, unknown>>(invitee, 'gameover');
+    const toSpectator = waitForEvent<Record<string, unknown>>(spectator, 'gameover');
+    inviter.emit('gameover', {
+      userId: 'PL_GO_A',
+      gameId,
+      board: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1',
+      reason: 'max_turns',
+    });
+    const [opp, spec] = await Promise.all([toOpponent, toSpectator]);
+    expect('board' in opp).toBe(false);
+    expect('board' in spec).toBe(false);
+    expect(spec.reason).toBe('max_turns');
+    inviter.disconnect();
+    invitee.disconnect();
+    spectator.disconnect();
+  });
+
+  it('quickchat drops emoji outside the palette', async () => {
+    const { inviter, invitee, gameId } = await startGame('PL_QC_A', 'PL_QC_B');
+    let relayed = false;
+    invitee.once('quickchat', () => {
+      relayed = true;
+    });
+    inviter.emit('quickchat', { userId: 'PL_QC_A', gameId, emoji: 'x'.repeat(5000) });
+    await settle(250);
+    expect(relayed).toBe(false);
+    inviter.disconnect();
+    invitee.disconnect();
+  });
+});
+
+describe('pre-launch — a reconnect keeps the session', () => {
+  it("the old socket's disconnect does not end the game after a successful rejoin", async () => {
+    const { inviter, invitee, gameId } = await startGame('PL_RC_A', 'PL_RC_B');
+    let opponentDropped = false;
+    invitee.once('opponentdropped', () => {
+      opponentDropped = true;
+    });
+
+    const reconnected = connect();
+    await new Promise<void>((res) => reconnected.once('connect', res));
+    reconnected.emit('rejoin', { userId: 'PL_RC_A', token: reconnectTokens.get('PL_RC_A') });
+    await settle(150);
+    inviter.disconnect(); // the stale transport finally drops
+    await settle(250);
+    expect(opponentDropped).toBe(false);
+
+    const relayed = waitForEvent<{ userId: string }>(invitee, 'configupdate');
+    reconnected.emit('configupdate', { userId: 'PL_RC_A', gameId, config: {} });
+    expect((await relayed).userId).toBe('PL_RC_A');
+
+    reconnected.disconnect();
+    invitee.disconnect();
+  });
+
+  it('without a rejoin, disconnect still ends the game for the opponent', async () => {
+    const { inviter, invitee } = await startGame('PL_RC_C', 'PL_RC_D');
+    const dropped = waitForEvent(invitee, 'opponentdropped');
+    inviter.disconnect();
+    await dropped;
+    invitee.disconnect();
   });
 });

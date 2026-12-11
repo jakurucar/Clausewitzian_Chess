@@ -91,3 +91,7 @@ test-results/
 
 # Stryker mutation testing temp files
 .stryker-tmp/
+
+# Local test env and generated reports — never tracked
+.env.test
+reports/

@@ -24,18 +24,16 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: radial-gradient(
-      ellipse 800px 600px at 80% 20%,
-      rgba(167, 139, 250, 0.18),
-      transparent 60%
-    ),
+  background:
+    radial-gradient(ellipse 800px 600px at 80% 20%, rgba(167, 139, 250, 0.18), transparent 60%),
     radial-gradient(ellipse 700px 500px at 15% 90%, rgba(124, 58, 237, 0.14), transparent 60%);
 }
 .cw-page__grid {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background-image: linear-gradient(var(--line) 1px, transparent 1px),
+  background-image:
+    linear-gradient(var(--line) 1px, transparent 1px),
     linear-gradient(90deg, var(--line) 1px, transparent 1px);
   background-size: 64px 64px;
   mask-image: radial-gradient(ellipse at center, black 0%, transparent 70%);

@@ -16,6 +16,7 @@ export function useLoginFlow() {
 
   useEffect(() => {
     function onLogin(msg) {
+      if (msg.reconnectToken) sessionStorage.setItem('reconnectToken', msg.reconnectToken);
       setPhase('lobby');
       setPlayers(msg.users || []);
       navigate('/lobby');

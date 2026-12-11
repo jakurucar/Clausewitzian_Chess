@@ -92,12 +92,20 @@ function buildPGN({ players, vcMetrics, gameEndReason, startedAt, moves }) {
   return `${header}\n\n${moveText.trim()}`;
 }
 
-function getClientIp(socket) {
-  if (process.env.TRUST_PROXY === 'true') {
-    const xff = socket.handshake.headers['x-forwarded-for'];
-    if (xff) return xff.split(',')[0].trim();
+function resolveClientIp(address, forwardedFor) {
+  if (process.env.TRUST_PROXY === 'true' && typeof forwardedFor === 'string' && forwardedFor) {
+    // Rightmost entry is the one our proxy appended; everything left of it is client-controlled.
+    return forwardedFor.split(',').at(-1).trim();
   }
-  return socket.handshake.address;
+  return address;
+}
+
+function getClientIp(socket) {
+  return resolveClientIp(socket.handshake.address, socket.handshake.headers['x-forwarded-for']);
+}
+
+function getRequestIp(req) {
+  return resolveClientIp(req.socket.remoteAddress, req.headers['x-forwarded-for']);
 }
 
 function buildPlayerFingerprint(socket) {
@@ -141,6 +149,31 @@ function pieceAtSquare(fen, square) {
     }
   }
   return null;
+}
+
+// Relays forward only these score fields, so a client can't push arbitrary
+// payloads (or its own board) through to the opponent and spectators.
+function pickScores(scores) {
+  if (!scores || typeof scores !== 'object') return {};
+  const out = {};
+  for (const k of ['KINGCAPTURE', 'THREECHECK', 'MATERIAL', 'PIECES']) {
+    const v = scores[k];
+    if (typeof v === 'number' || typeof v === 'boolean') out[k] = v;
+  }
+  const isName = (s) => typeof s === 'string' && s.length <= 40;
+  if (Array.isArray(scores.Conditions)) {
+    out.Conditions = scores.Conditions.filter(isName).slice(0, 8);
+  }
+  if (isName(scores.Condition)) out.Condition = scores.Condition;
+  return out;
+}
+
+function isColor(value) {
+  return value === 'white' || value === 'black';
+}
+
+function isId(value) {
+  return typeof value === 'string' && value.length > 0 && value.length <= 64;
 }
 
 function generateGameId() {
@@ -189,9 +222,13 @@ module.exports = {
   persistToMongoDB,
   buildPGN,
   getClientIp,
+  getRequestIp,
   buildPlayerFingerprint,
   isValidFenString,
   pieceAtSquare,
+  pickScores,
+  isColor,
+  isId,
   generateGameId,
   randomBotName,
   BOT_START_FEN_BLACK,

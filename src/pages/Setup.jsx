@@ -506,7 +506,6 @@ export default function Setup({ elementFromPoint = document.elementFromPoint.bin
             onClick={() => {
               useConnectionStore.getState().setPhase('lobby');
               if (!socket.connected) {
-                // eslint-disable-next-line no-console
                 console.warn('Setup: socket disconnected — tolobby not sent');
               } else {
                 socket.emit('tolobby', { userId: playerName, gameId });
@@ -531,7 +530,6 @@ export default function Setup({ elementFromPoint = document.elementFromPoint.bin
                 return;
               }
               if (!socket.connected) {
-                // eslint-disable-next-line no-console
                 console.warn('Setup: socket disconnected — readyup not sent');
                 return;
               }

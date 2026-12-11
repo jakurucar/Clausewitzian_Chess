@@ -161,7 +161,7 @@ async function runBotVsBotGame(gameId, whiteDifficulty, blackDifficulty, setting
   let halfMoves = 0;
   let winner = 'draw';
   let endReason = 'safety_cap';
-  let endedAt = Date.now();
+  let endedAt;
 
   // truthRules is already seeded from initialFEN above.
   const maxTurns =

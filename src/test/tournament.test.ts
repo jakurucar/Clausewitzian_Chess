@@ -365,6 +365,8 @@ process.env.TEST_COLOR = 'inviter';
 process.env.TEST_RATE_LIMIT_DISABLE = 'true';
 process.env.TEST_TOKEN_DISABLE = 'true';
 process.env.TEST_USERNAME_DISABLE = 'true';
+// Tests seed the store and query immediately — no leaderboard caching here.
+process.env.LEADERBOARD_CACHE_MS = '0';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { startServer, server } = require('../../app.js') as {
@@ -1163,5 +1165,24 @@ describe('GET /api/leaderboard?gameId=', () => {
     // Should be a single game doc, not the aggregation shape
     expect(doc.topPlayers).toBeUndefined();
     expect(doc.vcDistribution).toBeUndefined();
+  });
+});
+
+describe('GET /api/leaderboard — caching', () => {
+  it('serves the cached body inside the cache window, then recomputes', async () => {
+    try {
+      // Prime a fresh cache entry from the (empty) store, then widen the window.
+      const first = (await (await getLeaderboard()).json()) as { recentGames: unknown[] };
+      process.env.LEADERBOARD_CACHE_MS = '60000';
+      getCol('games').set('cached-g1', makeGameDoc({ gameId: 'cached-g1' }));
+      const second = (await (await getLeaderboard()).json()) as { recentGames: unknown[] };
+      expect(second.recentGames).toEqual(first.recentGames);
+
+      process.env.LEADERBOARD_CACHE_MS = '0';
+      const third = (await (await getLeaderboard()).json()) as { recentGames: unknown[] };
+      expect(third.recentGames.length).toBe(first.recentGames.length + 1);
+    } finally {
+      process.env.LEADERBOARD_CACHE_MS = '0';
+    }
   });
 });
